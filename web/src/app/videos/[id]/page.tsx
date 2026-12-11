@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Button, Input } from "../../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -57,6 +57,7 @@ const MOTION_OPTIONS = ["", "zoom_in", "zoom_out", "pan_left", "pan_right"];
 
 export default function VideoEditorPage() {
   const params = useParams();
+  const router = useRouter();
   const videoId = String(params.id);
 
   const [data, setData] = useState<Detail | null>(null);
@@ -172,6 +173,16 @@ export default function VideoEditorPage() {
     }
   };
 
+  const removeVideo = async () => {
+    if (!confirm("Delete this video? This cannot be undone.")) return;
+    const res = await fetch(`${API}/videos/${videoId}`, { method: "DELETE" });
+    if (res.ok) {
+      router.push("/videos");
+    } else {
+      setError(`Delete failed (${res.status})`);
+    }
+  };
+
   const copyPrompt = async (sceneId: number, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -202,6 +213,12 @@ export default function VideoEditorPage() {
           ← Videos
         </Link>
         <div className="flex gap-2">
+          <button
+            onClick={removeVideo}
+            className="rounded-md border border-red-300 px-4 py-2 text-red-600 hover:bg-red-50"
+          >
+            Delete
+          </button>
           <button
             disabled
             title="Voice generation arrives in milestone 4"

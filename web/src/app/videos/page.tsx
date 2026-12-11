@@ -43,6 +43,17 @@ export default function VideosPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const remove = async (v: Video) => {
+    if (!confirm(`Delete "${v.title || v.topic}"? This cannot be undone.`))
+      return;
+    const res = await fetch(`${API}/videos/${v.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setVideos((prev) => prev.filter((x) => x.id !== v.id));
+    } else {
+      setError(`Delete failed (${res.status})`);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl p-6">
       <div className="mb-6 flex items-center justify-between">
@@ -79,28 +90,38 @@ export default function VideosPage() {
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white">
           {videos.map((v) => (
-            <Link
+            <div
               key={v.id}
-              href={`/videos/${v.id}`}
-              className="flex items-center justify-between border-b px-4 py-3 last:border-b-0 hover:bg-gray-50"
+              className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-gray-50"
             >
-              <div>
-                <p className="font-medium">{v.title || v.topic}</p>
-                <p className="text-sm text-gray-500">
-                  {v.topic}
-                  {v.created_at
-                    ? ` · ${new Date(v.created_at).toLocaleDateString()}`
-                    : ""}
-                </p>
-              </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  STATUS_STYLES[v.status] || "bg-gray-100 text-gray-700"
-                }`}
+              <Link
+                href={`/videos/${v.id}`}
+                className="flex flex-1 items-center justify-between"
               >
-                {v.status}
-              </span>
-            </Link>
+                <div>
+                  <p className="font-medium">{v.title || v.topic}</p>
+                  <p className="text-sm text-gray-500">
+                    {v.topic}
+                    {v.created_at
+                      ? ` · ${new Date(v.created_at).toLocaleDateString()}`
+                      : ""}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    STATUS_STYLES[v.status] || "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {v.status}
+                </span>
+              </Link>
+              <button
+                onClick={() => remove(v)}
+                className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+              >
+                Delete
+              </button>
+            </div>
           ))}
         </div>
       )}

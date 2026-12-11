@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -65,6 +65,18 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
     await db.commit()
     await db.refresh(v)
     return v
+
+
+@router.delete("/{video_id}", status_code=204)
+async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    await db.execute(delete(Scene).where(Scene.video_id == video_id))
+    await db.execute(delete(Job).where(Job.video_id == video_id))
+    await db.delete(v)
+    await db.commit()
+    return None
 
 
 @router.post("/{video_id}/voice", status_code=202)
