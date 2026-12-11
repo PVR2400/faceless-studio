@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     ANTHROPIC_BASE_URL: str = Field(default="")  # e.g. https://openrouter.ai/api/v1
     CLAUDE_MODEL: str = Field(default="claude-sonnet-5-5")
     SARVAM_API_KEY: str = Field(default="")
+    SARVAM_MODEL: str = Field(default="bulbul:v3")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 

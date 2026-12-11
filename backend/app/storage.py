@@ -52,6 +52,9 @@ class LocalStorage:
     def get_path(self, key: str) -> Path:
         return self._path(key)
 
+    def read_bytes(self, key: str) -> bytes:
+        return self._path(key).read_bytes()
+
 
 class R2Storage:
     """Stores files in Cloudflare R2 (S3-compatible)."""
@@ -111,6 +114,10 @@ class R2Storage:
             return True
         except Exception:
             return False
+
+    def read_bytes(self, key: str) -> bytes:
+        client = self._client()
+        return client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
     def get_path(self, key: str) -> Path:
         """Download to temp path (for workers that need local files)."""

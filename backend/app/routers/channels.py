@@ -31,3 +31,16 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
 async def list_channels(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Channel).order_by(Channel.created_at))
     return list(result.scalars().all())
+
+
+@router.patch("/{channel_id}", response_model=ChannelOut)
+async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    for field in ("name", "language", "tts_provider", "voice_id", "style_prompt"):
+        if field in payload:
+            setattr(ch, field, payload[field])
+    await db.commit()
+    await db.refresh(ch)
+    return ch

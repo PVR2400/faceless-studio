@@ -52,5 +52,10 @@ async def voice_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
+    # Null this scene's audio so the voice job regenerates exactly it
+    # (worker voices every scene missing audio).
+    s.audio_url = None
+    s.audio_duration = None
+    await db.commit()
     job_id = await enqueue_job(s.video_id, "voice")
     return {"job_id": job_id, "status": "queued"}

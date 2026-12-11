@@ -50,6 +50,23 @@ export default function ChannelsPage() {
     load();
   }, [load]);
 
+  const [voiceDrafts, setVoiceDrafts] = useState<Record<number, string>>({});
+
+  const saveVoice = async (ch: Channel) => {
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        voice_id: voiceDrafts[ch.id] ?? ch.voice_id ?? "",
+      }),
+    });
+    if (res.ok) {
+      await load();
+    } else {
+      setError(`Save failed (${res.status})`);
+    }
+  };
+
   const create = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setSaving(true);
@@ -155,6 +172,26 @@ export default function ChannelsPage() {
               {ch.style_prompt && (
                 <p className="mt-1 text-sm text-gray-500">{ch.style_prompt}</p>
               )}
+              <div className="mt-3 flex items-center gap-2">
+                <label className="text-sm text-gray-500">Voice:</label>
+                <input
+                  className="flex-1 rounded-md border border-gray-300 p-2"
+                  value={voiceDrafts[ch.id] ?? ch.voice_id ?? ""}
+                  placeholder="shubh"
+                  onChange={(e) =>
+                    setVoiceDrafts((prev) => ({
+                      ...prev,
+                      [ch.id]: e.target.value,
+                    }))
+                  }
+                />
+                <button
+                  onClick={() => saveVoice(ch)}
+                  className="rounded-md border px-3 py-2 text-sm hover:bg-gray-100"
+                >
+                  Save voice
+                </button>
+              </div>
             </div>
           ))}
         </div>

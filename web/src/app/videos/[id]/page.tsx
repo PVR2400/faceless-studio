@@ -7,6 +7,9 @@ import { Button, Input } from "../../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+const absUrl = (u?: string | null) =>
+  !u ? undefined : u.startsWith("http") ? u : `${API}${u}`;
+
 type Video = {
   id: number;
   channel_id: number;
@@ -185,6 +188,28 @@ export default function VideoEditorPage() {
     }
   };
 
+  const generateVoice = async () => {
+    const res = await fetch(`${API}/videos/${videoId}/voice`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      await load();
+    } else {
+      setError(`Voice request failed (${res.status})`);
+    }
+  };
+
+  const revoiceScene = async (sceneId: number) => {
+    const res = await fetch(`${API}/scenes/${sceneId}/voice`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      await load();
+    } else {
+      setError(`Re-voice failed (${res.status})`);
+    }
+  };
+
   const regenerateScript = async () => {
     if (
       !confirm(
@@ -245,9 +270,8 @@ export default function VideoEditorPage() {
             Delete
           </button>
           <button
-            disabled
-            title="Voice generation arrives in milestone 4"
-            className="cursor-not-allowed rounded-md bg-gray-200 px-4 py-2 text-gray-500"
+            onClick={generateVoice}
+            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
           >
             Generate voice
           </button>
@@ -374,6 +398,26 @@ export default function VideoEditorPage() {
                       setDraft(scene.id, { narration: e.target.value })
                     }
                   />
+                  {scene.audio_url && (
+                    <audio
+                      controls
+                      src={absUrl(scene.audio_url)}
+                      className="mt-2 w-full"
+                    />
+                  )}
+                  <div className="mt-2 flex items-center gap-3">
+                    <button
+                      onClick={() => revoiceScene(scene.id)}
+                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                    >
+                      {scene.audio_url ? "Re-voice" : "Generate voice"}
+                    </button>
+                    {scene.audio_duration ? (
+                      <span className="text-sm text-gray-500">
+                        {scene.audio_duration.toFixed(1)}s
+                      </span>
+                    ) : null}
+                  </div>
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <label className="block text-sm font-medium">
                       Visual prompt (English)
