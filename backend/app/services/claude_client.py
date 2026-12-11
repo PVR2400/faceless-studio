@@ -50,6 +50,28 @@ Hard rules:
 - Never give medical or financial advice. No disallowed content."""
 
 
+def _extract_parsed(response) -> ScriptResult:
+    """Pull the structured result out of a (streamed) ParsedMessage.
+
+    SDK versions differ: non-streaming parse() sets `.parsed`; streamed
+    messages expose `.parsed_output` on the message / text blocks. Fall back
+    to parsing the raw JSON text as a last resort.
+    """
+    import json
+
+    for obj in (response, *getattr(response, "content", [])):
+        val = getattr(obj, "parsed_output", None)
+        if val is None:
+            val = getattr(obj, "parsed", None)
+        if val is not None:
+            return val if isinstance(val, ScriptResult) else ScriptResult.model_validate(val)
+
+    text = "".join(getattr(b, "text", "") or "" for b in getattr(response, "content", []))
+    if text.strip():
+        return ScriptResult.model_validate(json.loads(text))
+    raise ValueError("Claude response contained no structured output")
+
+
 async def generate_script(
     topic: str,
     style_prompt: str,
@@ -88,15 +110,16 @@ async def generate_script(
     ) as stream:
         response = await stream.get_final_message()
 
-    result = response.parsed
-    if result is None:
-        raise ValueError(
-            f"Claude returned no structured output (stop_reason={response.stop_reason})"
-        )
     if response.stop_reason == "max_tokens":
         raise ValueError(
             "Claude output was truncated (max_tokens). Try fewer target words."
         )
+    try:
+        result = _extract_parsed(response)
+    except Exception as e:
+        raise ValueError(
+            f"Could not extract structured output (stop_reason={response.stop_reason}): {e}"
+        ) from e
     for scene in result.scenes:
         if scene.motion not in MOTIONS:
             scene.motion = None
