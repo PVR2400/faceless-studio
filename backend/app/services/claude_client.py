@@ -22,7 +22,9 @@ class ScriptResult(BaseModel):
     title: str
     description: str
     tags: list[str]
-    script: str
+    # NOTE: no full-script field — the worker reassembles video.script from
+    # scene narrations. Duplicating it burned ~40% of the output-token budget
+    # and caused truncation on Telugu (heavy tokenization).
     scenes: list[SceneSpec]
 
 
@@ -41,7 +43,7 @@ Hard rules:
 - Hook: the first 15 seconds must open with a strong hook — a surprising fact, question, or bold claim. No greetings, no channel intro.
 - Give one original angle or analysis. Do not merely recap well-known facts.
 - Length: aim for approximately {target_words} words of narration in total.
-- Scenes: one scene = roughly 8-15 seconds of narration (about 20-35 words). The scene narrations concatenated must equal the full script exactly.
+- Scenes: one scene = roughly 8-15 seconds of narration (about 20-35 words). Write the narration ONLY inside the scenes — do not repeat the full script anywhere else.
 - Visual prompts: one concrete image or short clip per scene. Photorealistic, cinematic, specific subject and setting, no text overlays, no watermarks. Vary subjects across scenes.
 - Motion: pick per scene from zoom_in, zoom_out, pan_left, pan_right. Vary consecutive scenes; slow zoom_in works well for emphasis.
 - Title: curiosity-driven, under 60 characters, no false clickbait. Description: 2-3 sentences plus a short subscribe invitation.
@@ -68,7 +70,7 @@ async def generate_script(
 
     response = await client.messages.parse(
         model=settings.CLAUDE_MODEL,
-        max_tokens=16384,
+        max_tokens=64000,
         system=SYSTEM_TEMPLATE.format(language=language_name, target_words=target_words),
         messages=[
             {
@@ -87,6 +89,10 @@ async def generate_script(
     if result is None:
         raise ValueError(
             f"Claude returned no structured output (stop_reason={response.stop_reason})"
+        )
+    if response.stop_reason == "max_tokens":
+        raise ValueError(
+            "Claude output was truncated (max_tokens). Try fewer target words."
         )
     for scene in result.scenes:
         if scene.motion not in MOTIONS:

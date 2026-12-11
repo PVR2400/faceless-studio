@@ -97,7 +97,7 @@ async def _run_script_job(job_id: int) -> None:
             video.title = result.title
             video.description = result.description
             video.tags = result.tags
-            video.script = result.script
+            video.script = "\n".join(s.narration for s in result.scenes)
             for i, sc in enumerate(result.scenes):
                 session.add(
                     Scene(
