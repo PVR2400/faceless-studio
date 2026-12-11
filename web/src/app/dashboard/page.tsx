@@ -32,12 +32,20 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-gray-500">Welcome to Faceless Studio</p>
         </div>
-        <Link
-          href="/channels"
-          className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-        >
-          Channels
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            href="/videos"
+            className="rounded-md border px-4 py-2 hover:bg-gray-100"
+          >
+            Videos
+          </Link>
+          <Link
+            href="/channels"
+            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+          >
+            Channels
+          </Link>
+        </div>
       </div>
 
       {loading ? (

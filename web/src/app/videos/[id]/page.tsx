@@ -1,0 +1,382 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Button, Input } from "../../../components/ui";
+
+const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+type Video = {
+  id: number;
+  channel_id: number;
+  topic: string;
+  status: string;
+  script?: string | null;
+  title?: string | null;
+  description?: string | null;
+  tags?: string[] | null;
+};
+
+type Scene = {
+  id: number;
+  order: number;
+  narration: string;
+  visual_prompt?: string | null;
+  motion?: string | null;
+  audio_url?: string | null;
+  visual_url?: string | null;
+};
+
+type Job = {
+  id: number;
+  type: string;
+  status: string;
+  attempts: number;
+  error?: string | null;
+};
+
+type Detail = { video: Video; scenes: Scene[]; jobs: Job[] };
+
+type SceneDraft = { narration: string; visual_prompt: string; motion: string };
+
+const STATUS_STYLES: Record<string, string> = {
+  draft: "bg-gray-100 text-gray-700",
+  scripting: "bg-yellow-100 text-yellow-800",
+  scripted: "bg-blue-100 text-blue-800",
+  voicing: "bg-yellow-100 text-yellow-800",
+  voiced: "bg-blue-100 text-blue-800",
+  visuals_ready: "bg-indigo-100 text-indigo-800",
+  rendering: "bg-yellow-100 text-yellow-800",
+  rendered: "bg-green-100 text-green-800",
+  failed: "bg-red-100 text-red-800",
+};
+
+const BUSY_STATUSES = ["scripting", "voicing", "rendering"];
+const MOTION_OPTIONS = ["", "zoom_in", "zoom_out", "pan_left", "pan_right"];
+
+export default function VideoEditorPage() {
+  const params = useParams();
+  const videoId = String(params.id);
+
+  const [data, setData] = useState<Detail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"script" | "scenes">("script");
+
+  // Script-tab drafts
+  const [dTitle, setDTitle] = useState("");
+  const [dDescription, setDDescription] = useState("");
+  const [dTags, setDTags] = useState("");
+  const [dScript, setDScript] = useState("");
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  // Scene drafts keyed by scene id
+  const [sceneDrafts, setSceneDrafts] = useState<Record<number, SceneDraft>>({});
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [savedSceneId, setSavedSceneId] = useState<number | null>(null);
+
+  const draftsInitFor = useRef<number | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/videos/${videoId}`);
+      if (!res.ok) throw new Error(`API error ${res.status}`);
+      const detail: Detail = await res.json();
+      setData(detail);
+      setError(null);
+      if (draftsInitFor.current !== detail.video.id) {
+        draftsInitFor.current = detail.video.id;
+        setDTitle(detail.video.title || "");
+        setDDescription(detail.video.description || "");
+        setDTags((detail.video.tags || []).join(", "));
+        setDScript(detail.video.script || "");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load video");
+    } finally {
+      setLoading(false);
+    }
+  }, [videoId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const busy =
+    !!data &&
+    (BUSY_STATUSES.includes(data.video.status) ||
+      data.jobs.some((j) => j.status === "queued" || j.status === "running"));
+
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [busy, load]);
+
+  const saveScript = async () => {
+    setSavedMsg(null);
+    try {
+      const res = await fetch(`${API}/videos/${videoId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: dTitle,
+          description: dDescription,
+          script: dScript,
+          tags: dTags
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setSavedMsg("Saved ✓");
+      await load();
+    } catch (e) {
+      setSavedMsg(e instanceof Error ? e.message : "Save failed");
+    }
+  };
+
+  const draftOf = (scene: Scene): SceneDraft =>
+    sceneDrafts[scene.id] ?? {
+      narration: scene.narration,
+      visual_prompt: scene.visual_prompt || "",
+      motion: scene.motion || "",
+    };
+
+  const setDraft = (sceneId: number, patch: Partial<SceneDraft>) =>
+    setSceneDrafts((prev) => ({
+      ...prev,
+      [sceneId]: { ...(prev[sceneId] ?? { narration: "", visual_prompt: "", motion: "" }), ...patch },
+    }));
+
+  const saveScene = async (scene: Scene) => {
+    const d = draftOf(scene);
+    setSavedSceneId(null);
+    try {
+      const res = await fetch(`${API}/scenes/${scene.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          narration: d.narration,
+          visual_prompt: d.visual_prompt,
+          motion: d.motion || null,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setSavedSceneId(scene.id);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Scene save failed");
+    }
+  };
+
+  const copyPrompt = async (sceneId: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(sceneId);
+      setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      setError("Copy failed — select the text manually");
+    }
+  };
+
+  if (loading) return <div className="p-6">Loading…</div>;
+  if (!data)
+    return (
+      <div className="p-6">
+        <p className="text-red-600">{error || "Video not found"}</p>
+        <Link href="/videos" className="text-blue-600 underline">
+          ← Videos
+        </Link>
+      </div>
+    );
+
+  const video = data.video;
+
+  return (
+    <div className="mx-auto max-w-4xl p-6">
+      <div className="mb-2 flex items-center justify-between">
+        <Link href="/videos" className="text-blue-600 underline">
+          ← Videos
+        </Link>
+        <div className="flex gap-2">
+          <button
+            disabled
+            title="Voice generation arrives in milestone 4"
+            className="cursor-not-allowed rounded-md bg-gray-200 px-4 py-2 text-gray-500"
+          >
+            Generate voice
+          </button>
+          <button
+            disabled
+            title="Rendering arrives in milestone 5"
+            className="cursor-not-allowed rounded-md bg-gray-200 px-4 py-2 text-gray-500"
+          >
+            Render video
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-4 flex items-center gap-3">
+        <h1 className="text-2xl font-bold">{video.title || video.topic}</h1>
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-medium ${
+            STATUS_STYLES[video.status] || "bg-gray-100 text-gray-700"
+          }`}
+        >
+          {video.status}
+        </span>
+      </div>
+      <p className="mb-6 text-gray-500">Topic: {video.topic}</p>
+
+      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+
+      <div className="mb-4 flex gap-2">
+        {(["script", "scenes"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`rounded-md px-4 py-2 ${
+              tab === t
+                ? "bg-blue-600 text-white"
+                : "border hover:bg-gray-100"
+            }`}
+          >
+            {t === "script" ? "Script" : `Scenes (${data.scenes.length})`}
+          </button>
+        ))}
+      </div>
+
+      {tab === "script" ? (
+        <div className="space-y-3 rounded-lg border bg-white p-4 shadow-sm">
+          {savedMsg && <p className="text-sm text-green-600">{savedMsg}</p>}
+          <label className="block text-sm font-medium">Title</label>
+          <Input
+            value={dTitle}
+            onChange={(e) => setDTitle(e.target.value)}
+            placeholder="Video title"
+          />
+          <label className="block text-sm font-medium">Description</label>
+          <textarea
+            className="w-full rounded-md border border-gray-300 p-2"
+            rows={3}
+            value={dDescription}
+            onChange={(e) => setDDescription(e.target.value)}
+          />
+          <label className="block text-sm font-medium">Tags (comma-separated)</label>
+          <Input
+            value={dTags}
+            onChange={(e) => setDTags(e.target.value)}
+            placeholder="telugu, documentary, isro"
+          />
+          <label className="block text-sm font-medium">Script</label>
+          <textarea
+            className="w-full rounded-md border border-gray-300 p-2"
+            rows={12}
+            value={dScript}
+            onChange={(e) => setDScript(e.target.value)}
+            placeholder={
+              video.status === "scripting" || video.status === "draft"
+                ? "Waiting for the script job…"
+                : ""
+            }
+          />
+          <Button onClick={saveScript}>Save script</Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {data.scenes.length === 0 ? (
+            <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
+              <p>No scenes yet.</p>
+              <p className="mt-1">
+                {busy
+                  ? "The script job is running — this page refreshes automatically."
+                  : "Scenes appear here once the script is generated."}
+              </p>
+            </div>
+          ) : (
+            data.scenes.map((scene) => {
+              const d = draftOf(scene);
+              return (
+                <div
+                  key={scene.id}
+                  className="rounded-lg border bg-white p-4 shadow-sm"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-medium">Scene {scene.order}</span>
+                    <span className="text-sm text-gray-500">
+                      {scene.audio_url ? "🎧 voice ready" : "no voice yet"} ·{" "}
+                      {scene.visual_url ? "🖼 visual ready" : "no visual yet"}
+                    </span>
+                  </div>
+                  <label className="block text-sm font-medium">Narration</label>
+                  <textarea
+                    className="w-full rounded-md border border-gray-300 p-2"
+                    rows={3}
+                    value={d.narration}
+                    onChange={(e) =>
+                      setDraft(scene.id, { narration: e.target.value })
+                    }
+                  />
+                  <div className="mt-3 flex items-start justify-between gap-2">
+                    <label className="block text-sm font-medium">
+                      Visual prompt (English)
+                    </label>
+                    <button
+                      onClick={() => copyPrompt(scene.id, d.visual_prompt)}
+                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                    >
+                      {copiedId === scene.id ? "Copied ✓" : "Copy"}
+                    </button>
+                  </div>
+                  <textarea
+                    className="w-full rounded-md border border-gray-300 p-2"
+                    rows={2}
+                    value={d.visual_prompt}
+                    onChange={(e) =>
+                      setDraft(scene.id, { visual_prompt: e.target.value })
+                    }
+                  />
+                  <div className="mt-3 flex items-center gap-3">
+                    <label className="text-sm font-medium">Motion</label>
+                    <select
+                      className="rounded-md border border-gray-300 p-2"
+                      value={d.motion}
+                      onChange={(e) =>
+                        setDraft(scene.id, { motion: e.target.value })
+                      }
+                    >
+                      {MOTION_OPTIONS.map((m) => (
+                        <option key={m} value={m}>
+                          {m === "" ? "Auto (rotate)" : m}
+                        </option>
+                      ))}
+                    </select>
+                    <Button onClick={() => saveScene(scene)}>Save scene</Button>
+                    {savedSceneId === scene.id && (
+                      <span className="text-sm text-green-600">Saved ✓</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {data.jobs.length > 0 && (
+        <div className="mt-6 rounded-lg border bg-white p-4 shadow-sm">
+          <h2 className="mb-2 font-medium">Jobs</h2>
+          {data.jobs.map((j) => (
+            <div key={j.id} className="text-sm text-gray-600">
+              #{j.id} {j.type} — {j.status} (attempt {j.attempts})
+              {j.error ? ` · ${j.error}` : ""}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
