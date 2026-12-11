@@ -5,7 +5,9 @@ Providers (settings.STOCK_PROVIDER):
 - "pexels": https://api.pexels.com/v1/search — free key (issuance paused).
 - "openverse": https://api.openverse.org/v1/images/ — no key, CC0 images.
 
-All return (image_bytes, ext) of the top landscape hit, or None if no hits.
+Searches degrade gracefully: if a long, specific query returns nothing,
+progressively shorter variants (4 → 3 → 2 words) are tried before giving up.
+All providers return (image_bytes, ext) of the top landscape hit, or None.
 """
 from __future__ import annotations
 
@@ -32,6 +34,18 @@ def derive_query(prompt: str) -> str:
     return query or (prompt or "")[:60].strip()
 
 
+def query_variants(query: str) -> list[str]:
+    """Full query first, then progressively shorter prefixes."""
+    words = (query or "").split()
+    out: list[str] = []
+    for n in (len(words), 4, 3, 2):
+        if 0 < n <= len(words):
+            v = " ".join(words[:n])
+            if v and v not in out:
+                out.append(v)
+    return out or [query]
+
+
 async def _download(client: httpx.AsyncClient, url: str) -> tuple[bytes, str]:
     resp = await client.get(url)
     if resp.status_code != 200:
@@ -42,7 +56,7 @@ async def _download(client: httpx.AsyncClient, url: str) -> tuple[bytes, str]:
     return resp.content, ext
 
 
-async def _pexels(query: str, key: str, client: httpx.AsyncClient):
+async def _pexels_url(query: str, key: str, client: httpx.AsyncClient) -> str | None:
     resp = await client.get(
         "https://api.pexels.com/v1/search",
         params={"query": query, "per_page": 5, "orientation": "landscape"},
@@ -54,11 +68,10 @@ async def _pexels(query: str, key: str, client: httpx.AsyncClient):
     if not photos:
         return None
     src = photos[0].get("src") or {}
-    url = src.get("large2x") or src.get("large") or src.get("original")
-    return await _download(client, url) if url else None
+    return src.get("large2x") or src.get("large") or src.get("original")
 
 
-async def _pixabay(query: str, key: str, client: httpx.AsyncClient):
+async def _pixabay_url(query: str, key: str, client: httpx.AsyncClient) -> str | None:
     resp = await client.get(
         "https://pixabay.com/api/",
         params={
@@ -75,11 +88,10 @@ async def _pixabay(query: str, key: str, client: httpx.AsyncClient):
     hits = resp.json().get("hits") or []
     if not hits:
         return None
-    url = hits[0].get("largeImageURL") or hits[0].get("webformatURL")
-    return await _download(client, url) if url else None
+    return hits[0].get("largeImageURL") or hits[0].get("webformatURL")
 
 
-async def _openverse(query: str, client: httpx.AsyncClient):
+async def _openverse_url(query: str, client: httpx.AsyncClient) -> str | None:
     resp = await client.get(
         "https://api.openverse.org/v1/images/",
         params={"q": query, "license": "cc0", "page_size": 5},
@@ -89,26 +101,38 @@ async def _openverse(query: str, client: httpx.AsyncClient):
     results = resp.json().get("results") or []
     if not results:
         return None
-    url = results[0].get("url")
-    return await _download(client, url) if url else None
+    return results[0].get("url")
 
 
 async def fetch_photo_bytes(
     query: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None
 ) -> tuple[bytes, str] | None:
-    """Search the configured stock provider; return (bytes, ext) of top hit."""
+    """Search the configured stock provider, degrading the query as needed."""
     provider = (settings.STOCK_PROVIDER or "pixabay").strip().lower()
-    async with httpx.AsyncClient(timeout=60, transport=_transport) as client:
-        if provider == "openverse":
-            return await _openverse(query, client)
-        if provider == "pexels":
-            key = api_key or settings.PEXELS_API_KEY
-            if not key:
-                raise RuntimeError("PEXELS_API_KEY is not set")
-            return await _pexels(query, key, client)
+
+    if provider == "openverse":
+        async def search(q: str, client: httpx.AsyncClient) -> str | None:
+            return await _openverse_url(q, client)
+    elif provider == "pexels":
+        key = api_key or settings.PEXELS_API_KEY
+        if not key:
+            raise RuntimeError("PEXELS_API_KEY is not set")
+
+        async def search(q: str, client: httpx.AsyncClient) -> str | None:
+            return await _pexels_url(q, key, client)
+    else:
         key = api_key or settings.PIXABAY_API_KEY
         if not key:
             raise RuntimeError(
                 "PIXABAY_API_KEY is not set (free key: https://pixabay.com/api/docs)"
             )
-        return await _pixabay(query, key, client)
+
+        async def search(q: str, client: httpx.AsyncClient) -> str | None:
+            return await _pixabay_url(q, key, client)
+
+    async with httpx.AsyncClient(timeout=60, transport=_transport) as client:
+        for variant in query_variants(query):
+            url = await search(variant, client)
+            if url:
+                return await _download(client, url)
+    return None

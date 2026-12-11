@@ -104,7 +104,7 @@ async def _run_visual_job(job_id: int) -> None:
                     continue
                 got = await fetch_photo_bytes(query)
                 if got is None:
-                    failures.append(f"scene {scene.order}: no Pexels results for '{query}'")
+                    failures.append(f"scene {scene.order}: no stock results for '{query}'")
                     continue
                 data, ext = got
                 key = f"videos/{video.id}/visuals/{scene.order:03d}{ext}"
