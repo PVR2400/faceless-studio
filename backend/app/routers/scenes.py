@@ -20,7 +20,9 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
-    for field in ("narration", "visual_prompt", "motion"):
+    if "visual_kind" in payload and payload["visual_kind"] not in (None, "", "image", "video"):
+        raise HTTPException(status_code=400, detail="visual_kind must be 'image' or 'video'")
+    for field in ("narration", "visual_prompt", "motion", "visual_kind"):
         if field in payload:
             setattr(s, field, payload[field])
     await db.commit()
@@ -71,6 +73,19 @@ async def fetch_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
     s.visual_type = None
     await db.commit()
     job_id = await enqueue_job(s.video_id, "visual")
+    return {"job_id": job_id, "status": "queued"}
+
+
+@router.post("/{scene_id}/generate-visual", status_code=202)
+async def generate_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
+    """Queue AI generation for just this scene (per its visual_kind)."""
+    s = await db.get(Scene, scene_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    s.visual_url = None
+    s.visual_type = None
+    await db.commit()
+    job_id = await enqueue_job(s.video_id, "visual_ai")
     return {"job_id": job_id, "status": "queued"}
 
 

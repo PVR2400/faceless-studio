@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     PEXELS_API_KEY: str = Field(default="")
     STOCK_PROVIDER: str = Field(default="pixabay")  # pixabay | pexels | openverse
     PIXABAY_API_KEY: str = Field(default="")
+    FAL_API_KEY: str = Field(default="")
+    FAL_IMAGE_MODEL: str = Field(default="fal-ai/flux/schnell")
+    FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 

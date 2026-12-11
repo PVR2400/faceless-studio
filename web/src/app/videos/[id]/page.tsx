@@ -32,6 +32,7 @@ type Scene = {
   audio_url?: string | null;
   visual_url?: string | null;
   visual_type?: string | null;
+  visual_kind?: string | null;
 };
 
 type Job = {
@@ -44,7 +45,12 @@ type Job = {
 
 type Detail = { video: Video; scenes: Scene[]; jobs: Job[] };
 
-type SceneDraft = { narration: string; visual_prompt: string; motion: string };
+type SceneDraft = {
+  narration: string;
+  visual_prompt: string;
+  motion: string;
+  visual_kind: string;
+};
 
 const STATUS_STYLES: Record<string, string> = {
   draft: "bg-gray-100 text-gray-700",
@@ -152,12 +158,21 @@ export default function VideoEditorPage() {
       narration: scene.narration,
       visual_prompt: scene.visual_prompt || "",
       motion: scene.motion || "",
+      visual_kind: scene.visual_kind || "image",
     };
 
   const setDraft = (sceneId: number, patch: Partial<SceneDraft>) =>
     setSceneDrafts((prev) => ({
       ...prev,
-      [sceneId]: { ...(prev[sceneId] ?? { narration: "", visual_prompt: "", motion: "" }), ...patch },
+      [sceneId]: {
+        ...(prev[sceneId] ?? {
+          narration: "",
+          visual_prompt: "",
+          motion: "",
+          visual_kind: "image",
+        }),
+        ...patch,
+      },
     }));
 
   const saveScene = async (scene: Scene) => {
@@ -171,6 +186,7 @@ export default function VideoEditorPage() {
           narration: d.narration,
           visual_prompt: d.visual_prompt,
           motion: d.motion || null,
+          visual_kind: d.visual_kind || null,
         }),
       });
       if (!res.ok) throw new Error(await res.text());
@@ -296,6 +312,34 @@ export default function VideoEditorPage() {
     });
     if (res.ok) await load();
     else setError(`Fetch failed (${res.status})`);
+  };
+
+  const setKind = async (scene: Scene, kind: string) => {
+    setDraft(scene.id, { visual_kind: kind });
+    const res = await fetch(`${API}/scenes/${scene.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visual_kind: kind }),
+    });
+    if (!res.ok) setError(`Kind save failed (${res.status})`);
+  };
+
+  const generateSceneVisual = async (sceneId: number) => {
+    setError(null);
+    const res = await fetch(`${API}/scenes/${sceneId}/generate-visual`, {
+      method: "POST",
+    });
+    if (res.ok) await load();
+    else setError(`Generate failed (${res.status})`);
+  };
+
+  const generateAllVisuals = async () => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/generate-visuals`, {
+      method: "POST",
+    });
+    if (res.ok) await load();
+    else setError(`Generate failed (${res.status})`);
   };
 
   const regenerateScript = async () => {
@@ -508,12 +552,21 @@ export default function VideoEditorPage() {
               {data.scenes.filter((s) => s.visual_url).length}/
               {data.scenes.length} visuals ready
             </p>
-            <button
-              onClick={fetchAllVisuals}
-              className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-            >
-              Fetch all visuals
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={fetchAllVisuals}
+                className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+              >
+                Fetch all visuals
+              </button>
+              <button
+                onClick={generateAllVisuals}
+                className="rounded-md border px-4 py-2 hover:bg-gray-100"
+                title="Generate missing visuals with AI (fal.ai) — respects each scene's Image/Video choice"
+              >
+                Generate all (AI)
+              </button>
+            </div>
           </div>
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
@@ -613,6 +666,22 @@ export default function VideoEditorPage() {
                       className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
                     >
                       Fetch photo
+                    </button>
+                    <select
+                      value={d.visual_kind}
+                      onChange={(e) => setKind(scene, e.target.value)}
+                      className="rounded-md border border-gray-300 p-1 text-sm"
+                      title="AI generation kind for this scene"
+                    >
+                      <option value="image">Image</option>
+                      <option value="video">Video (AI)</option>
+                    </select>
+                    <button
+                      onClick={() => generateSceneVisual(scene.id)}
+                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                      title="Generate with AI (fal.ai) — image ~₹0.25, video clip ~₹25-45"
+                    >
+                      Generate AI
                     </button>
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-2">

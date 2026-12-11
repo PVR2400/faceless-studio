@@ -34,11 +34,13 @@ async def enqueue_job(video_id: int, job_type: str) -> int:
         "script": "app.workers.script_job.run_script_job",
         "voice": "app.workers.voice_job.run_voice_job",
         "visual": "app.workers.visual_job.run_visual_job",
+        "visual_ai": "app.workers.ai_visual_job.run_ai_visual_job",
         "render": "app.workers.render_job.run_render_job",
     }
     func = func_map.get(job_type)
     if not func:
         raise ValueError(f"Unknown job type: {job_type}")
 
-    q.enqueue(func, job_id, job_timeout=30 * 60, result_ttl=24 * 3600)
+    timeout = 60 * 60 if job_type in ("visual_ai", "render") else 30 * 60
+    q.enqueue(func, job_id, job_timeout=timeout, result_ttl=24 * 3600)
     return job_id

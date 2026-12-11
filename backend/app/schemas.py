@@ -58,6 +58,7 @@ class SceneOut(BaseModel):
     audio_duration: Optional[float] = None
     visual_url: Optional[str] = None
     visual_type: Optional[str] = None
+    visual_kind: Optional[str] = None
 
     class Config:
         from_attributes = True

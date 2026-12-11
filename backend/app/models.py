@@ -62,6 +62,7 @@ class Scene(Base):
     audio_duration: Mapped[float] = mapped_column(nullable=True)
     visual_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     visual_type: Mapped[str] = mapped_column(String(20), nullable=True)  # image | video
+    visual_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)  # preferred generation kind: image | video
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
     video: Mapped["Video"] = relationship("Video", back_populates="scenes")
