@@ -123,7 +123,6 @@ async def generate_script(
     response = await client.messages.create(
         model=settings.CLAUDE_MODEL,
         max_tokens=16384,
-        temperature=0.7,
         system=SYSTEM_TEMPLATE.format(language=language_name, target_words=target_words),
         messages=[
             {
