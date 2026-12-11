@@ -11,8 +11,16 @@ class Base(DeclarativeBase):
     pass
 
 
+def _async_db_url(url: str) -> str:
+    """Railway hands out postgresql:// URLs; SQLAlchemy async needs the driver."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    _async_db_url(settings.DATABASE_URL),
     echo=False,
     pool_pre_ping=True,
 )

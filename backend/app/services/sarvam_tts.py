@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 
-async def synthesize(text: str, language: str = "te-IN", voice_id: str | None = None, api_key: str) -> bytes:
+async def synthesize(
+    text: str,
+    api_key: str = "",
+    language: str = "te-IN",
+    voice_id: str | None = None,
+) -> bytes:
     """Synthesize speech from text using Sarvam Bulbul v3.
 
     TODO (milestone 4): implement per https://docs.sarvam.ai

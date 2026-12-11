@@ -1,15 +1,11 @@
 """Database models for Faceless Studio."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
-
-
-class ChannelStatus(Enum):
-    pass
 
 
 class Channel(Base):

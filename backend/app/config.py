@@ -1,10 +1,10 @@
 """Configuration for Faceless Studio via environment variables."""
-from pydantic import PostgresDsn, Field
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: PostgresDsn = Field(
+    DATABASE_URL: str = Field(
         default="postgresql+psycopg://studio:studio@localhost:5432/studio"
     )
     REDIS_URL: str = Field(default="redis://localhost:6379/0")
@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 
-    model_config = {"env_file": ".env", "env_prefix": "STUDIO_"}
+    model_config = {"env_file": ".env"}
 
 
 settings = Settings()
