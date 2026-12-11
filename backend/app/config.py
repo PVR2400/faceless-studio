@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     CLAUDE_MODEL: str = Field(default="claude-sonnet-5-5")
     SARVAM_API_KEY: str = Field(default="")
     SARVAM_MODEL: str = Field(default="bulbul:v3")
+    PEXELS_API_KEY: str = Field(default="")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 

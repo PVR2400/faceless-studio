@@ -56,6 +56,7 @@ class Scene(Base):
     order: Mapped[int] = mapped_column(Integer, nullable=False)
     narration: Mapped[str] = mapped_column(Text, nullable=False, default="")
     visual_prompt: Mapped[str] = mapped_column(Text, nullable=True)
+    image_keywords: Mapped[str | None] = mapped_column(String(255), nullable=True)
     motion: Mapped[str] = mapped_column(String(20), nullable=True)  # zoom_in|zoom_out|pan_left|pan_right|null
     audio_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     audio_duration: Mapped[float] = mapped_column(nullable=True)

@@ -1,0 +1,135 @@
+"""Visual job worker — fills missing scene visuals from Pexels stock photos.
+
+Triggers: POST /videos/{id}/fetch-visuals (all missing) and
+POST /scenes/{id}/fetch-visual (that scene's visual is nulled first).
+Keyword source: scene.image_keywords (new scripts) or a query derived
+from the visual prompt.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.config import settings
+from app.db import AsyncSessionLocal
+from app.models import Job, Video
+from app.services.pexels import derive_query, fetch_photo_bytes
+from app.storage import get_storage
+
+MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
+
+
+def run_visual_job(job_id: int) -> None:
+    asyncio.run(_run_visual_job(job_id))
+
+
+async def _log(session, job: Job, msg: str) -> None:
+    ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
+    job.log = ((job.log or "") + f"\n[{ts}] {msg}").strip()
+    await session.commit()
+
+
+def _requeue(job_id: int) -> None:
+    import redis
+    from rq import Queue
+
+    conn = redis.from_url(settings.REDIS_URL)
+    Queue("default", connection=conn).enqueue(
+        "app.workers.visual_job.run_visual_job",
+        job_id,
+        job_timeout=30 * 60,
+        result_ttl=24 * 3600,
+    )
+
+
+async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True) -> None:
+    job.error = error
+    if retryable and job.attempts < MAX_ATTEMPTS:
+        job.status = "queued"
+        job.finished_at = None
+        await _log(session, job, f"Attempt {job.attempts} failed: {error} — retrying")
+        _requeue(job.id)
+    else:
+        job.status = "failed"
+        job.finished_at = datetime.now(timezone.utc)
+        if video is not None and video.status not in ("rendered",):
+            # Leave status untouched unless it was mid-flight.
+            pass
+        await _log(session, job, f"Failed: {error}")
+        await session.commit()
+
+
+async def _run_visual_job(job_id: int) -> None:
+    async with AsyncSessionLocal() as session:
+        job = await session.get(Job, job_id)
+        if not job:
+            return
+        job.status = "running"
+        job.attempts += 1
+        await session.commit()
+        await _log(session, job, f"Visual job started (attempt {job.attempts})")
+
+        if not settings.PEXELS_API_KEY:
+            video = await session.get(Video, job.video_id)
+            await _fail(session, job, video, "PEXELS_API_KEY is not set", retryable=False)
+            return
+
+        result = await session.execute(
+            select(Video).where(Video.id == job.video_id).options(selectinload(Video.scenes))
+        )
+        video = result.scalar_one_or_none()
+        if not video:
+            await _fail(session, job, None, "Video not found", retryable=False)
+            return
+
+        try:
+            targets = [s for s in video.scenes if not s.visual_url]
+            await _log(session, job, f"Fetching stock photos for {len(targets)} scene(s)…")
+            storage = get_storage()
+            fetched = 0
+            failures: list[str] = []
+
+            for scene in targets:
+                query = scene.image_keywords or derive_query(scene.visual_prompt or "")
+                if not query.strip():
+                    failures.append(f"scene {scene.order}: no visual prompt/keywords")
+                    continue
+                got = await fetch_photo_bytes(query)
+                if got is None:
+                    failures.append(f"scene {scene.order}: no Pexels results for '{query}'")
+                    continue
+                data, ext = got
+                key = f"videos/{video.id}/visuals/{scene.order:03d}{ext}"
+                scene.visual_url = storage.put_bytes(key, data, "image/jpeg")
+                scene.visual_type = "image"
+                await session.commit()
+                fetched += 1
+                await _log(session, job, f"Scene {scene.order}: '{query}' -> {key}")
+
+            for f in failures:
+                await _log(session, job, f"Skipped {f}")
+
+            if targets and fetched == 0:
+                await _fail(
+                    session, job, video,
+                    "No stock photos fetched. " + "; ".join(failures[:3]),
+                    retryable=False,
+                )
+                return
+
+            all_have = all(s.visual_url for s in video.scenes)
+            if all_have and video.status not in ("rendered", "rendering"):
+                video.status = "visuals_ready"
+            job.status = "done"
+            job.finished_at = datetime.now(timezone.utc)
+            await _log(
+                session, job,
+                f"Done — fetched {fetched}/{len(targets)} visuals"
+                + (", all scenes have visuals" if all_have else ""),
+            )
+            await session.commit()
+        except Exception as e:
+            await _fail(session, job, video, str(e))

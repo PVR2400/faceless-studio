@@ -15,6 +15,7 @@ from ..config import settings
 class SceneSpec(BaseModel):
     narration: str
     visual_prompt: str
+    image_keywords: str | None = None
     motion: str | None = None
 
 
@@ -45,6 +46,7 @@ Hard rules:
 - Length: aim for approximately {target_words} words of narration in total.
 - Scenes: one scene = roughly 8-15 seconds of narration (about 20-35 words). Write the narration ONLY inside the scenes — do not repeat the full script anywhere else.
 - Visual prompts: one concrete image or short clip per scene. Photorealistic, cinematic, specific subject and setting, no text overlays, no watermarks. Vary subjects across scenes.
+- image_keywords: a 3-6 word English stock-photo search phrase for this scene (concrete nouns + setting, e.g. 'rocket launch pad sunrise').
 - Motion: pick per scene from zoom_in, zoom_out, pan_left, pan_right. Vary consecutive scenes; slow zoom_in works well for emphasis.
 - Title: curiosity-driven, under 60 characters, no false clickbait. Description: 2-3 sentences plus a short subscribe invitation.
 - Never give medical or financial advice. No disallowed content."""

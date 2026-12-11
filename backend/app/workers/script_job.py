@@ -105,6 +105,7 @@ async def _run_script_job(job_id: int) -> None:
                         order=i + 1,
                         narration=sc.narration,
                         visual_prompt=sc.visual_prompt,
+                        image_keywords=sc.image_keywords,
                         motion=sc.motion,
                     )
                 )

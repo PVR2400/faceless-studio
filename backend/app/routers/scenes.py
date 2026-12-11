@@ -61,6 +61,19 @@ async def voice_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
     return {"job_id": job_id, "status": "queued"}
 
 
+@router.post("/{scene_id}/fetch-visual", status_code=202)
+async def fetch_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
+    """Queue a stock-photo fetch for just this scene (clears its visual first)."""
+    s = await db.get(Scene, scene_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    s.visual_url = None
+    s.visual_type = None
+    await db.commit()
+    job_id = await enqueue_job(s.video_id, "visual")
+    return {"job_id": job_id, "status": "queued"}
+
+
 ALLOWED_VISUAL_EXT = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 
 

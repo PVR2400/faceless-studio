@@ -95,6 +95,15 @@ async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
     return None
 
 
+@router.post("/{video_id}/fetch-visuals", status_code=202)
+async def fetch_visuals(video_id: int, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    job_id = await enqueue_job(video_id, "visual")
+    return {"job_id": job_id, "status": "queued"}
+
+
 @router.post("/{video_id}/voice", status_code=202)
 async def voice_video(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)

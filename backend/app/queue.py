@@ -33,6 +33,7 @@ async def enqueue_job(video_id: int, job_type: str) -> int:
     func_map = {
         "script": "app.workers.script_job.run_script_job",
         "voice": "app.workers.voice_job.run_voice_job",
+        "visual": "app.workers.visual_job.run_visual_job",
         "render": "app.workers.render_job.run_render_job",
     }
     func = func_map.get(job_type)

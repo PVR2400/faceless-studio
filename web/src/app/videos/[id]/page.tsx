@@ -280,6 +280,24 @@ export default function VideoEditorPage() {
     }
   };
 
+  const fetchSceneVisual = async (sceneId: number) => {
+    setError(null);
+    const res = await fetch(`${API}/scenes/${sceneId}/fetch-visual`, {
+      method: "POST",
+    });
+    if (res.ok) await load();
+    else setError(`Fetch failed (${res.status})`);
+  };
+
+  const fetchAllVisuals = async () => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/fetch-visuals`, {
+      method: "POST",
+    });
+    if (res.ok) await load();
+    else setError(`Fetch failed (${res.status})`);
+  };
+
   const regenerateScript = async () => {
     if (
       !confirm(
@@ -485,6 +503,18 @@ export default function VideoEditorPage() {
         </div>
       ) : (
         <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-gray-500">
+              {data.scenes.filter((s) => s.visual_url).length}/
+              {data.scenes.length} visuals ready
+            </p>
+            <button
+              onClick={fetchAllVisuals}
+              className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            >
+              Fetch all visuals
+            </button>
+          </div>
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
               <p>No scenes yet.</p>
@@ -578,6 +608,12 @@ export default function VideoEditorPage() {
                         ? "Uploading…"
                         : "or drag & drop onto this card"}
                     </span>
+                    <button
+                      onClick={() => fetchSceneVisual(scene.id)}
+                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                    >
+                      Fetch photo
+                    </button>
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <label className="block text-sm font-medium">
