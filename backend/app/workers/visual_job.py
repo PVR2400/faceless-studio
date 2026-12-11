@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
-from app.services.pexels import derive_query, fetch_photo_bytes
+from app.services.stock import derive_query, fetch_photo_bytes
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -72,9 +72,14 @@ async def _run_visual_job(job_id: int) -> None:
         await session.commit()
         await _log(session, job, f"Visual job started (attempt {job.attempts})")
 
-        if not settings.PEXELS_API_KEY:
+        provider = (settings.STOCK_PROVIDER or "pixabay").strip().lower()
+        required = {
+            "pixabay": ("PIXABAY_API_KEY", settings.PIXABAY_API_KEY),
+            "pexels": ("PEXELS_API_KEY", settings.PEXELS_API_KEY),
+        }.get(provider)
+        if required and not required[1]:
             video = await session.get(Video, job.video_id)
-            await _fail(session, job, video, "PEXELS_API_KEY is not set", retryable=False)
+            await _fail(session, job, video, f"{required[0]} is not set", retryable=False)
             return
 
         result = await session.execute(

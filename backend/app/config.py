@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     SARVAM_API_KEY: str = Field(default="")
     SARVAM_MODEL: str = Field(default="bulbul:v3")
     PEXELS_API_KEY: str = Field(default="")
+    STOCK_PROVIDER: str = Field(default="pixabay")  # pixabay | pexels | openverse
+    PIXABAY_API_KEY: str = Field(default="")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 
