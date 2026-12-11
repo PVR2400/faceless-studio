@@ -119,6 +119,15 @@ class R2Storage:
         client = self._client()
         return client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
+    def presign_put(self, key: str, content_type: str, expires: int = 900) -> str:
+        """Pre-signed PUT URL for direct browser -> R2 uploads."""
+        client = self._client()
+        return client.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": self.bucket, "Key": key, "ContentType": content_type},
+            ExpiresIn=expires,
+        )
+
     def get_path(self, key: str) -> Path:
         """Download to temp path (for workers that need local files)."""
         import tempfile

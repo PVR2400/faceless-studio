@@ -1,15 +1,82 @@
-"""Render job worker — assembles final video via FFmpeg."""
+"""Render job worker — assembles the final video via FFmpeg (milestone 5).
+
+Builds a temporary project folder in the layout `assemble.py` expects
+(scenes.json + audio/ + visuals/), calls `assemble()`, uploads final.mp4
+and short.mp4 to storage, and streams a log summary into the job row.
+"""
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+import contextlib
+import io
+import json
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
+from app.render.assemble import assemble as assemble_project
+from app.storage import LocalStorage, get_storage
+
+MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
 
 
 def run_render_job(job_id: int) -> None:
     asyncio.run(_run_render_job(job_id))
+
+
+async def _log(session, job: Job, msg: str) -> None:
+    ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
+    job.log = ((job.log or "") + f"\n[{ts}] {msg}").strip()
+    await session.commit()
+
+
+def _requeue(job_id: int) -> None:
+    import redis
+    from rq import Queue
+
+    conn = redis.from_url(settings.REDIS_URL)
+    Queue("default", connection=conn).enqueue(
+        "app.workers.render_job.run_render_job",
+        job_id,
+        job_timeout=60 * 60,
+        result_ttl=24 * 3600,
+    )
+
+
+async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True) -> None:
+    job.error = error
+    if retryable and job.attempts < MAX_ATTEMPTS:
+        job.status = "queued"
+        job.finished_at = None
+        await _log(session, job, f"Attempt {job.attempts} failed: {error} — retrying")
+        _requeue(job.id)
+    else:
+        job.status = "failed"
+        job.finished_at = datetime.now(timezone.utc)
+        if video is not None:
+            video.status = "failed"
+        await _log(session, job, f"Failed: {error}")
+        await session.commit()
+
+
+def _key_from_url(url: str) -> str:
+    return url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
+
+
+def _localize(storage, url: str, dest: Path) -> None:
+    """Copy/download a stored file into the temp project layout."""
+    src = storage.get_path(_key_from_url(url))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+    if not isinstance(storage, LocalStorage):
+        shutil.rmtree(src.parent, ignore_errors=True)
 
 
 async def _run_render_job(job_id: int) -> None:
@@ -18,29 +85,91 @@ async def _run_render_job(job_id: int) -> None:
         if not job:
             return
         job.status = "running"
+        job.attempts += 1
         await session.commit()
+        await _log(session, job, f"Render job started (attempt {job.attempts})")
 
+        result = await session.execute(
+            select(Video).where(Video.id == job.video_id).options(selectinload(Video.scenes))
+        )
+        video = result.scalar_one_or_none()
+        if not video:
+            await _fail(session, job, None, "Video not found", retryable=False)
+            return
+
+        scenes = sorted(video.scenes, key=lambda s: s.order)
+        if not scenes:
+            await _fail(session, job, video, "Video has no scenes", retryable=False)
+            return
+        missing = [s.order for s in scenes if not s.audio_url or not s.visual_url]
+        if missing:
+            await _fail(
+                session, job, video,
+                f"Scenes missing audio/visual: {missing}",
+                retryable=False,
+            )
+            return
+
+        tmpdir = Path(tempfile.mkdtemp(prefix="faceless-render-"))
         try:
-            video = await session.get(Video, job.video_id)
-            if not video:
-                job.status = "failed"
-                job.error = "Video not found"
-                await session.commit()
-                return
+            video.status = "visuals_ready"
+            await session.commit()
+            storage = get_storage()
+            audio_dir = tmpdir / "audio"
+            visual_dir = tmpdir / "visuals"
+            entries = []
+            for s in scenes:
+                a_ext = Path(_key_from_url(s.audio_url)).suffix or ".wav"
+                v_ext = Path(_key_from_url(s.visual_url)).suffix or ".png"
+                a_name = f"{s.order:03d}{a_ext}"
+                v_name = f"{s.order:03d}{v_ext}"
+                _localize(storage, s.audio_url, audio_dir / a_name)
+                _localize(storage, s.visual_url, visual_dir / v_name)
+                entry = {
+                    "id": s.order,
+                    "visual": f"visuals/{v_name}",
+                    "audio": f"audio/{a_name}",
+                }
+                if s.motion:
+                    entry["motion"] = s.motion
+                entries.append(entry)
+            (tmpdir / "scenes.json").write_text(
+                json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
 
             video.status = "rendering"
             await session.commit()
+            await _log(session, job, f"Assembling {len(scenes)} scenes with FFmpeg…")
 
-            # TODO: download files, call assemble.assemble(), upload output
-            job.log = f"{datetime.utcnow().isoformat()} Render job (stub)"
-            job.status = "done"
-            job.finished_at = datetime.utcnow()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                outputs = assemble_project(
+                    project_dir=str(tmpdir),
+                    burn_subs=False,
+                    short_seconds=55,
+                    crf=21,
+                    music_volume=0.22,
+                )
+            tail = "\n".join(buf.getvalue().splitlines()[-30:])
+            if tail:
+                await _log(session, job, f"ffmpeg output (tail):\n{tail}")
+
+            with open(outputs["final"], "rb") as f:
+                video.final_url = storage.put_file(
+                    f"videos/{video.id}/final.mp4", f, "video/mp4"
+                )
+            if outputs.get("short"):
+                with open(outputs["short"], "rb") as f:
+                    video.short_url = storage.put_file(
+                        f"videos/{video.id}/short.mp4", f, "video/mp4"
+                    )
+
             video.status = "rendered"
+            job.status = "done"
+            job.finished_at = datetime.now(timezone.utc)
+            await _log(session, job, "Done — final.mp4 (+ short.mp4) uploaded")
             await session.commit()
-
         except Exception as e:
-            job.status = "failed"
-            job.error = str(e)
-            job.finished_at = datetime.utcnow()
-            video.status = "failed"
-            await session.commit()
+            await _fail(session, job, video, str(e))
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)

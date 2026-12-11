@@ -19,6 +19,8 @@ type Video = {
   title?: string | null;
   description?: string | null;
   tags?: string[] | null;
+  final_url?: string | null;
+  short_url?: string | null;
 };
 
 type Scene = {
@@ -29,6 +31,7 @@ type Scene = {
   motion?: string | null;
   audio_url?: string | null;
   visual_url?: string | null;
+  visual_type?: string | null;
 };
 
 type Job = {
@@ -66,7 +69,7 @@ export default function VideoEditorPage() {
   const [data, setData] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"script" | "scenes">("script");
+  const [tab, setTab] = useState<"script" | "scenes" | "output">("script");
 
   // Script-tab drafts
   const [dTitle, setDTitle] = useState("");
@@ -210,6 +213,73 @@ export default function VideoEditorPage() {
     }
   };
 
+  const [uploadingId, setUploadingId] = useState<number | null>(null);
+
+  const renderVideo = async () => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/render`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      await load();
+      return;
+    }
+    let msg = `Render failed (${res.status})`;
+    try {
+      const b = await res.json();
+      if (b?.detail) msg = String(b.detail);
+    } catch {}
+    setError(msg);
+  };
+
+  const uploadVisual = async (scene: Scene, file: File) => {
+    setUploadingId(scene.id);
+    setError(null);
+    try {
+      const initRes = await fetch(`${API}/scenes/${scene.id}/visual-init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: file.name,
+          content_type: file.type || "application/octet-stream",
+        }),
+      });
+      if (!initRes.ok)
+        throw new Error(`Upload init failed (${initRes.status})`);
+      const init = await initRes.json();
+      if (init.mode === "direct") {
+        const put = await fetch(init.upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+        if (!put.ok)
+          throw new Error(
+            `R2 upload failed (${put.status}) — check the bucket CORS policy`
+          );
+        const conf = await fetch(`${API}/scenes/${scene.id}/visual-confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: init.key }),
+        });
+        if (!conf.ok) throw new Error(`Confirm failed (${conf.status})`);
+      } else {
+        const fd = new FormData();
+        fd.append("file", file);
+        const up = await fetch(`${API}/scenes/${scene.id}/visual`, {
+          method: "POST",
+          body: fd,
+        });
+        if (!up.ok) throw new Error(`Upload failed (${up.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploadingId(null);
+    }
+  };
+
   const regenerateScript = async () => {
     if (
       !confirm(
@@ -276,9 +346,8 @@ export default function VideoEditorPage() {
             Generate voice
           </button>
           <button
-            disabled
-            title="Rendering arrives in milestone 5"
-            className="cursor-not-allowed rounded-md bg-gray-200 px-4 py-2 text-gray-500"
+            onClick={renderVideo}
+            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
           >
             Render video
           </button>
@@ -300,7 +369,7 @@ export default function VideoEditorPage() {
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       <div className="mb-4 flex gap-2">
-        {(["script", "scenes"] as const).map((t) => (
+        {(["script", "scenes", "output"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -310,7 +379,11 @@ export default function VideoEditorPage() {
                 : "border hover:bg-gray-100"
             }`}
           >
-            {t === "script" ? "Script" : `Scenes (${data.scenes.length})`}
+            {t === "script"
+              ? "Script"
+              : t === "scenes"
+                ? `Scenes (${data.scenes.length})`
+                : "Output"}
           </button>
         ))}
       </div>
@@ -363,6 +436,53 @@ export default function VideoEditorPage() {
           />
           <Button onClick={saveScript}>Save script</Button>
         </div>
+      ) : tab === "output" ? (
+        <div className="space-y-4 rounded-lg border bg-white p-4 shadow-sm">
+          {video.final_url ? (
+            <>
+              <div>
+                <h3 className="mb-2 font-medium">Final (16:9)</h3>
+                <video
+                  controls
+                  src={absUrl(video.final_url)}
+                  className="w-full rounded"
+                />
+                <a
+                  href={absUrl(video.final_url)}
+                  download
+                  className="mt-2 inline-block text-blue-600 underline"
+                >
+                  Download final.mp4
+                </a>
+              </div>
+              {video.short_url && (
+                <div>
+                  <h3 className="mb-2 font-medium">Short (9:16)</h3>
+                  <video
+                    controls
+                    src={absUrl(video.short_url)}
+                    className="mx-auto w-64 rounded"
+                  />
+                  <div className="mt-2 text-center">
+                    <a
+                      href={absUrl(video.short_url)}
+                      download
+                      className="text-blue-600 underline"
+                    >
+                      Download short.mp4
+                    </a>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-gray-500">
+              {busy
+                ? "Rendering… this tab updates automatically."
+                : "No render yet. Every scene needs voice + visual, then click Render video."}
+            </p>
+          )}
+        </div>
       ) : (
         <div className="space-y-3">
           {data.scenes.length === 0 ? (
@@ -381,6 +501,12 @@ export default function VideoEditorPage() {
                 <div
                   key={scene.id}
                   className="rounded-lg border bg-white p-4 shadow-sm"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) uploadVisual(scene, f);
+                  }}
                 >
                   <div className="mb-2 flex items-center justify-between">
                     <span className="font-medium">Scene {scene.order}</span>
@@ -389,6 +515,21 @@ export default function VideoEditorPage() {
                       {scene.visual_url ? "🖼 visual ready" : "no visual yet"}
                     </span>
                   </div>
+                  {scene.visual_url &&
+                    (scene.visual_type === "video" ? (
+                      <video
+                        controls
+                        src={absUrl(scene.visual_url)}
+                        className="mb-3 w-full rounded"
+                      />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={absUrl(scene.visual_url)}
+                        alt=""
+                        className="mb-3 max-h-56 w-full rounded object-cover"
+                      />
+                    ))}
                   <label className="block text-sm font-medium">Narration</label>
                   <textarea
                     className="w-full rounded-md border border-gray-300 p-2"
@@ -417,6 +558,26 @@ export default function VideoEditorPage() {
                         {scene.audio_duration.toFixed(1)}s
                       </span>
                     ) : null}
+                  </div>
+                  <div className="mt-3 flex items-center gap-3">
+                    <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
+                      {scene.visual_url ? "Replace visual" : "Upload visual"}
+                      <input
+                        type="file"
+                        accept="image/*,video/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) uploadVisual(scene, f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <span className="text-sm text-gray-500">
+                      {uploadingId === scene.id
+                        ? "Uploading…"
+                        : "or drag & drop onto this card"}
+                    </span>
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <label className="block text-sm font-medium">

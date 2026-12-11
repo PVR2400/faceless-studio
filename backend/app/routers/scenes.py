@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Scene
 from ..schemas import SceneOut
-from ..storage import get_storage
+from ..storage import R2Storage, get_storage
 from ..queue import enqueue_job
 
 router = APIRouter(prefix="/scenes", tags=["scenes"])
@@ -59,3 +59,43 @@ async def voice_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
     await db.commit()
     job_id = await enqueue_job(s.video_id, "voice")
     return {"job_id": job_id, "status": "queued"}
+
+
+ALLOWED_VISUAL_EXT = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mkv", ".webm", ".m4v"}
+
+
+@router.post("/{scene_id}/visual-init")
+async def visual_init(scene_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Start a visual upload: direct-to-R2 presigned PUT, or multipart fallback."""
+    s = await db.get(Scene, scene_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    filename = str(payload.get("filename") or "")
+    content_type = str(payload.get("content_type") or "application/octet-stream")
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_VISUAL_EXT:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext or '(none)'}")
+    key = f"videos/{s.video_id}/visuals/{s.order:03d}{ext}"
+    storage = get_storage()
+    if isinstance(storage, R2Storage):
+        return {"mode": "direct", "key": key, "upload_url": storage.presign_put(key, content_type)}
+    return {"mode": "multipart", "key": key}
+
+
+@router.post("/{scene_id}/visual-confirm", response_model=SceneOut)
+async def visual_confirm(scene_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Attach a directly-uploaded visual object to the scene."""
+    s = await db.get(Scene, scene_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    key = str(payload.get("key") or "")
+    if not key.startswith(f"videos/{s.video_id}/visuals/"):
+        raise HTTPException(status_code=400, detail="Invalid upload key")
+    storage = get_storage()
+    if not storage.exists(key):
+        raise HTTPException(status_code=400, detail="Uploaded object not found in storage")
+    s.visual_url = storage.get_url(key)
+    s.visual_type = "video" if Path(key).suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".m4v"} else "image"
+    await db.commit()
+    await db.refresh(s)
+    return s
