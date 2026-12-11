@@ -77,7 +77,9 @@ export default function VideoEditorPage() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [savedSceneId, setSavedSceneId] = useState<number | null>(null);
 
-  const draftsInitFor = useRef<number | null>(null);
+  // Script drafts sync from server until the user edits (dirty flag), so a
+  // job completing via polling populates the form without clobbering typing.
+  const scriptDirtyRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -86,8 +88,7 @@ export default function VideoEditorPage() {
       const detail: Detail = await res.json();
       setData(detail);
       setError(null);
-      if (draftsInitFor.current !== detail.video.id) {
-        draftsInitFor.current = detail.video.id;
+      if (!scriptDirtyRef.current) {
         setDTitle(detail.video.title || "");
         setDDescription(detail.video.description || "");
         setDTags((detail.video.tags || []).join(", "));
@@ -133,6 +134,7 @@ export default function VideoEditorPage() {
       });
       if (!res.ok) throw new Error(await res.text());
       setSavedMsg("Saved ✓");
+      scriptDirtyRef.current = false;
       await load();
     } catch (e) {
       setSavedMsg(e instanceof Error ? e.message : "Save failed");
@@ -272,7 +274,10 @@ export default function VideoEditorPage() {
           <label className="block text-sm font-medium">Title</label>
           <Input
             value={dTitle}
-            onChange={(e) => setDTitle(e.target.value)}
+            onChange={(e) => {
+              scriptDirtyRef.current = true;
+              setDTitle(e.target.value);
+            }}
             placeholder="Video title"
           />
           <label className="block text-sm font-medium">Description</label>
@@ -280,12 +285,18 @@ export default function VideoEditorPage() {
             className="w-full rounded-md border border-gray-300 p-2"
             rows={3}
             value={dDescription}
-            onChange={(e) => setDDescription(e.target.value)}
+            onChange={(e) => {
+              scriptDirtyRef.current = true;
+              setDDescription(e.target.value);
+            }}
           />
           <label className="block text-sm font-medium">Tags (comma-separated)</label>
           <Input
             value={dTags}
-            onChange={(e) => setDTags(e.target.value)}
+            onChange={(e) => {
+              scriptDirtyRef.current = true;
+              setDTags(e.target.value);
+            }}
             placeholder="telugu, documentary, isro"
           />
           <label className="block text-sm font-medium">Script</label>
@@ -293,7 +304,10 @@ export default function VideoEditorPage() {
             className="w-full rounded-md border border-gray-300 p-2"
             rows={12}
             value={dScript}
-            onChange={(e) => setDScript(e.target.value)}
+            onChange={(e) => {
+              scriptDirtyRef.current = true;
+              setDScript(e.target.value);
+            }}
             placeholder={
               video.status === "scripting" || video.status === "draft"
                 ? "Waiting for the script job…"
