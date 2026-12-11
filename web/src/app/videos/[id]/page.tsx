@@ -185,6 +185,23 @@ export default function VideoEditorPage() {
     }
   };
 
+  const regenerateScript = async () => {
+    if (
+      !confirm(
+        "Regenerate the script with Claude? Existing scenes will be replaced."
+      )
+    )
+      return;
+    const res = await fetch(`${API}/videos/${videoId}/script`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      await load();
+    } else {
+      setError(`Regenerate failed (${res.status})`);
+    }
+  };
+
   const copyPrompt = async (sceneId: number, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -215,6 +232,12 @@ export default function VideoEditorPage() {
           ← Videos
         </Link>
         <div className="flex gap-2">
+          <button
+            onClick={regenerateScript}
+            className="rounded-md border px-4 py-2 hover:bg-gray-100"
+          >
+            Regenerate script
+          </button>
           <button
             onClick={removeVideo}
             className="rounded-md border border-red-300 px-4 py-2 text-red-600 hover:bg-red-50"

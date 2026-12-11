@@ -61,10 +61,26 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Video not found")
     for field in ("script", "title", "description", "tags"):
         if field in payload:
-            setattr(v, field, payload[field])
+            new_val = payload[field]
+            # Guard: never overwrite a non-empty stored value with a blank
+            # (prevents stale-form saves wiping generated content).
+            if new_val in ("", [], None) and getattr(v, field):
+                continue
+            setattr(v, field, new_val)
     await db.commit()
     await db.refresh(v)
     return v
+
+
+@router.post("/{video_id}/script", status_code=202)
+async def script_video(video_id: int, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    v.status = "scripting"
+    await db.commit()
+    job_id = await enqueue_job(video_id, "script")
+    return {"job_id": job_id, "status": "queued"}
 
 
 @router.delete("/{video_id}", status_code=204)
