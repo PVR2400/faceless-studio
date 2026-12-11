@@ -120,9 +120,10 @@ async def generate_script(
 
     language_name = LANGUAGE_NAMES.get(language, language)
     client_kwargs: dict = {"api_key": settings.ANTHROPIC_API_KEY}
-    if settings.ANTHROPIC_BASE_URL:
+    base_url = settings.ANTHROPIC_BASE_URL.strip()
+    if base_url:
         # e.g. OpenRouter's Anthropic-compatible endpoint
-        client_kwargs["base_url"] = settings.ANTHROPIC_BASE_URL
+        client_kwargs["base_url"] = base_url
     client = anthropic.AsyncAnthropic(**client_kwargs)
     response = await client.messages.create(
         model=settings.CLAUDE_MODEL,

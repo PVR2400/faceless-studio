@@ -76,7 +76,13 @@ async def _run_script_job(job_id: int) -> None:
         try:
             video.status = "scripting"
             await session.commit()
-            await _log(session, job, f"Generating script for topic: {video.topic!r}")
+            route = settings.ANTHROPIC_BASE_URL.strip() or "api.anthropic.com"
+            await _log(
+                session,
+                job,
+                f"Generating script for topic: {video.topic!r} "
+                f"(via {route}, model={settings.CLAUDE_MODEL})",
+            )
 
             result = await generate_script(
                 topic=video.topic,
