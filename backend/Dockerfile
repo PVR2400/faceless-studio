@@ -10,12 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install Python dependencies
-COPY pyproject.toml .
+# Copy application code, then install dependencies
+COPY . .
 RUN pip install --no-cache-dir -e .
-
-# Copy application code
-COPY backend/ ./backend/
 
 # Run as non-root
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app

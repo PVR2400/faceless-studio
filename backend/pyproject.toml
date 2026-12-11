@@ -21,8 +21,10 @@ dependencies = [
 ]
 
 [project.scripts]
-faceless-studio-api = "app.main:main"
-faceless-studio-worker = "workers.script_job:main"
+faceless-studio-worker = "workers.worker:main"
+
+[tool.setuptools.packages.find]
+include = ["app*", "workers*"]
 
 [tool.pytest]
 testpaths = ["tests"]

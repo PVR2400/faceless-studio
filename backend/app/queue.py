@@ -31,9 +31,9 @@ async def enqueue_job(video_id: int, job_type: str) -> int:
 
     q = _get_queue()
     func_map = {
-        "script": "workers.script_job.run_script_job",
-        "voice": "workers.voice_job.run_voice_job",
-        "render": "workers.render_job.run_render_job",
+        "script": "app.workers.script_job.run_script_job",
+        "voice": "app.workers.voice_job.run_voice_job",
+        "render": "app.workers.render_job.run_render_job",
     }
     func = func_map.get(job_type)
     if not func:
