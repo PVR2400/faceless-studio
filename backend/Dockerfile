@@ -20,5 +20,6 @@ USER appuser
 
 EXPOSE 8000
 
-# Default command (can be overridden). Railway injects $PORT — listen on it.
-CMD sh -c 'uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'
+# Default command (can be overridden). Run migrations, then serve on $PORT.
+# (The worker service overrides this start command, so it skips migrations.)
+CMD sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'

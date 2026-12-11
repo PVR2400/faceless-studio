@@ -1,3 +1,5 @@
+import "./globals.css";
+
 export const metadata = {
   title: "Faceless Studio",
   description: "Faceless YouTube channel automation",

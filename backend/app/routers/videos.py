@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..db import get_db
-from ..models import Scene, Video
-from ..schemas import SceneOut, VideoCreate, VideoOut
+from ..models import Job, Scene, Video
+from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -43,10 +43,28 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
+    jobs_result = await db.execute(
+        select(Job).where(Job.video_id == v.id).order_by(Job.created_at.desc()).limit(5)
+    )
+    jobs = list(jobs_result.scalars().all())
     return {
         "video": VideoOut.model_validate(v),
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
+        "jobs": [JobOut.model_validate(j) for j in jobs],
     }
+
+
+@router.patch("/{video_id}", response_model=VideoOut)
+async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    for field in ("script", "title", "description", "tags"):
+        if field in payload:
+            setattr(v, field, payload[field])
+    await db.commit()
+    await db.refresh(v)
+    return v
 
 
 @router.post("/{video_id}/voice", status_code=202)
