@@ -119,7 +119,11 @@ async def generate_script(
         raise RuntimeError("ANTHROPIC_API_KEY is not set")
 
     language_name = LANGUAGE_NAMES.get(language, language)
-    client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
+    client_kwargs: dict = {"api_key": settings.ANTHROPIC_API_KEY}
+    if settings.ANTHROPIC_BASE_URL:
+        # e.g. OpenRouter's Anthropic-compatible endpoint
+        client_kwargs["base_url"] = settings.ANTHROPIC_BASE_URL
+    client = anthropic.AsyncAnthropic(**client_kwargs)
     response = await client.messages.create(
         model=settings.CLAUDE_MODEL,
         max_tokens=16384,

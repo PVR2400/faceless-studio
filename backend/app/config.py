@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     R2_SECRET_ACCESS_KEY: str = Field(default="")
     R2_BUCKET_NAME: str = Field(default="faceless-studio")
     ANTHROPIC_API_KEY: str = Field(default="")
+    ANTHROPIC_BASE_URL: str = Field(default="")  # e.g. https://openrouter.ai/api/v1
     CLAUDE_MODEL: str = Field(default="claude-sonnet-5-5")
     SARVAM_API_KEY: str = Field(default="")
     ELEVENLABS_API_KEY: str = Field(default="")
