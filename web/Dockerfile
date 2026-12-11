@@ -8,6 +8,10 @@ RUN npm ci
 
 # Build Next.js
 COPY . .
+# Railway passes service variables as build args; NEXT_PUBLIC_* must be
+# present at build time for Next.js to inline them into the client bundle.
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
 FROM node:20-alpine AS runner
