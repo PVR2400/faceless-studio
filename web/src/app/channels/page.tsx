@@ -36,7 +36,11 @@ export default function ChannelsPage() {
       setChannels(await res.json());
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load channels");
+      setError(
+        `API unreachable at ${API} — ${
+          e instanceof Error ? e.message : "network error"
+        }`
+      );
     } finally {
       setLoading(false);
     }
