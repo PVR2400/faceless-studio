@@ -68,7 +68,9 @@ async def generate_script(
         client_kwargs["base_url"] = base_url
     client = anthropic.AsyncAnthropic(**client_kwargs)
 
-    response = await client.messages.parse(
+    # Streaming is required for large max_tokens (non-streaming requests are
+    # capped at ~10 minutes by the SDK); structured output works the same.
+    async with client.messages.stream(
         model=settings.CLAUDE_MODEL,
         max_tokens=64000,
         system=SYSTEM_TEMPLATE.format(language=language_name, target_words=target_words),
@@ -83,7 +85,8 @@ async def generate_script(
             }
         ],
         output_format=ScriptResult,
-    )
+    ) as stream:
+        response = await stream.get_final_message()
 
     result = response.parsed
     if result is None:
