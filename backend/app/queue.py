@@ -1,0 +1,43 @@
+"""Queue helpers for enqueuing jobs via RQ."""
+from __future__ import annotations
+
+from datetime import datetime
+
+import redis
+from rq import Queue
+
+from .config import settings
+from .db import AsyncSessionLocal
+from .models import Job
+
+
+def _get_queue(queue_name: str = "default") -> Queue:
+    r = redis.from_url(settings.REDIS_URL)
+    return Queue(queue_name, connection=r)
+
+
+async def enqueue_job(video_id: int, job_type: str) -> int:
+    """Persist a Job row and enqueue it on the RQ queue. Returns job id."""
+    async with AsyncSessionLocal() as session:
+        job_row = Job(
+            video_id=video_id,
+            type=job_type,
+            status="queued",
+        )
+        session.add(job_row)
+        await session.commit()
+        await session.refresh(job_row)
+        job_id = job_row.id
+
+    q = _get_queue()
+    func_map = {
+        "script": "workers.script_job.run_script_job",
+        "voice": "workers.voice_job.run_voice_job",
+        "render": "workers.render_job.run_render_job",
+    }
+    func = func_map.get(job_type)
+    if not func:
+        raise ValueError(f"Unknown job type: {job_type}")
+
+    q.enqueue(func, job_id, job_timeout=30 * 60, result_ttl=24 * 3600)
+    return job_id

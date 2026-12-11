@@ -1,0 +1,78 @@
+"""Pydantic schemas for API."""
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
+
+
+class ChannelCreate(BaseModel):
+    name: str
+    language: str  # te-IN | en-IN | en-US
+    tts_provider: str  # sarvam | elevenlabs
+    voice_id: Optional[str] = None
+    style_prompt: str = ""
+
+
+class ChannelOut(ChannelCreate):
+    id: int
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class VideoCreate(BaseModel):
+    channel_id: int
+    topic: str
+    target_words: int = 1500
+
+
+class VideoOut(BaseModel):
+    id: int
+    channel_id: int
+    topic: str
+    status: str
+    target_words: int
+    script: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[list[str]] = None
+    thumbnail_url: Optional[str] = None
+    final_url: Optional[str] = None
+    short_url: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SceneOut(BaseModel):
+    id: int
+    video_id: int
+    order: int
+    narration: str
+    visual_prompt: Optional[str] = None
+    motion: Optional[str] = None
+    audio_url: Optional[str] = None
+    audio_duration: Optional[float] = None
+    visual_url: Optional[str] = None
+    visual_type: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class JobOut(BaseModel):
+    id: int
+    video_id: int
+    type: str
+    status: str
+    attempts: int
+    error: Optional[str] = None
+    log: Optional[str] = None
+    created_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True

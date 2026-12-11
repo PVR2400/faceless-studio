@@ -1,0 +1,136 @@
+"""Storage abstraction for Faceless Studio.
+
+Provides LocalStorage for development and R2Storage for production
+(Cloudflare R2, S3-compatible).
+"""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import BinaryIO
+
+from .config import settings
+
+
+class StorageError(Exception):
+    pass
+
+
+class LocalStorage:
+    """Stores files on local filesystem under LOCAL_STORAGE_DIR."""
+
+    def __init__(self, base_dir: str):
+        self.base = Path(base_dir)
+        self.base.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, key: str) -> Path:
+        return self.base / key.lstrip("/")
+
+    def get_url(self, key: str) -> str:
+        return f"/files/{key}"
+
+    def put_file(self, key: str, source: BinaryIO | bytes, content_type: str | None = None) -> str:
+        dest = self._path(key)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(source, bytes):
+            dest.write_bytes(source)
+        else:
+            dest.write_bytes(source.read())
+        return self.get_url(key)
+
+    def put_bytes(self, key: str, data: bytes, content_type: str | None = None) -> str:
+        return self.put_file(key, data, content_type)
+
+    def delete(self, key: str) -> None:
+        p = self._path(key)
+        if p.exists():
+            p.unlink()
+
+    def exists(self, key: str) -> bool:
+        return self._path(key).exists()
+
+    def get_path(self, key: str) -> Path:
+        return self._path(key)
+
+
+class R2Storage:
+    """Stores files in Cloudflare R2 (S3-compatible)."""
+
+    def __init__(self, endpoint: str, access_key: str, secret_key: str, bucket: str):
+        self.endpoint = endpoint.rstrip("/")
+        self.bucket = bucket
+        self.access_key = access_key
+        self.secret_key = secret_key
+
+    def get_url(self, key: str) -> str:
+        return f"/files/{key}"
+
+    def _client(self):
+        try:
+            import boto3
+        except ImportError:
+            raise StorageError("boto3 is required for R2 storage. pip install boto3")
+        return boto3.client(
+            "s3",
+            endpoint_url=self.endpoint,
+            aws_access_key_id=self.access_key,
+            aws_secret_access_key=self.secret_key,
+            region_name="auto",
+        )
+
+    def put_file(self, key: str, source: BinaryIO | bytes, content_type: str | None = None) -> str:
+        client = self._client()
+        if isinstance(source, bytes):
+            body = source
+            size = len(source)
+        else:
+            body = source
+            try:
+                body.seek(0, 2)
+                size = body.tell()
+                body.seek(0)
+            except Exception:
+                size = -1
+        extra = {}
+        if content_type:
+            extra["ContentType"] = content_type
+        client.put_object(Bucket=self.bucket, Key=key, Body=body, **extra)
+        return self.get_url(key)
+
+    def put_bytes(self, key: str, data: bytes, content_type: str | None = None) -> str:
+        return self.put_file(key, data, content_type)
+
+    def delete(self, key: str) -> None:
+        client = self._client()
+        client.delete_object(Bucket=self.bucket, Key=key)
+
+    def exists(self, key: str) -> bool:
+        client = self._client()
+        try:
+            client.head_object(Bucket=self.bucket, Key=key)
+            return True
+        except Exception:
+            return False
+
+    def get_path(self, key: str) -> Path:
+        """Download to temp path (for workers that need local files)."""
+        import tempfile
+
+        client = self._client()
+        tmp = Path(tempfile.mkdtemp()) / Path(key).name
+        client.download_file(self.bucket, key, str(tmp))
+        return tmp
+
+
+def get_storage() -> LocalStorage | R2Storage:
+    backend = settings.STORAGE_BACKEND.lower()
+    if backend == "r2":
+        if not (settings.R2_ENDPOINT_URL and settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY):
+            raise StorageError("R2 storage selected but R2 env vars are missing")
+        return R2Storage(
+            endpoint=settings.R2_ENDPOINT_URL,
+            access_key=settings.R2_ACCESS_KEY_ID,
+            secret_key=settings.R2_SECRET_ACCESS_KEY,
+            bucket=settings.R2_BUCKET_NAME,
+        )
+    return LocalStorage(settings.LOCAL_STORAGE_DIR)

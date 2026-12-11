@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""
+assemble.py - turn a faceless-video project folder into a finished YouTube MP4.
+
+Project folder layout
+---------------------
+my_video/
+  scenes.json        list of scenes (see below)
+  audio/001.wav      one voiceover file per scene (wav/mp3, any rate)
+  visuals/001.png    one image OR video clip per scene
+  music.mp3          optional background music (looped + ducked under the voice)
+  subtitles.srt      optional; burned in when burn_subs=True
+
+scenes.json
+-----------
+[
+  {"id": 1, "visual": "visuals/001.png", "audio": "audio/001.wav", "motion": "zoom_in"},
+  {"id": 2, "visual": "visuals/002.mp4", "audio": "audio/002.wav"},
+  ...
+]
+  motion (images only, optional): zoom_in | zoom_out | pan_left | pan_right
+  If omitted, motions rotate automatically so consecutive scenes differ.
+  A video clip is trimmed (or looped) to the length of its scene's voiceover.
+
+Output
+------
+my_video/out/final.mp4   1920x1080, 30 fps, H.264 + AAC, loudness -14 LUFS
+my_video/out/short.mp4   optional 1080x1920 vertical cut (short_seconds > 0)
+
+Usage (as module)
+-----------------
+from app.render.assemble import assemble
+
+result = assemble(
+    project_dir="/path/to/my_video",
+    burn_subs=False,
+    short_seconds=0,
+    crf=21,
+    music_volume=0.22,
+    font="Noto Sans Telugu",
+    keep_temp=False,
+)
+# result: {"final": "/path/to/my_video/out/final.mp4", "short": "/path/to/my_video/out/short.mp4"}
+
+CLI (still works)
+-----------------
+python -m app.render.assemble my_video
+python -m app.render.assemble my_video --burn-subs --font "Noto Sans Telugu" --short 55
+python -m app.render.assemble my_video --music-volume 0.18 --crf 20
+
+Needs ffmpeg + ffprobe on PATH. Windows works too (use `py -m app.render.assemble ...`).
+"""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Optional
+
+W, H, FPS = 1920, 1080, 30
+TAIL = 0.35  # seconds of breathing room after each scene's narration
+VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
+MOTIONS = ["zoom_in", "pan_right", "zoom_out", "pan_left"]
+
+
+def run(cmd: list) -> str:
+    print("  $", " ".join(str(c) for c in cmd[:6]), "...")
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"\nffmpeg failed:\n{r.stderr[-2500:]}")
+    return r.stdout
+
+
+def duration(path: Path) -> float:
+    out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+               "-of", "default=nw=1:nk=1", str(path)])
+    return float(out.strip())
+
+
+def motion_filter(motion: str, frames: int) -> str:
+    """Ken Burns move on a still image. Upscale first so the motion is smooth."""
+    z_step = 0.15 / frames  # total 15% zoom over the scene
+    pre = f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},"
+    if motion == "zoom_in":
+        zp = f"zoompan=z='1+{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+    elif motion == "zoom_out":
+        zp = f"zoompan=z='1.15-{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+    elif motion == "pan_right":
+        zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*on/{frames}':y='ih/2-ih/zoom/2'"
+    else:  # pan_left
+        zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-ih/zoom/2'"
+    return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
+
+
+def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int):
+    visual = proj / scene["visual"]
+    audio = proj / scene["audio"]
+    for f in (visual, audio):
+        if not f.exists():
+            sys.exit(f"Missing file for scene {scene.get('id', idx)}: {f}")
+    dur = duration(audio) + TAIL
+    frames = int(round(dur * FPS))
+    out = tmp / f"scene_{idx:03d}.mp4"
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-r", str(FPS),
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+    afilter = ["-af", f"apad=pad_dur={TAIL}"]
+
+    if visual.suffix.lower() in VIDEO_EXT:
+        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+              f"fps={FPS},format=yuv420p")
+        cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
+               "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, *afilter,
+               "-t", f"{dur:.3f}", *enc, str(out)]
+    else:
+        motion = scene.get("motion") or MOTIONS[idx % len(MOTIONS)]
+        cmd = ["ffmpeg", "-y", "-i", str(visual), "-i", str(audio),
+               "-map", "0:v:0", "-map", "1:a:0",
+               "-vf", motion_filter(motion, frames), *afilter,
+               "-t", f"{dur:.3f}", *enc, str(out)]
+    run(cmd)
+    return out, dur
+
+
+def concat(scene_files: list, tmp: Path) -> Path:
+    listfile = tmp / "list.txt"
+    listfile.write_text("".join(f"file '{p.as_posix()}'\n" for p in scene_files), encoding="utf-8")
+    out = tmp / "joined.mp4"
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile), "-c", "copy", str(out)])
+    return out
+
+
+def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
+    """Add ducked music, normalise loudness, optionally burn subtitles."""
+    music = proj / "music.mp3"
+    subs = proj / "subtitles.srt"
+    final = outdir / "final.mp4"
+    inputs = ["-i", str(joined)]
+    if music.exists():
+        inputs += ["-stream_loop", "-1", "-i", str(music)]
+        afg = (f"[1:a]volume={args.music_volume},aformat=channel_layouts=stereo[m];"
+               "[0:a]asplit=2[v1][v2];"
+               "[m][v2]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];"
+               "[v1][duck]amix=inputs=2:duration=first:normalize=0,"
+               "loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+    else:
+        afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+
+    if args.burn_subs and subs.exists():
+        sub_path = subs.as_posix().replace(":", "\\:")
+        style = (f"FontName={args.font},FontSize=15,PrimaryColour=&H00FFFFFF,"
+                 "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,MarginV=40")
+        fg = f"{afg};[0:v]subtitles='{sub_path}':force_style='{style}'[v]"
+        vmap, vcodec = "[v]", ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
+    else:
+        fg = afg
+        vmap, vcodec = "0:v", ["-c:v", "copy"]
+
+    run(["ffmpeg", "-y", *inputs, "-filter_complex", fg, "-map", vmap, "-map", "[a]",
+         *vcodec, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+         "-movflags", "+faststart", "-shortest", str(final)])
+    return final
+
+
+def make_short(final: Path, outdir: Path, seconds: float, crf: int) -> Path:
+    """Centre-crop a 9:16 vertical cut from the start of the video for Shorts."""
+    out = outdir / "short.mp4"
+    run(["ffmpeg", "-y", "-i", str(final), "-t", str(seconds),
+         "-vf", "crop=ih*9/16:ih,scale=1080:1920,format=yuv420p",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf),
+         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)])
+    return out
+
+
+def assemble(
+    project_dir: str | Path,
+    *,
+    burn_subs: bool = False,
+    short_seconds: float = 0,
+    crf: int = 21,
+    music_volume: float = 0.22,
+    font: str = "Noto Sans Telugu",
+    keep_temp: bool = False,
+) -> dict:
+    """
+    Assemble a faceless YouTube video from a project directory.
+
+    Args:
+        project_dir: Path to project folder containing scenes.json, audio/, visuals/, etc.
+        burn_subs: If True, burn subtitles.srt into the video.
+        short_seconds: If > 0, also export a vertical Short of this many seconds.
+        crf: Quality (18-23, lower = better/bigger).
+        music_volume: Volume of background music (0.0-1.0).
+        font: Installed font name for subtitles.
+        keep_temp: If True, don't delete the temp render directory.
+
+    Returns:
+        dict with keys "final" and optionally "short" (absolute paths).
+    """
+    proj = Path(project_dir).resolve()
+    scenes_data = json.loads((proj / "scenes.json").read_text(encoding="utf-8"))
+    outdir = proj / "out"
+    tmp = outdir / "_tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+
+    print(f"Rendering {len(scenes_data)} scenes...")
+    files, total = [], 0.0
+    for i, sc in enumerate(scenes_data):
+        f, d = render_scene(proj, sc, i, tmp, crf)
+        files.append(f)
+        total += d
+        print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)")
+
+    print("Joining scenes...")
+    joined = concat(files, tmp)
+    print("Mixing music, loudness, subtitles...")
+
+    # Create a simple args-like object for finish()
+    class Args:
+        pass
+    args = Args()
+    args.burn_subs = burn_subs
+    args.crf = crf
+    args.music_volume = music_volume
+    args.font = font
+
+    final = finish(joined, proj, outdir, args)
+    print(f"Done: {final}  ({total/60:.1f} min)")
+
+    result = {"final": str(final)}
+    if short_seconds:
+        print(f"Cutting {short_seconds:.0f}s vertical Short...")
+        short = make_short(final, outdir, short_seconds, crf)
+        result["short"] = str(short)
+        print(f"Done: {short}")
+
+    if not keep_temp:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    return result
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Assemble a faceless YouTube video with FFmpeg.")
+    ap.add_argument("project", type=Path)
+    ap.add_argument("--burn-subs", action="store_true", help="burn subtitles.srt into the video")
+    ap.add_argument("--font", default="Noto Sans Telugu", help="installed font for subtitles")
+    ap.add_argument("--music-volume", type=float, default=0.22)
+    ap.add_argument("--crf", type=int, default=21, help="quality: lower = better/bigger (18-23)")
+    ap.add_argument("--short", type=float, default=0, help="also export a vertical Short of N seconds")
+    ap.add_argument("--keep-temp", action="store_true")
+    args = ap.parse_args()
+
+    for tool in ("ffmpeg", "ffprobe"):
+        if not shutil.which(tool):
+            sys.exit(f"{tool} not found on PATH")
+
+    result = assemble(
+        project_dir=args.project,
+        burn_subs=args.burn_subs,
+        short_seconds=args.short,
+        crf=args.crf,
+        music_volume=args.music_volume,
+        font=args.font,
+        keep_temp=args.keep_temp,
+    )
+    print(f"Final: {result['final']}")
+    if "short" in result:
+        print(f"Short: {result['short']}")
+
+
+if __name__ == "__main__":
+    main()

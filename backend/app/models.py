@@ -1,0 +1,86 @@
+"""Database models for Faceless Studio."""
+from datetime import datetime
+
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+class ChannelStatus(Enum):
+    pass
+
+
+class Channel(Base):
+    __tablename__ = "channels"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    language: Mapped[str] = mapped_column(String(20), nullable=False)  # te-IN | en-IN | en-US
+    tts_provider: Mapped[str] = mapped_column(String(20), nullable=False)  # sarvam | elevenlabs
+    voice_id: Mapped[str] = mapped_column(String(255), nullable=True)
+    style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+
+    videos: Mapped[list["Video"]] = relationship("Video", back_populates="channel")
+
+
+class Video(Base):
+    __tablename__ = "videos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(Integer, ForeignKey("channels.id"), nullable=False)
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(30),
+        default="draft",
+    )  # draft, scripting, scripted, voicing, voiced, visuals_ready, rendering, rendered, failed
+    target_words: Mapped[int] = mapped_column(Integer, default=1500)
+    script: Mapped[str] = mapped_column(Text, nullable=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=True)
+    description: Mapped[str] = mapped_column(Text, nullable=True)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=True)
+    thumbnail_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    final_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    short_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+
+    channel: Mapped["Channel"] = relationship("Channel", back_populates="videos")
+    scenes: Mapped[list["Scene"]] = relationship("Scene", back_populates="video", order_by="Scene.order")
+    jobs: Mapped[list["Job"]] = relationship("Job", back_populates="video")
+
+
+class Scene(Base):
+    __tablename__ = "scenes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    video_id: Mapped[int] = mapped_column(Integer, ForeignKey("videos.id"), nullable=False)
+    order: Mapped[int] = mapped_column(Integer, nullable=False)
+    narration: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    visual_prompt: Mapped[str] = mapped_column(Text, nullable=True)
+    motion: Mapped[str] = mapped_column(String(20), nullable=True)  # zoom_in|zoom_out|pan_left|pan_right|null
+    audio_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    audio_duration: Mapped[float] = mapped_column(nullable=True)
+    visual_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    visual_type: Mapped[str] = mapped_column(String(20), nullable=True)  # image | video
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+
+    video: Mapped["Video"] = relationship("Video", back_populates="scenes")
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    video_id: Mapped[int] = mapped_column(Integer, ForeignKey("videos.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)  # script|voice|render
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|done|failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    log: Mapped[str] = mapped_column(Text, nullable=True, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    video: Mapped["Video"] = relationship("Video", back_populates="jobs")
