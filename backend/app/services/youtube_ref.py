@@ -195,6 +195,39 @@ def _fetch_via_transcript_site_sync(video_id: str) -> tuple[list[dict], str]:
     return segments, "te"
 
 
+def _fetch_via_transcript_api_sync(
+    video_id: str, _transport=None
+) -> tuple[list[dict], str]:
+    """transcriptapi.com API (Bearer key) — reliable from datacenter IPs.
+
+    GET https://transcriptapi.com/api/v2/youtube/transcript?video_url=<id>&format=json
+    -> {language, transcript: [{text, start, duration}, ...]}
+    Free tier: 100 requests, no card (https://transcriptapi.com).
+    """
+    import httpx as _httpx
+
+    from ..config import settings
+
+    key = settings.YOUTUBE_TRANSCRIPT_API_KEY.strip()
+    if not key:
+        raise RuntimeError("YOUTUBE_TRANSCRIPT_API_KEY is not set")
+    with _httpx.Client(timeout=90, transport=_transport) as client:
+        resp = client.get(
+            "https://transcriptapi.com/api/v2/youtube/transcript",
+            params={"video_url": video_id, "format": "json"},
+            headers={"Authorization": f"Bearer {key}"},
+        )
+    if resp.status_code != 200:
+        raise RuntimeError(
+            f"transcriptapi failed ({resp.status_code}): {resp.text[:200]}"
+        )
+    data = resp.json()
+    segments = [_seg_dict(s) for s in (data.get("transcript") or [])]
+    if not segments:
+        raise RuntimeError("transcriptapi returned no transcript segments")
+    return segments, str(data.get("language") or "te")
+
+
 async def fetch_transcript_segments(
     url: str, languages: tuple[str, ...] = ("te", "en")
 ) -> tuple[list[dict], str]:
@@ -202,6 +235,20 @@ async def fetch_transcript_segments(
     video_id = extract_video_id(url) or (url.strip() if re.fullmatch(r"[A-Za-z0-9_-]{6,}", url or "") else None)
     if not video_id:
         raise ValueError("Could not find a YouTube video ID in that URL")
+    # Preferred: paid/free transcriptapi.com key (works from datacenter IPs)
+    from ..config import settings as _settings
+
+    if _settings.YOUTUBE_TRANSCRIPT_API_KEY.strip():
+        try:
+            segments, lang = await asyncio.to_thread(
+                _fetch_via_transcript_api_sync, video_id
+            )
+            segments = [s for s in segments if s["text"].strip()]
+            if segments:
+                return segments, lang
+        except Exception:
+            pass  # fall through to free fetchers
+
     try:
         segments, lang = await asyncio.to_thread(_fetch_sync, video_id, languages)
     except Exception as api_err:

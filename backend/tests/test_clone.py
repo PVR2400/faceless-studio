@@ -139,6 +139,39 @@ def test_detect_language_by_script():
     assert detect_language("plain title", "", "te") == "te-IN"
 
 
+def test_transcriptapi_fetcher(monkeypatch):
+    import httpx
+
+    from app.config import settings
+    from app.services.youtube_ref import _fetch_via_transcript_api_sync
+
+    monkeypatch.setattr(settings, "YOUTUBE_TRANSCRIPT_API_KEY", "test-key")
+
+    def handler(request):
+        assert request.headers.get("authorization") == "Bearer test-key"
+        assert request.url.params.get("video_url") == "GhANNjYIEBU"
+        assert request.url.params.get("format") == "json"
+        return httpx.Response(
+            200,
+            json={
+                "video_id": "GhANNjYIEBU",
+                "language": "te",
+                "transcript": [
+                    {"text": "Hook one", "start": 0.5, "duration": 2.0},
+                    {"text": "Hook two", "start": 2.5, "duration": 1.5},
+                ],
+                "length_seconds": 731,
+            },
+        )
+
+    segs, lang = _fetch_via_transcript_api_sync(
+        "GhANNjYIEBU", _transport=httpx.MockTransport(handler)
+    )
+    assert lang == "te"
+    assert [s["text"] for s in segs] == ["Hook one", "Hook two"]
+    assert segs[1]["start"] == 2.5
+
+
 def test_parse_transcript_site_html():
     from app.services.youtube_ref import parse_transcript_site_html
 

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
     IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations (free, no key)
     GEMINI_API_KEY: str = Field(default="")
+    YOUTUBE_TRANSCRIPT_API_KEY: str = Field(default="")  # transcriptapi.com (free 100 req)
     GEMINI_IMAGE_MODEL: str = Field(default="gemini-2.5-flash-image")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
