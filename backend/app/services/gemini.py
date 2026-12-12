@@ -11,11 +11,24 @@ get one at https://aistudio.google.com/apikey
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 
 import httpx
 
 from ..config import settings
+
+MAX_RETRIES = 3  # backoff retries on 429/503 (free-tier per-minute limits)
+
+
+def _retry_wait(resp: httpx.Response, attempt: int) -> float:
+    retry_after = resp.headers.get("Retry-After")
+    if retry_after:
+        try:
+            return min(float(retry_after), 120.0)
+        except ValueError:
+            pass
+    return float(min(10 * (2**attempt), 60))
 
 
 async def generate_image(
@@ -37,10 +50,23 @@ async def generate_image(
         },
     }
     async with httpx.AsyncClient(timeout=180, transport=_transport) as client:
-        resp = await client.post(url, params={"key": key}, json=payload)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Gemini image failed ({resp.status_code}): {resp.text[:300]}")
-        data = resp.json()
+        data = None
+        for attempt in range(MAX_RETRIES + 1):
+            resp = await client.post(url, params={"key": key}, json=payload)
+            if resp.status_code == 200:
+                data = resp.json()
+                break
+            if resp.status_code in (429, 503) and attempt < MAX_RETRIES:
+                await asyncio.sleep(_retry_wait(resp, attempt))
+                continue
+            hint = (
+                " Free-tier quota exhausted — check https://ai.dev/rate-limit"
+                if resp.status_code == 429
+                else ""
+            )
+            raise RuntimeError(
+                f"Gemini image failed ({resp.status_code}): {resp.text[:200]}{hint}"
+            )
 
     for cand in data.get("candidates", []):
         for part in (cand.get("content") or {}).get("parts", []):
