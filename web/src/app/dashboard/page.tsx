@@ -173,15 +173,7 @@ export default function DashboardPage() {
 
       {/* Channels */}
       <section className="mt-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-extrabold text-slate-900">Your Channels</h2>
-          <Link
-            href="/channels"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-slate-700"
-          >
-            Manage channels
-          </Link>
-        </div>
+        <h2 className="mb-4 text-xl font-extrabold text-slate-900">Your Channels</h2>
 
         {loading ? (
           <p className="py-10 text-center text-gray-500">Loading…</p>
@@ -206,7 +198,7 @@ export default function DashboardPage() {
                 key={ch.id}
                 className="rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm transition hover:shadow-md"
               >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex flex-nowrap items-center gap-x-3 gap-y-2">
                   <div
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-base font-extrabold text-white shadow-sm ${
                       AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]
@@ -214,20 +206,20 @@ export default function DashboardPage() {
                   >
                     {ch.name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
-                  <h3 className="font-extrabold leading-tight text-slate-900">
+                  <h3 className="truncate font-extrabold leading-tight text-slate-900">
                     {ch.name}
                   </h3>
-                  <span className="text-xs text-gray-400">
+                  <span className="hidden shrink-0 text-xs text-gray-400 sm:inline">
                     {ch.language} · {ch.tts_provider}
                   </span>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                  <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
                     🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
                   </span>
-                  <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 sm:inline-block">
+                  <span className="hidden shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 lg:inline-block">
                     {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
                   </span>
                   <span
-                    className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold md:inline-block ${
+                    className={`hidden shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold lg:inline-block ${
                       ch.music_url
                         ? "bg-fuchsia-50 text-fuchsia-700"
                         : "bg-gray-50 text-gray-400"
@@ -236,12 +228,12 @@ export default function DashboardPage() {
                     🎵 {ch.music_url ? "Music set" : "No music"}
                   </span>
                   {ch.watermark_text && (
-                    <span className="hidden rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 md:inline-block">
+                    <span className="hidden shrink-0 rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 lg:inline-block">
                       💧 {ch.watermark_text} ({ch.watermark_type || "static"})
                     </span>
                   )}
                   {ch.style_prompt && (
-                    <span className="hidden max-w-56 truncate text-xs text-gray-400 xl:inline-block">
+                    <span className="hidden min-w-0 max-w-56 truncate text-xs text-gray-400 2xl:inline-block">
                       {ch.style_prompt}
                     </span>
                   )}
