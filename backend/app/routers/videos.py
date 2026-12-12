@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -133,6 +133,22 @@ async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
     await db.delete(v)
     await db.commit()
     return None
+
+
+@router.post("/{video_id}/scenes-kind")
+async def set_all_scenes_kind(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Set visual_kind (image|gif|video) on every scene of the video at once."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    kind = str(payload.get("visual_kind") or "").strip().lower()
+    if kind not in ("image", "gif", "video"):
+        raise HTTPException(status_code=400, detail="visual_kind must be 'image', 'gif' or 'video'")
+    result = await db.execute(
+        update(Scene).where(Scene.video_id == video_id).values(visual_kind=kind)
+    )
+    await db.commit()
+    return {"updated": result.rowcount, "visual_kind": kind}
 
 
 @router.post("/{video_id}/fetch-visuals", status_code=202)

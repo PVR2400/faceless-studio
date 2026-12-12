@@ -1,8 +1,9 @@
 import "./globals.css";
+import Shell from "../components/Shell";
 
 export const metadata = {
   title: "Faceless Studio",
-  description: "Faceless YouTube channel automation",
+  description: "Faceless YouTube channel automation — topic to published video",
 };
 
 export default function RootLayout({
@@ -12,7 +13,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-gray-50">{children}</body>
+      <body>
+        <Shell>{children}</Shell>
+      </body>
     </html>
   );
 }

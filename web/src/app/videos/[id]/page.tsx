@@ -176,18 +176,12 @@ export default function VideoEditorPage() {
       visual_kind: scene.visual_kind || "image",
     };
 
-  const setDraft = (sceneId: number, patch: Partial<SceneDraft>) =>
+  const setDraft = (scene: Scene, patch: Partial<SceneDraft>) =>
     setSceneDrafts((prev) => ({
       ...prev,
-      [sceneId]: {
-        ...(prev[sceneId] ?? {
-          narration: "",
-          visual_prompt: "",
-          motion: "",
-          visual_kind: "image",
-        }),
-        ...patch,
-      },
+      // Seed from the scene's saved values (NOT empty strings) so switching
+      // kind dropdowns never blanks the prompt/narration boxes.
+      [scene.id]: { ...draftOf(scene), ...patch },
     }));
 
   const saveScene = async (scene: Scene) => {
@@ -245,6 +239,22 @@ export default function VideoEditorPage() {
   };
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
+  const [bulkKind, setBulkKind] = useState("image");
+
+  const applyKindToAll = async () => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/scenes-kind`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visual_kind: bulkKind }),
+    });
+    if (res.ok) {
+      setSceneDrafts({});
+      await load();
+    } else {
+      setError(`Apply failed (${res.status})`);
+    }
+  };
   const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
   const [musicVolPct, setMusicVolPct] = useState<number | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
@@ -379,7 +389,7 @@ export default function VideoEditorPage() {
   };
 
   const setKind = async (scene: Scene, kind: string) => {
-    setDraft(scene.id, { visual_kind: kind });
+    setDraft(scene, { visual_kind: kind });
     const res = await fetch(`${API}/scenes/${scene.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -693,6 +703,27 @@ export default function VideoEditorPage() {
               </button>
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
+            <label className="text-sm font-medium">Visual type for all scenes:</label>
+            <select
+              className="rounded-md border border-gray-300 p-1.5 text-sm"
+              value={bulkKind}
+              onChange={(e) => setBulkKind(e.target.value)}
+            >
+              <option value="image">🖼 Image</option>
+              <option value="gif">🎞 GIF (AI)</option>
+              <option value="video">🎬 Video (AI)</option>
+            </select>
+            <button
+              onClick={applyKindToAll}
+              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+            >
+              Apply to all scenes
+            </button>
+            <span className="text-xs text-gray-400">
+              …then change any single scene with its own dropdown on its card.
+            </span>
+          </div>
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
               <p>No scenes yet.</p>
@@ -716,8 +747,20 @@ export default function VideoEditorPage() {
                     if (f) uploadVisual(scene, f);
                   }}
                 >
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="font-medium">Scene {scene.order}</span>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium">Scene {scene.order}</span>
+                      <select
+                        value={d.visual_kind}
+                        onChange={(e) => setKind(scene, e.target.value)}
+                        className="rounded-md border border-gray-300 p-1 text-xs"
+                        title="Generation kind for this scene only"
+                      >
+                        <option value="image">🖼 Image</option>
+                        <option value="gif">🎞 GIF</option>
+                        <option value="video">🎬 Video</option>
+                      </select>
+                    </span>
                     <span className="text-sm text-gray-500">
                       {scene.audio_url ? "🎧 voice ready" : "no voice yet"} ·{" "}
                       {scene.visual_url ? "🖼 visual ready" : "no visual yet"}
@@ -768,7 +811,7 @@ export default function VideoEditorPage() {
                     rows={3}
                     value={d.narration}
                     onChange={(e) =>
-                      setDraft(scene.id, { narration: e.target.value })
+                      setDraft(scene, { narration: e.target.value })
                     }
                   />
                   {scene.audio_url && (
@@ -816,16 +859,6 @@ export default function VideoEditorPage() {
                     >
                       Fetch photo
                     </button>
-                    <select
-                      value={d.visual_kind}
-                      onChange={(e) => setKind(scene, e.target.value)}
-                      className="rounded-md border border-gray-300 p-1 text-sm"
-                      title="AI generation kind for this scene"
-                    >
-                      <option value="image">Image</option>
-                      <option value="gif">GIF (AI)</option>
-                      <option value="video">Video (AI)</option>
-                    </select>
                     <button
                       onClick={() => generateSceneVisual(scene.id)}
                       className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
@@ -850,7 +883,7 @@ export default function VideoEditorPage() {
                     rows={2}
                     value={d.visual_prompt}
                     onChange={(e) =>
-                      setDraft(scene.id, { visual_prompt: e.target.value })
+                      setDraft(scene, { visual_prompt: e.target.value })
                     }
                   />
                   <div className="mt-3 flex items-center gap-3">
@@ -859,7 +892,7 @@ export default function VideoEditorPage() {
                       className="rounded-md border border-gray-300 p-2"
                       value={d.motion}
                       onChange={(e) =>
-                        setDraft(scene.id, { motion: e.target.value })
+                        setDraft(scene, { motion: e.target.value })
                       }
                     >
                       {MOTION_OPTIONS.map((m) => (

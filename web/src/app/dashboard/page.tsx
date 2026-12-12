@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { voiceLabel } from "../../lib/voices";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -11,71 +12,340 @@ type Channel = {
   language: string;
   tts_provider: string;
   voice_id?: string | null;
+  tts_model?: string | null;
+  tts_pace?: number | null;
+  music_url?: string | null;
+  style_prompt?: string;
 };
+
+type Video = { id: number; status: string };
+
+type ProfileDraft = {
+  name: string;
+  language: string;
+  tts_provider: string;
+  style_prompt: string;
+};
+
+const AVATAR_GRADIENTS = [
+  "from-indigo-500 to-violet-500",
+  "from-fuchsia-500 to-pink-500",
+  "from-cyan-500 to-blue-500",
+  "from-amber-500 to-orange-500",
+  "from-emerald-500 to-teal-500",
+];
+
+const selectClass = "rounded-lg border border-gray-300 p-2 text-sm";
+const inputClass =
+  "w-full rounded-lg border border-gray-300 p-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200";
 
 export default function DashboardPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, ProfileDraft>>({});
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch(`${API}/channels`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setChannels)
-      .catch(() => setChannels([]))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    try {
+      const [chRes, vRes] = await Promise.all([
+        fetch(`${API}/channels`),
+        fetch(`${API}/videos`),
+      ]);
+      setChannels(chRes.ok ? await chRes.json() : []);
+      setVideos(vRes.ok ? await vRes.json() : []);
+      setError(null);
+    } catch {
+      setChannels([]);
+      setVideos([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const startEdit = (ch: Channel) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [ch.id]: {
+        name: ch.name,
+        language: ch.language,
+        tts_provider: ch.tts_provider,
+        style_prompt: ch.style_prompt || "",
+      },
+    }));
+    setEditingId(ch.id);
+    setError(null);
+  };
+
+  const saveEdit = async (ch: Channel) => {
+    const d = drafts[ch.id];
+    if (!d) return;
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(d),
+    });
+    if (res.ok) {
+      setEditingId(null);
+      await load();
+    } else {
+      setError(`Save failed (${res.status})`);
+    }
+  };
+
+  const rendered = videos.filter((v) => v.status === "rendered").length;
+  const inProgress = videos.filter((v) =>
+    ["scripting", "voicing", "rendering"].includes(v.status)
+  ).length;
+
+  const stats = [
+    { label: "Channels", value: channels.length, icon: "📺" },
+    { label: "Videos", value: videos.length, icon: "🎬" },
+    { label: "Rendered", value: rendered, icon: "✅" },
+    { label: "In progress", value: inProgress, icon: "⚙️" },
+  ];
+
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-gray-500">Welcome to Faceless Studio</p>
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-900 p-6 text-white shadow-xl sm:p-10">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-64 w-64 rounded-full bg-fuchsia-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="relative">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-300">
+            Faceless YouTube Automation
+          </p>
+          <h1 className="mt-2 max-w-2xl text-3xl font-extrabold leading-tight sm:text-4xl">
+            Turn one topic into a finished YouTube video — automatically.
+          </h1>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-indigo-100/90 sm:text-base">
+            Script → voice → visuals → render. Pick your voice, add your music,
+            and publish faceless content in minutes.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/videos/new"
+              className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-indigo-700 shadow-lg transition hover:bg-indigo-50"
+            >
+              ➕ Create a video
+            </Link>
+            <Link
+              href="/videos"
+              className="rounded-xl border border-white/30 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10"
+            >
+              View videos →
+            </Link>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Link
-            href="/videos"
-            className="rounded-md border px-4 py-2 hover:bg-gray-100"
+      </section>
+
+      {/* Stats */}
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm"
           >
-            Videos
-          </Link>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                {s.label}
+              </p>
+              <span>{s.icon}</span>
+            </div>
+            <p className="mt-1 text-3xl font-extrabold text-slate-900">{s.value}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Channels */}
+      <section className="mt-8">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-xl font-extrabold text-slate-900">Your Channels</h2>
           <Link
             href="/channels"
-            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-slate-700"
           >
-            Channels
+            Manage channels
           </Link>
         </div>
-      </div>
 
-      {loading ? (
-        <p>Loading…</p>
-      ) : channels.length === 0 ? (
-        <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
-          <p>No channels yet</p>
-          <p className="mt-2">
-            <Link href="/channels" className="text-blue-600 underline">
-              Create your first channel
-            </Link>{" "}
-            to get started
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-          {channels.map((ch) => (
-            <div
-              key={ch.id}
-              className="rounded-lg border bg-white p-4 shadow-sm"
+        {loading ? (
+          <p className="py-10 text-center text-gray-500">Loading…</p>
+        ) : channels.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-gray-300 bg-white/60 p-10 text-center">
+            <p className="text-4xl">📺</p>
+            <p className="mt-3 font-bold text-slate-800">No channels yet</p>
+            <p className="mt-1 text-sm text-gray-500">
+              Create your first channel to start publishing faceless videos.
+            </p>
+            <Link
+              href="/channels"
+              className="mt-5 inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
             >
-              <h3 className="font-medium">{ch.name}</h3>
-              <p className="text-sm text-gray-500">
-                Language: {ch.language} | Provider: {ch.tts_provider}
-                {ch.voice_id ? ` | Voice: ${ch.voice_id}` : ""}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+              Create your first channel
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {channels.map((ch, i) => (
+              <article
+                key={ch.id}
+                className="flex flex-col rounded-3xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-extrabold text-white shadow-md ${
+                        AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]
+                      }`}
+                    >
+                      {ch.name.trim().charAt(0).toUpperCase() || "?"}
+                    </div>
+                    <div>
+                      <h3 className="font-extrabold leading-tight text-slate-900">
+                        {ch.name}
+                      </h3>
+                      <p className="text-xs text-gray-400">
+                        {ch.language} · {ch.tts_provider}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      editingId === ch.id ? setEditingId(null) : startEdit(ch)
+                    }
+                    className="rounded-lg border px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                  >
+                    {editingId === ch.id ? "Cancel" : "✏️ Edit"}
+                  </button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700">
+                    🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
+                    {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-1 font-semibold ${
+                      ch.music_url
+                        ? "bg-fuchsia-50 text-fuchsia-700"
+                        : "bg-gray-50 text-gray-400"
+                    }`}
+                  >
+                    🎵 {ch.music_url ? "Music set" : "No music"}
+                  </span>
+                </div>
+
+                {editingId === ch.id && drafts[ch.id] ? (
+                  <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 p-3">
+                    <input
+                      className={inputClass}
+                      value={drafts[ch.id].name}
+                      onChange={(e) =>
+                        setDrafts((p) => ({
+                          ...p,
+                          [ch.id]: { ...p[ch.id], name: e.target.value },
+                        }))
+                      }
+                      placeholder="Channel name"
+                    />
+                    <div className="flex gap-2">
+                      <select
+                        className={selectClass}
+                        value={drafts[ch.id].language}
+                        onChange={(e) =>
+                          setDrafts((p) => ({
+                            ...p,
+                            [ch.id]: { ...p[ch.id], language: e.target.value },
+                          }))
+                        }
+                      >
+                        <option value="te-IN">Telugu (te-IN)</option>
+                        <option value="en-IN">English — India</option>
+                        <option value="en-US">English — US</option>
+                      </select>
+                      <select
+                        className={selectClass}
+                        value={drafts[ch.id].tts_provider}
+                        onChange={(e) =>
+                          setDrafts((p) => ({
+                            ...p,
+                            [ch.id]: { ...p[ch.id], tts_provider: e.target.value },
+                          }))
+                        }
+                      >
+                        <option value="sarvam">Sarvam</option>
+                        <option value="elevenlabs">ElevenLabs (later)</option>
+                      </select>
+                    </div>
+                    <textarea
+                      className={inputClass}
+                      rows={3}
+                      value={drafts[ch.id].style_prompt}
+                      onChange={(e) =>
+                        setDrafts((p) => ({
+                          ...p,
+                          [ch.id]: { ...p[ch.id], style_prompt: e.target.value },
+                        }))
+                      }
+                      placeholder="Style prompt — tone, audience, format rules…"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => saveEdit(ch)}
+                        className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-md transition hover:opacity-90"
+                      >
+                        Save changes
+                      </button>
+                      <button
+                        onClick={() => setEditingId(null)}
+                        className="rounded-lg border px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-white"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  ch.style_prompt && (
+                    <p className="mt-3 line-clamp-2 text-sm text-gray-500">
+                      {ch.style_prompt}
+                    </p>
+                  )
+                )}
+
+                <div className="mt-auto flex items-center justify-between pt-4">
+                  <Link
+                    href="/channels"
+                    className="text-sm font-bold text-indigo-600 hover:underline"
+                  >
+                    Voice & music settings →
+                  </Link>
+                  <Link
+                    href="/videos/new"
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
+                  >
+                    + New video
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
   );
 }
