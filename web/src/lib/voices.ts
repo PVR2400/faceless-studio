@@ -16,10 +16,16 @@ export const TTS_MODELS = [
 ] as const;
 
 export const PACE_PRESETS = [
+  { value: 0.75, label: "Slow (0.75×)" },
   { value: 0.92, label: "Deadpan Documentary (0.92×)" },
   { value: 1.0, label: "Normal (1.0×)" },
+  { value: 1.02, label: "1.02×" },
+  { value: 1.05, label: "1.05×" },
   { value: 1.08, label: "Newscaster (1.08×)" },
+  { value: 1.1, label: "1.10×" },
   { value: 1.15, label: "Brisk (1.15×)" },
+  { value: 1.25, label: "1.25×" },
+  { value: 1.5, label: "Fast (1.5×)" },
 ] as const;
 
 const v3Male: VoiceOption[] = [
