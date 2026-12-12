@@ -121,7 +121,7 @@ async def analyze_style_image(image_bytes: bytes, mime_type: str = "image/png") 
     parts = [
         getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text"
     ]
-    desc = " ".join(p.strip() for p in parts if p and p.strip()).strip()
+    desc = " ".join(p.strip() for p in parts if p and p.strip()).replace("**", "").strip()
     if not desc:
         raise RuntimeError("Style analysis returned no description")
     return desc

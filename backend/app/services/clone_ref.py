@@ -44,7 +44,7 @@ def compute_stats(segments: list[dict], duration: float | None) -> dict:
     return {
         "word_count": len(words),
         "duration_seconds": round(span) if span else None,
-        "wpm": round(len(words) / span * 60) if span else None,
+        "wpm": round(len(words) / span * 60) if (span and words) else None,
         "sentence_count": len(sentences),
         "median_sentence_words": sent_lens[len(sent_lens) // 2] if sent_lens else None,
         "question_count": full.count("?"),
