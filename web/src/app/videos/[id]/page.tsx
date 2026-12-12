@@ -876,41 +876,6 @@ export default function VideoEditorPage() {
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-2">
                       <span className="font-medium">Scene {scene.order}</span>
-                      <select
-                        value={d.visual_kind}
-                        onChange={(e) => setKind(scene, e.target.value)}
-                        className="rounded-md border border-gray-300 p-1 text-xs"
-                        title="Generation kind for this scene only"
-                      >
-                        <option value="image">🖼 Image</option>
-                        <option value="gif">🎞 GIF</option>
-                        <option value="video">🎬 Video</option>
-                      </select>
-                      <select
-                        value={
-                          scene.tts_model && scene.voice_id
-                            ? `${scene.tts_model}|${scene.voice_id}`
-                            : ""
-                        }
-                        onChange={(e) => setSceneVoice(scene, e.target.value)}
-                        className="max-w-44 rounded-md border border-gray-300 p-1 text-xs"
-                        title="Voice for this scene only (multi-speaker)"
-                      >
-                        <option value="">🎙 Channel voice</option>
-                        {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
-                          <optgroup
-                            key={model}
-                            label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
-                          >
-                            {voicesForModel(model).map((v) => (
-                              <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
-                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
-                                {v.recommended ? " ★" : ""}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
                     </span>
                     <span className="text-sm text-gray-500">
                       {scene.audio_url ? "🎧 voice ready" : "no voice yet"} ·{" "}
@@ -979,6 +944,31 @@ export default function VideoEditorPage() {
                     >
                       {scene.audio_url ? "Re-voice" : "Generate voice"}
                     </button>
+                      <select
+                        value={
+                          scene.tts_model && scene.voice_id
+                            ? `${scene.tts_model}|${scene.voice_id}`
+                            : ""
+                        }
+                        onChange={(e) => setSceneVoice(scene, e.target.value)}
+                        className="max-w-52 rounded-md border border-gray-300 p-1.5 text-sm"
+                        title="Voice for this scene only (multi-speaker)"
+                      >
+                        <option value="">🎙 Channel voice</option>
+                        {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
+                          <optgroup
+                            key={model}
+                            label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
+                          >
+                            {voicesForModel(model).map((v) => (
+                              <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
+                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                                {v.recommended ? " ★" : ""}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
                     {scene.audio_duration ? (
                       <span className="text-sm text-gray-500">
                         {scene.audio_duration.toFixed(1)}s
@@ -1004,6 +994,16 @@ export default function VideoEditorPage() {
                         ? "Uploading…"
                         : "or drag & drop onto this card"}
                     </span>
+                      <select
+                        value={d.visual_kind}
+                        onChange={(e) => setKind(scene, e.target.value)}
+                        className="rounded-md border border-gray-300 p-1.5 text-sm"
+                        title="Generation kind for this scene only"
+                      >
+                        <option value="image">🖼 Image</option>
+                        <option value="gif">🎞 GIF</option>
+                        <option value="video">🎬 Video</option>
+                      </select>
                     <button
                       onClick={() => fetchSceneVisual(scene.id)}
                       className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"

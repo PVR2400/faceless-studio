@@ -44,6 +44,46 @@ def test_split_hard_splits_long_sentence():
     assert chunks and all(len(c) <= 2500 for c in chunks)
 
 
+def test_synthesize_autocorrects_speaker_model_mismatch():
+    import base64
+    import json
+
+    import httpx
+
+    from app.services.sarvam_tts import synthesize
+
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return httpx.Response(
+            200, json={"audios": [base64.b64encode(make_wav(0.1)).decode()]}
+        )
+
+    # v4 persona sent with v3 model (the production bug) -> corrected to v4
+    import asyncio
+
+    asyncio.run(
+        synthesize("hello", api_key="k", voice_id="roopa_hi_narration",
+                   model="bulbul:v3", _transport=httpx.MockTransport(handler))
+    )
+    assert seen["model"] == "bulbul:v4-flash" and seen["speaker"] == "roopa_hi_narration"
+
+    # plain v3 voice sent with v4 model -> corrected to v3
+    asyncio.run(
+        synthesize("hello", api_key="k", voice_id="priya",
+                   model="bulbul:v4-flash", _transport=httpx.MockTransport(handler))
+    )
+    assert seen["model"] == "bulbul:v3" and seen["speaker"] == "priya"
+
+    # no voice + v4 model -> v4 default persona
+    asyncio.run(
+        synthesize("hello", api_key="k", model="bulbul:v4-flash",
+                   _transport=httpx.MockTransport(handler))
+    )
+    assert seen["model"] == "bulbul:v4-flash" and seen["speaker"] == "shubh_enhi_ads"
+
+
 def test_concat_and_duration():
     joined = concat_wavs([make_wav(0.2), make_wav(0.3)])
     assert abs(wav_duration(joined) - 0.5) < 0.02

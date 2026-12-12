@@ -122,10 +122,20 @@ async def synthesize(
     if not chunks:
         raise ValueError("Nothing to synthesize (empty narration)")
 
+    # Auto-correct speaker/model mismatches (v3 ids are plain names,
+    # v4 personas contain underscores): a mismatched combo is a hard 400
+    # from Sarvam, so normalize to the speaker's native model.
+    eff_model = model or settings.SARVAM_MODEL or "bulbul:v3"
+    speaker = (voice_id or "").strip().lower()
+    if speaker:
+        eff_model = "bulbul:v4-flash" if "_" in speaker else "bulbul:v3"
+    else:
+        speaker = "shubh_enhi_ads" if eff_model == "bulbul:v4-flash" else DEFAULT_SPEAKER
+
     base_payload = {
         "language_code": language,
-        "model": model or settings.SARVAM_MODEL or "bulbul:v3",
-        "speaker": (voice_id or DEFAULT_SPEAKER).strip().lower(),
+        "model": eff_model,
+        "speaker": speaker,
         "pace": pace,
         "speech_sample_rate": settings.SARVAM_SAMPLE_RATE,
         "enable_preprocessing": settings.SARVAM_ENABLE_PREPROCESSING,
