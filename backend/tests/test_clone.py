@@ -128,3 +128,41 @@ def test_cloned_channel_persists_style_fields():
     ch = r.json()
     assert ch["style_transcript"] == "Hook text here."
     assert ch["watermark_type"] == "motion"
+
+
+def test_detect_language_by_script():
+    from app.services.clone_ref import detect_language
+
+    assert detect_language("అందరూ మునిగిపోతుంటే ఒక్క వీకెండ్", "", None) == "te-IN"
+    assert detect_language("बैंक संकट explained", "", None) == "hi-IN"
+    assert detect_language("Bank crisis explained", "", None) == "en-IN"
+    assert detect_language("plain title", "", "te") == "te-IN"
+
+
+def test_clone_analysis_oembed_fallback(monkeypatch):
+    import asyncio
+
+    import app.services.clone_ref as clone_ref
+
+    async def boom(url):
+        raise RuntimeError("blocked")
+
+    async def fake_oembed(video_id):
+        return {"title": "How JPMorgan Won the 2008 Crisis", "channel": "Think Deep"}
+
+    async def fake_vision(data, mime="image/jpeg"):
+        return "warm cinematic grade"
+
+    monkeypatch.setattr(clone_ref, "fetch_transcript_segments", boom)
+    monkeypatch.setattr(clone_ref, "_extract_info_sync", lambda url: {})
+    monkeypatch.setattr(clone_ref, "_fetch_oembed", fake_oembed)
+    monkeypatch.setattr(clone_ref, "analyze_style_image", fake_vision)
+
+    result = asyncio.run(
+        clone_ref.analyze_youtube_url("https://www.youtube.com/watch?v=GhANNjYIEBU")
+    )
+    assert result["channel_name"] == "Think Deep"
+    assert result["title"] == "How JPMorgan Won the 2008 Crisis"
+    assert result["language"] == "en-IN"  # English title, no transcript hint
+    assert result["suggestion"]["voice_id"] == "anand_hi_documentary"  # crisis keyword
+    assert result["warnings"]

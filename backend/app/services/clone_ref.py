@@ -29,6 +29,31 @@ def _extract_info_sync(url: str) -> dict:
         return ydl.extract_info(url, download=False) or {}
 
 
+async def _fetch_oembed(video_id: str) -> dict:
+    """Fallback metadata via YouTube oEmbed (title + author) when yt-dlp is blocked."""
+    url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return {}
+        data = resp.json()
+        return {"title": data.get("title", ""), "channel": data.get("author_name", "")}
+
+
+def detect_language(title: str, description: str, code_hint: str | None) -> str:
+    """Map to a UI language: explicit code first, then title/description script."""
+    if code_hint:
+        mapped = LANG_MAP.get(code_hint[:2].lower())
+        if mapped:
+            return mapped
+    blob = f"{title} {description}"
+    if re.search(r"[ఀ-౿]", blob):
+        return "te-IN"
+    if re.search(r"[ऀ-ॿ]", blob):
+        return "hi-IN"
+    return "en-IN"
+
+
 def compute_stats(segments: list[dict], duration: float | None) -> dict:
     texts = [s["text"] for s in segments]
     full = " ".join(texts)
@@ -78,6 +103,11 @@ async def analyze_youtube_url(url: str) -> dict:
         info = await asyncio.to_thread(_extract_info_sync, watch_url)
     except Exception:
         info = {}
+    if not info.get("title"):
+        try:
+            info = {**info, **await _fetch_oembed(video_id)}
+        except Exception:
+            pass
 
     warnings: list[str] = []
     try:
@@ -95,27 +125,37 @@ async def analyze_youtube_url(url: str) -> dict:
         (segments[-1]["start"] + segments[-1]["duration"]) if segments else None
     )
     stats = compute_stats(segments, duration)
-    language = LANG_MAP.get((info.get("language") or lang_used or "en")[:2], "en-IN")
-
     title = info.get("title") or ""
     channel_name = info.get("channel") or info.get("uploader") or ""
     description = info.get("description") or ""
+    language = detect_language(title, description, info.get("language") or lang_used)
 
     thumb_b64, thumb_mime, style_desc = "", "image/jpeg", ""
-    thumb_url = info.get("thumbnail") or ""
-    if thumb_url:
-        try:
-            async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-                resp = await client.get(thumb_url)
-                if resp.status_code == 200 and resp.content:
+    thumb_candidates = [
+        u
+        for u in (
+            info.get("thumbnail") or "",
+            f"https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg",
+            f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+        )
+        if u
+    ]
+    thumb_url = thumb_candidates[0] if thumb_candidates else ""
+    try:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+            for cand in thumb_candidates:
+                resp = await client.get(cand)
+                if resp.status_code == 200 and resp.content and len(resp.content) > 8000:
+                    thumb_url = cand
                     thumb_mime = resp.headers.get("content-type", "image/jpeg").split(";")[0]
                     thumb_b64 = base64.b64encode(resp.content).decode()
                     try:
                         style_desc = await analyze_style_image(resp.content, thumb_mime)
                     except Exception:
                         style_desc = ""
-        except Exception:
-            pass
+                    break
+    except Exception:
+        pass
 
     suggestion = suggest_voice(title, description, language, stats["wpm"])
     transcript = " ".join(s["text"] for s in segments)
