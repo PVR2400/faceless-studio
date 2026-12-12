@@ -89,7 +89,18 @@ async def _gen_image(prompt: str) -> tuple[bytes, str]:
     return await fal_generate_image(prompt)
 
 
-def _image_to_gif(image_bytes: bytes, seconds: int = 3, fps: int = 12, size=(854, 480)) -> bytes:
+def _provider_label() -> str:
+    provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
+    if provider == "openai":
+        return f"openai/{settings.OPENAI_IMAGE_MODEL}({settings.OPENAI_IMAGE_QUALITY})"
+    if provider == "gemini":
+        return f"gemini/{settings.GEMINI_IMAGE_MODEL}"
+    if provider == "pollinations":
+        return "pollinations/flux"
+    return f"fal/{settings.FAL_IMAGE_MODEL}"
+
+
+def _image_to_gif(image_bytes: bytes, seconds: int = 3, fps: int = 15, size=(1280, 720)) -> bytes:
     """Animate a still into alooping Ken Burns GIF via FFmpeg (palette-ized)."""
     frames = seconds * fps
     zoom_step = 0.15 / frames
@@ -166,7 +177,11 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
             return
 
         try:
-            await _log(session, job, f"Generating {len(targets)} visual(s) via AI…")
+            await _log(
+                session, job,
+                f"Generating {len(targets)} visual(s) via AI "
+                f"(provider={_provider_label()}, video={settings.FAL_VIDEO_MODEL})…",
+            )
             storage = get_storage()
             generated = 0
             failures: list[str] = []
