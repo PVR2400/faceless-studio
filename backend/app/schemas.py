@@ -13,6 +13,11 @@ class ChannelCreate(BaseModel):
     tts_model: Optional[str] = None
     tts_pace: Optional[float] = None
     music_url: Optional[str] = None
+    watermark_text: Optional[str] = None
+    watermark_type: Optional[str] = None
+    style_transcript: Optional[str] = None
+    style_image_url: Optional[str] = None
+    style_image_desc: Optional[str] = None
     style_prompt: str = ""
 
 

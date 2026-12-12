@@ -130,6 +130,40 @@ def concat(scene_files: list, tmp: Path) -> Path:
     return out
 
 
+_WATERMARK_FONT_CANDIDATES = [
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
+
+
+def _escape_drawtext(text: str) -> str:
+    out = []
+    for ch in text.replace("\n", " ").strip():
+        if ch in ("\\", ":", "'", "%", "[", "]"):
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def build_watermark_filter(text: str, motion: bool = False) -> str:
+    """White bold watermark, bottom-right; motion drifts it across the bottom."""
+    font_part = ""
+    for cand in _WATERMARK_FONT_CANDIDATES:
+        if Path(cand).exists():
+            font_part = f"fontfile={cand}:"
+            break
+    x_expr = (
+        "(w-tw-24)*(0.5+0.5*sin(2*PI*t/12))" if motion else "w-tw-24"
+    )
+    return (
+        f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=36:"
+        f"fontcolor=white:borderw=2:bordercolor=black@0.6:"
+        f"shadowcolor=black@0.6:shadowx=2:shadowy=2:alpha=0.92:"
+        f"x='{x_expr}':y='h-th-24'"
+    )
+
+
 def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
     """Add ducked music, normalise loudness, optionally burn subtitles."""
     music = proj / "music.mp3"
@@ -146,11 +180,19 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
     else:
         afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
 
+    watermark_text = (getattr(args, "watermark_text", "") or "").strip()
+    video_chain = []
     if args.burn_subs and subs.exists():
         sub_path = subs.as_posix().replace(":", "\\:")
         style = (f"FontName={args.font},FontSize=15,PrimaryColour=&H00FFFFFF,"
                  "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,MarginV=40")
-        fg = f"{afg};[0:v]subtitles='{sub_path}':force_style='{style}'[v]"
+        video_chain.append(f"subtitles='{sub_path}':force_style='{style}'")
+    if watermark_text:
+        video_chain.append(
+            build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
+        )
+    if video_chain:
+        fg = f"{afg};[0:v]{','.join(video_chain)}[v]"
         vmap, vcodec = "[v]", ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
     else:
         fg = afg
@@ -180,6 +222,8 @@ def assemble(
     crf: int = 21,
     music_volume: float = 0.22,
     font: str = "Noto Sans Telugu",
+    watermark_text: str = "",
+    watermark_motion: bool = False,
     keep_temp: bool = False,
 ) -> dict:
     """
@@ -192,6 +236,9 @@ def assemble(
         crf: Quality (18-23, lower = better/bigger).
         music_volume: Volume of background music (0.0-1.0).
         font: Installed font name for subtitles.
+        watermark_text: White bold watermark text (empty = none).
+        watermark_motion: If True the watermark drifts along the bottom;
+            otherwise it stays static (bottom-right).
         keep_temp: If True, don't delete the temp render directory.
 
     Returns:
@@ -223,6 +270,8 @@ def assemble(
     args.crf = crf
     args.music_volume = music_volume
     args.font = font
+    args.watermark_text = watermark_text
+    args.watermark_motion = watermark_motion
 
     final = finish(joined, proj, outdir, args)
     print(f"Done: {final}  ({total/60:.1f} min)")
@@ -249,6 +298,8 @@ def main():
     ap.add_argument("--crf", type=int, default=21, help="quality: lower = better/bigger (18-23)")
     ap.add_argument("--short", type=float, default=0, help="also export a vertical Short of N seconds")
     ap.add_argument("--keep-temp", action="store_true")
+    ap.add_argument("--watermark", default="", help="watermark text (white bold, bottom-right)")
+    ap.add_argument("--watermark-motion", action="store_true", help="drift the watermark along the bottom")
     args = ap.parse_args()
 
     for tool in ("ffmpeg", "ffprobe"):
@@ -262,6 +313,8 @@ def main():
         crf=args.crf,
         music_volume=args.music_volume,
         font=args.font,
+        watermark_text=args.watermark,
+        watermark_motion=args.watermark_motion,
         keep_temp=args.keep_temp,
     )
     print(f"Final: {result['final']}")

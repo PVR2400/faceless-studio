@@ -19,6 +19,11 @@ class Channel(Base):
     tts_model: Mapped[str | None] = mapped_column(String(30), nullable=True)
     tts_pace: Mapped[float | None] = mapped_column(nullable=True)
     music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    watermark_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    watermark_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | motion
+    style_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    style_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    style_image_desc: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 

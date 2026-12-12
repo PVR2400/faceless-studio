@@ -12,6 +12,7 @@ from ..db import get_db
 from ..models import Job, Scene, Video
 from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
+from ..services.stock import fetch_music_bytes
 from ..storage import get_storage
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
@@ -107,6 +108,27 @@ async def upload_video_music(
     storage = get_storage()
     key = f"videos/{v.id}/music{ext}"
     v.music_url = storage.put_bytes(key, await file.read(), file.content_type)
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.post("/{video_id}/fetch-music", response_model=VideoOut)
+async def fetch_video_music(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Find a royalty-free track by mood keywords as this video's music override."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    query = str(payload.get("query") or "documentary background music instrumental").strip()
+    try:
+        got = await fetch_music_bytes(query)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:300])
+    if got is None:
+        raise HTTPException(status_code=404, detail=f"No royalty-free tracks found for '{query}' — try different keywords")
+    data, ext = got
+    key = f"videos/{v.id}/music{ext}"
+    v.music_url = get_storage().put_bytes(key, data, "audio/mpeg")
     await db.commit()
     await db.refresh(v)
     return v

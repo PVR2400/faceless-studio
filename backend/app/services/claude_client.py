@@ -74,23 +74,70 @@ def _extract_parsed(response) -> ScriptResult:
     raise ValueError("Claude response contained no structured output")
 
 
-async def generate_script(
-    topic: str,
-    style_prompt: str,
-    language: str = "te-IN",
-    target_words: int = 1500,
-) -> ScriptResult:
-    """Call Claude to generate a full video package for `topic`."""
+def _make_client() -> anthropic.AsyncAnthropic:
     if not settings.ANTHROPIC_API_KEY:
         raise RuntimeError("ANTHROPIC_API_KEY is not set")
-
-    language_name = LANGUAGE_NAMES.get(language, language)
     client_kwargs: dict = {"api_key": settings.ANTHROPIC_API_KEY}
     base_url = settings.ANTHROPIC_BASE_URL.strip()
     if base_url:
         # e.g. OpenRouter's Anthropic-compatible endpoint
         client_kwargs["base_url"] = base_url
-    client = anthropic.AsyncAnthropic(**client_kwargs)
+    return anthropic.AsyncAnthropic(**client_kwargs)
+
+
+async def analyze_style_image(image_bytes: bytes, mime_type: str = "image/png") -> str:
+    """Describe a reference image's visual style for later prompt generation."""
+    import base64
+
+    client = _make_client()
+    response = await client.messages.create(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=800,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": mime_type,
+                            "data": base64.b64encode(image_bytes).decode(),
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": (
+                            "Describe this image's VISUAL STYLE so it can be recreated "
+                            "in image-generation prompts: subject treatment, composition, "
+                            "color palette, lighting, mood, texture/render style, and "
+                            "camera feel. One concise paragraph, no fluff."
+                        ),
+                    },
+                ],
+            }
+        ],
+    )
+    parts = [
+        getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text"
+    ]
+    desc = " ".join(p.strip() for p in parts if p and p.strip()).strip()
+    if not desc:
+        raise RuntimeError("Style analysis returned no description")
+    return desc
+
+
+async def generate_script(
+    topic: str,
+    style_prompt: str,
+    language: str = "te-IN",
+    target_words: int = 1500,
+    style_transcript: str = "",
+    style_image_desc: str = "",
+) -> ScriptResult:
+    """Call Claude to generate a full video package for `topic`."""
+    language_name = LANGUAGE_NAMES.get(language, language)
+    client = _make_client()
 
     # Streaming is required for large max_tokens (non-streaming requests are
     # capped at ~10 minutes by the SDK); structured output works the same.
@@ -103,8 +150,21 @@ async def generate_script(
                 "role": "user",
                 "content": (
                     f"Topic: {topic}\n\n"
-                    f"Channel style guidance:\n{style_prompt or '(none)'}\n\n"
-                    "Write the complete package now."
+                    f"Channel style guidance:\n{style_prompt or '(none)'}\n"
+                    + (
+                        "\nReference IMAGE style — match this look in every visual prompt:\n"
+                        f"{style_image_desc[:2000]}\n"
+                        if style_image_desc.strip()
+                        else ""
+                    )
+                    + (
+                        "\nReference TRANSCRIPT — match its structure, pacing, hook style "
+                        "and tone; do NOT copy its content or facts:\n"
+                        f"{style_transcript[:6000]}\n"
+                        if style_transcript.strip()
+                        else ""
+                    )
+                    + "\nWrite the complete package now."
                 ),
             }
         ],

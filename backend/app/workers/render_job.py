@@ -148,6 +148,13 @@ async def _run_render_job(job_id: int) -> None:
                     session, job,
                     f"Music: {music_url} (volume {music_volume}) — looped + ducked",
                 )
+            watermark_text = (channel.watermark_text or "").strip() if channel else ""
+            watermark_motion = bool(channel and channel.watermark_type == "motion")
+            if watermark_text:
+                await _log(
+                    session, job,
+                    f"Watermark: {watermark_text!r} ({'motion' if watermark_motion else 'static'})",
+                )
 
             video.status = "rendering"
             await session.commit()
@@ -161,6 +168,8 @@ async def _run_render_job(job_id: int) -> None:
                     short_seconds=55,
                     crf=21,
                     music_volume=music_volume,
+                    watermark_text=watermark_text,
+                    watermark_motion=watermark_motion,
                 )
             tail = "\n".join(buf.getvalue().splitlines()[-30:])
             if tail:

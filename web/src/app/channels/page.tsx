@@ -22,6 +22,11 @@ type Channel = {
   tts_model?: string | null;
   tts_pace?: number | null;
   music_url?: string | null;
+  watermark_text?: string | null;
+  watermark_type?: string | null;
+  style_transcript?: string | null;
+  style_image_url?: string | null;
+  style_image_desc?: string | null;
   style_prompt: string;
 };
 
@@ -89,6 +94,11 @@ export default function ChannelsPage() {
   const [modelDrafts, setModelDrafts] = useState<Record<number, string>>({});
   const [paceDrafts, setPaceDrafts] = useState<Record<number, number>>({});
   const [previewingKey, setPreviewingKey] = useState<string | null>(null);
+  const [wmDrafts, setWmDrafts] = useState<Record<number, { text: string; type: string }>>({});
+  const [transcriptDrafts, setTranscriptDrafts] = useState<Record<number, string>>({});
+  const [ytUrlDrafts, setYtUrlDrafts] = useState<Record<number, string>>({});
+  const [musicQueryDrafts, setMusicQueryDrafts] = useState<Record<number, string>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [profileDrafts, setProfileDrafts] = useState<Record<number, ProfileDraft>>({});
 
@@ -183,6 +193,116 @@ export default function ChannelsPage() {
     });
     if (res.ok) await load();
     else setError(`Remove failed (${res.status})`);
+  };
+
+  const wmOf = (ch: Channel) =>
+    wmDrafts[ch.id] ?? { text: ch.watermark_text || "", type: ch.watermark_type || "" };
+
+  const saveWatermark = async (ch: Channel) => {
+    const wm = wmOf(ch);
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        watermark_text: wm.text.trim() || null,
+        watermark_type: wm.type || null,
+      }),
+    });
+    if (res.ok) await load();
+    else setError(`Watermark save failed (${res.status})`);
+  };
+
+  const fetchChannelMusic = async (ch: Channel) => {
+    setError(null);
+    setBusyKey(`music-${ch.id}`);
+    try {
+      const res = await fetch(`${API}/channels/${ch.id}/fetch-music`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: musicQueryDrafts[ch.id] || undefined }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Fetch failed (${res.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Music fetch failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const uploadStyleImage = async (ch: Channel, file: File) => {
+    setError(null);
+    setBusyKey(`styleimg-${ch.id}`);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${API}/channels/${ch.id}/style-image`, {
+        method: "POST",
+        body: fd,
+      });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const removeStyleImage = async (ch: Channel) => {
+    const res = await fetch(`${API}/channels/${ch.id}/style-image`, {
+      method: "DELETE",
+    });
+    if (res.ok) await load();
+    else setError(`Remove failed (${res.status})`);
+  };
+
+  const saveTranscript = async (ch: Channel) => {
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}/style-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transcript: transcriptDrafts[ch.id] ?? ch.style_transcript ?? "",
+      }),
+    });
+    if (res.ok) await load();
+    else setError(`Save failed (${res.status})`);
+  };
+
+  const fetchTranscriptFromUrl = async (ch: Channel) => {
+    setError(null);
+    setBusyKey(`yt-${ch.id}`);
+    try {
+      const res = await fetch(`${API}/channels/${ch.id}/style-transcript-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: ytUrlDrafts[ch.id] || "" }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Fetch failed (${res.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transcript fetch failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const removeTranscript = async (ch: Channel) => {
+    const res = await fetch(`${API}/channels/${ch.id}/style-transcript`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setTranscriptDrafts((prev) => ({ ...prev, [ch.id]: "" }));
+      await load();
+    } else setError(`Remove failed (${res.status})`);
   };
 
   const previewVoice = async (
@@ -484,6 +604,157 @@ export default function ChannelsPage() {
                   One short tune is enough — it repeats automatically.
                 </p>
               </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                  placeholder="🎵 Mood for music fetch — e.g. calm documentary piano"
+                  value={musicQueryDrafts[ch.id] || ""}
+                  onChange={(e) =>
+                    setMusicQueryDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                  }
+                />
+                <button
+                  onClick={() => fetchChannelMusic(ch)}
+                  disabled={busyKey === `music-${ch.id}`}
+                  className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
+                >
+                  {busyKey === `music-${ch.id}` ? "Fetching…" : "Fetch music track"}
+                </button>
+              </div>
+
+              <div className="mt-3 rounded-md border bg-gray-50 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">💧 Watermark:</span>
+                  <input
+                    className="min-w-40 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                    placeholder="@YourChannel"
+                    value={wmOf(ch).text}
+                    onChange={(e) =>
+                      setWmDrafts((prev) => ({
+                        ...prev,
+                        [ch.id]: { ...wmOf(ch), text: e.target.value },
+                      }))
+                    }
+                  />
+                  <select
+                    className="rounded-lg border border-gray-300 p-2 text-sm"
+                    value={wmOf(ch).type}
+                    onChange={(e) =>
+                      setWmDrafts((prev) => ({
+                        ...prev,
+                        [ch.id]: { ...wmOf(ch), type: e.target.value },
+                      }))
+                    }
+                  >
+                    <option value="">Off</option>
+                    <option value="static">Static (fixed)</option>
+                    <option value="motion">Motion (drifting)</option>
+                  </select>
+                  <button
+                    onClick={() => saveWatermark(ch)}
+                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    Save watermark
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-gray-400">
+                  White bold text at the bottom of every render — recognizable, hard to crop out.
+                  Pick ONE style: fixed, or drifting along the bottom edge.
+                </p>
+              </div>
+
+              <div className="mt-3 space-y-3 rounded-md border bg-gray-50 p-3">
+                <p className="text-sm font-medium">
+                  🎨 Style reference{" "}
+                  <span className="font-normal text-gray-400">
+                    (new scripts + image prompts will match this style)
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ch.style_image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={absUrl(ch.style_image_url)}
+                      alt="Style reference"
+                      className="h-20 rounded-lg object-cover"
+                    />
+                  )}
+                  {ch.style_image_desc && (
+                    <p className="max-w-md text-xs text-gray-500">{ch.style_image_desc}</p>
+                  )}
+                  <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
+                    {busyKey === `styleimg-${ch.id}`
+                      ? "Analyzing…"
+                      : ch.style_image_url
+                        ? "Replace style image"
+                        : "Upload style image"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadStyleImage(ch, f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {ch.style_image_url && (
+                    <button
+                      onClick={() => removeStyleImage(ch)}
+                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                  rows={4}
+                  placeholder="Paste a reference video's transcript here (YouTube → ⋯ → Open transcript → copy) — structure, pacing and hook style will be matched, content will not be copied."
+                  value={transcriptDrafts[ch.id] ?? ch.style_transcript ?? ""}
+                  onChange={(e) =>
+                    setTranscriptDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                  }
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => saveTranscript(ch)}
+                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    Save transcript
+                  </button>
+                  {(ch.style_transcript || transcriptDrafts[ch.id]) && (
+                    <button
+                      onClick={() => removeTranscript(ch)}
+                      className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <span className="text-xs text-gray-400">
+                    {(transcriptDrafts[ch.id] ?? ch.style_transcript ?? "").length} chars
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                    placeholder="Or paste a YouTube video URL to fetch its transcript…"
+                    value={ytUrlDrafts[ch.id] || ""}
+                    onChange={(e) =>
+                      setYtUrlDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                    }
+                  />
+                  <button
+                    onClick={() => fetchTranscriptFromUrl(ch)}
+                    disabled={busyKey === `yt-${ch.id}`}
+                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
+                  >
+                    {busyKey === `yt-${ch.id}` ? "Fetching…" : "Fetch from YouTube"}
+                  </button>
+                </div>
+              </div>
+
               {ch.tts_provider === "sarvam" && (
                 <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">

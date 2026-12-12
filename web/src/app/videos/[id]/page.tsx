@@ -288,6 +288,30 @@ export default function VideoEditorPage() {
     else setError(`Remove failed (${res.status})`);
   };
 
+  const [musicQuery, setMusicQuery] = useState("");
+  const [fetchingMusic, setFetchingMusic] = useState(false);
+
+  const fetchVideoMusic = async () => {
+    setError(null);
+    setFetchingMusic(true);
+    try {
+      const res = await fetch(`${API}/videos/${videoId}/fetch-music`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: musicQuery || undefined }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Fetch failed (${res.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Music fetch failed");
+    } finally {
+      setFetchingMusic(false);
+    }
+  };
+
   const saveMusicVolume = async () => {
     if (musicVolPct === null) return;
     const res = await fetch(`${API}/videos/${videoId}`, {
@@ -629,6 +653,21 @@ export default function VideoEditorPage() {
                 className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
               >
                 Save volume
+              </button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                placeholder="🎵 Mood for music fetch — e.g. tense documentary drone"
+                value={musicQuery}
+                onChange={(e) => setMusicQuery(e.target.value)}
+              />
+              <button
+                onClick={fetchVideoMusic}
+                disabled={fetchingMusic}
+                className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
+              >
+                {fetchingMusic ? "Fetching…" : "Fetch music track"}
               </button>
             </div>
             <p className="mt-1 text-xs text-gray-400">

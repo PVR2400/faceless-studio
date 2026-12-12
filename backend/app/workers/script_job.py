@@ -89,6 +89,8 @@ async def _run_script_job(job_id: int) -> None:
                 style_prompt=channel.style_prompt or "",
                 language=channel.language,
                 target_words=video.target_words or 1500,
+                style_transcript=channel.style_transcript or "",
+                style_image_desc=channel.style_image_desc or "",
             )
             await _log(session, job, f"Claude returned {len(result.scenes)} scenes; saving…")
 

@@ -15,6 +15,8 @@ type Channel = {
   tts_model?: string | null;
   tts_pace?: number | null;
   music_url?: string | null;
+  watermark_text?: string | null;
+  watermark_type?: string | null;
   style_prompt?: string;
 };
 
@@ -233,6 +235,11 @@ export default function DashboardPage() {
                   >
                     🎵 {ch.music_url ? "Music set" : "No music"}
                   </span>
+                  {ch.watermark_text && (
+                    <span className="hidden rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 md:inline-block">
+                      💧 {ch.watermark_text} ({ch.watermark_type || "static"})
+                    </span>
+                  )}
                   {ch.style_prompt && (
                     <span className="hidden max-w-56 truncate text-xs text-gray-400 xl:inline-block">
                       {ch.style_prompt}

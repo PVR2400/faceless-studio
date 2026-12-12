@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Channel
 from ..schemas import ChannelCreate, ChannelOut
+from ..services.claude_client import analyze_style_image
 from ..services.sarvam_tts import synthesize
+from ..services.stock import fetch_music_bytes
+from ..services.youtube_ref import fetch_transcript as fetch_youtube_transcript
 from ..storage import get_storage
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
@@ -33,6 +36,9 @@ def _validate_voice_fields(payload: dict) -> None:
     pace = payload.get("tts_pace")
     if pace is not None and not (0.5 <= float(pace) <= 2.0):
         raise HTTPException(status_code=400, detail="tts_pace must be between 0.5 and 2.0")
+    wm_type = payload.get("watermark_type")
+    if wm_type not in (None, "", "static", "motion"):
+        raise HTTPException(status_code=400, detail="watermark_type must be 'static' or 'motion'")
 
 
 @router.post("", response_model=ChannelOut, status_code=201)
@@ -46,6 +52,8 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         tts_model=payload.tts_model,
         tts_pace=payload.tts_pace,
         music_url=payload.music_url,
+        watermark_text=payload.watermark_text,
+        watermark_type=payload.watermark_type,
         style_prompt=payload.style_prompt,
     )
     db.add(ch)
@@ -66,7 +74,7 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     _validate_voice_fields(payload)
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "style_prompt"):
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()
@@ -99,6 +107,105 @@ async def delete_channel_music(channel_id: int, db: AsyncSession = Depends(get_d
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     ch.music_url = None
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/fetch-music", response_model=ChannelOut)
+async def fetch_channel_music(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Find a royalty-free track by mood keywords and set it as channel music."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    query = str(payload.get("query") or "documentary background music instrumental").strip()
+    try:
+        got = await fetch_music_bytes(query)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:300])
+    if got is None:
+        raise HTTPException(status_code=404, detail=f"No royalty-free tracks found for '{query}' — try different keywords")
+    data, ext = got
+    key = f"channels/{ch.id}/music{ext}"
+    ch.music_url = get_storage().put_bytes(key, data, "audio/mpeg")
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/style-image", response_model=ChannelOut)
+async def upload_style_image(
+    channel_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+):
+    """Upload a reference image; Claude Vision extracts its style description."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported image type: {ext or '(none)'}")
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image too large (max 10 MB)")
+    mime = file.content_type or {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}[ext]
+    key = f"channels/{ch.id}/style_ref{ext}"
+    ch.style_image_url = get_storage().put_bytes(key, data, mime)
+    try:
+        ch.style_image_desc = await analyze_style_image(data, mime)
+    except Exception:
+        ch.style_image_desc = None  # upload still succeeds; style text optional
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.delete("/{channel_id}/style-image", response_model=ChannelOut)
+async def delete_style_image(channel_id: int, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ch.style_image_url = None
+    ch.style_image_desc = None
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/style-transcript", response_model=ChannelOut)
+async def set_style_transcript(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    text = str(payload.get("transcript") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="transcript is empty")
+    ch.style_transcript = text[:30000]
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/style-transcript-url", response_model=ChannelOut)
+async def set_style_transcript_from_url(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    try:
+        text = await fetch_youtube_transcript(str(payload.get("url") or ""))
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=400, detail=str(e)[:400])
+    ch.style_transcript = text[:30000]
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.delete("/{channel_id}/style-transcript", response_model=ChannelOut)
+async def delete_style_transcript(channel_id: int, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ch.style_transcript = None
     await db.commit()
     await db.refresh(ch)
     return ch

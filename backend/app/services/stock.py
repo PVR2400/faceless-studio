@@ -104,6 +104,36 @@ async def _openverse_url(query: str, client: httpx.AsyncClient) -> str | None:
     return results[0].get("url")
 
 
+async def fetch_music_bytes(
+    query: str, *, _transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str] | None:
+    """Find a royalty-free music track via Openverse audio; return (bytes, ext).
+
+    Openverse audio = CC0/public-domain tracks (Wikimedia, Free Music Archive).
+    Returns None when nothing matches.
+    """
+    async with httpx.AsyncClient(timeout=120, transport=_transport, follow_redirects=True) as client:
+        resp = await client.get(
+            "https://api.openverse.org/v1/audio/",
+            params={"q": query, "license": "cc0", "page_size": 5},
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Music search failed ({resp.status_code}): {resp.text[:200]}")
+        results = resp.json().get("results") or []
+        for item in results:
+            url = item.get("url")
+            if not url:
+                continue
+            got = await client.get(url)
+            if got.status_code != 200 or not got.content:
+                continue
+            ext = Path(urlparse(url).path).suffix.lower()
+            if ext not in {".mp3", ".wav", ".ogg", ".m4a", ".flac"}:
+                ext = ".mp3"
+            return got.content, ext
+    return None
+
+
 async def fetch_photo_bytes(
     query: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None
 ) -> tuple[bytes, str] | None:
