@@ -1,6 +1,8 @@
 """Channels router."""
 from __future__ import annotations
 
+import base64
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,17 +10,37 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Channel
 from ..schemas import ChannelCreate, ChannelOut
+from ..services.sarvam_tts import synthesize
 
 router = APIRouter(prefix="/channels", tags=["channels"])
+
+ALLOWED_TTS_MODELS = {"bulbul:v3", "bulbul:v4-flash"}
+SAMPLE_TEXTS = {
+    "te-IN": "\u0c28\u0c2e\u0c38\u0c4d\u0c15\u0c3e\u0c30\u0c02. \u0c07\u0c26\u0c3f \u0c2e\u0c40 \u0c1b\u0c3e\u0c28\u0c46\u0c32\u0c4d \u0c35\u0c3e\u0c2f\u0c3f\u0c38\u0c4f\u0c4a\u0c15\u0c4d\u0c15 \u0c1a\u0c3f\u0c28\u0c4d\u0c28 \u0c2a\u0c30\u0c40\u0c15\u0c4d\u0c37. \u0c2e\u0c40\u0c15\u0c41 \u0c08 \u0c38\u0c4d\u0c35\u0c30\u0c02 \u0c28\u0c1a\u0c4d\u0c1a\u0c3f\u0c02\u0c26\u0c3e?",
+    "en-IN": "Hello. This is a short preview of your channel voice. How does it sound?",
+    "en-US": "Hello. This is a short preview of your channel voice. How does it sound?",
+}
+
+
+def _validate_voice_fields(payload: dict) -> None:
+    model = payload.get("tts_model")
+    if model not in (None, "") and model not in ALLOWED_TTS_MODELS:
+        raise HTTPException(status_code=400, detail=f"tts_model must be one of {sorted(ALLOWED_TTS_MODELS)}")
+    pace = payload.get("tts_pace")
+    if pace is not None and not (0.5 <= float(pace) <= 2.0):
+        raise HTTPException(status_code=400, detail="tts_pace must be between 0.5 and 2.0")
 
 
 @router.post("", response_model=ChannelOut, status_code=201)
 async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_db)):
+    _validate_voice_fields({"tts_model": payload.tts_model, "tts_pace": payload.tts_pace})
     ch = Channel(
         name=payload.name,
         language=payload.language,
         tts_provider=payload.tts_provider,
         voice_id=payload.voice_id,
+        tts_model=payload.tts_model,
+        tts_pace=payload.tts_pace,
         style_prompt=payload.style_prompt,
     )
     db.add(ch)
@@ -38,9 +60,29 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     ch = await db.get(Channel, channel_id)
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
-    for field in ("name", "language", "tts_provider", "voice_id", "style_prompt"):
+    _validate_voice_fields(payload)
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()
     await db.refresh(ch)
     return ch
+
+
+@router.post("/voice-preview")
+async def voice_preview(payload: dict):
+    """Generate a short sample in the requested voice (returned as base64 WAV)."""
+    _validate_voice_fields(payload)
+    language = str(payload.get("language") or "en-IN")
+    text = SAMPLE_TEXTS.get(language, SAMPLE_TEXTS["en-IN"])
+    try:
+        wav = await synthesize(
+            text,
+            language=language,
+            voice_id=payload.get("voice_id") or None,
+            model=payload.get("tts_model") or None,
+            pace=float(payload.get("tts_pace") or 1.0),
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:400])
+    return {"audio_base64": base64.b64encode(wav).decode(), "content_type": "audio/wav"}

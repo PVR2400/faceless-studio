@@ -98,7 +98,8 @@ async def _run_voice_job(job_id: int) -> None:
                 session,
                 job,
                 f"Voicing {len(targets)} scene(s) via Sarvam "
-                f"(lang={channel.language}, voice={channel.voice_id or 'default'})",
+                f"(lang={channel.language}, model={channel.tts_model or settings.SARVAM_MODEL}, "
+                f"voice={channel.voice_id or 'default'}, pace={channel.tts_pace or 1.0})",
             )
 
             storage = get_storage()
@@ -107,6 +108,8 @@ async def _run_voice_job(job_id: int) -> None:
                     scene.narration,
                     language=channel.language,
                     voice_id=channel.voice_id,
+                    model=channel.tts_model or None,
+                    pace=channel.tts_pace or 1.0,
                 )
                 key = f"videos/{video.id}/audio/{scene.order:03d}.wav"
                 scene.audio_url = storage.put_bytes(key, wav, "audio/wav")

@@ -10,6 +10,8 @@ class ChannelCreate(BaseModel):
     language: str  # te-IN | en-IN | en-US
     tts_provider: str  # sarvam | elevenlabs
     voice_id: Optional[str] = None
+    tts_model: Optional[str] = None
+    tts_pace: Optional[float] = None
     style_prompt: str = ""
 
 

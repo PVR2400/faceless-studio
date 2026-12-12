@@ -16,6 +16,8 @@ class Channel(Base):
     language: Mapped[str] = mapped_column(String(20), nullable=False)  # te-IN | en-IN | en-US
     tts_provider: Mapped[str] = mapped_column(String(20), nullable=False)  # sarvam | elevenlabs
     voice_id: Mapped[str] = mapped_column(String(255), nullable=True)
+    tts_model: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    tts_pace: Mapped[float | None] = mapped_column(nullable=True)
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
