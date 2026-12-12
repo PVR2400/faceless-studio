@@ -39,6 +39,7 @@ type Analysis = {
     detected_style: string;
   };
   style_prompt_draft: string;
+  warnings?: string[];
 };
 
 function VoiceSelect({
@@ -264,6 +265,17 @@ export default function CloneChannelPage() {
               </div>
             </div>
           </div>
+
+          {analysis.warnings && analysis.warnings.length > 0 && (
+            <div className="mt-4 space-y-1 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              {analysis.warnings.map((w, i) => (
+                <p key={i}>⚠️ {w}</p>
+              ))}
+              <p>
+                Tip: on YouTube click **⋯ → Open transcript**, copy all, then paste below.
+              </p>
+            </div>
+          )}
 
           <form
             onSubmit={createFromClone}

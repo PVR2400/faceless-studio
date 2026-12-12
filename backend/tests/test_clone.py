@@ -67,6 +67,42 @@ def test_clone_analyze_endpoint_mocked(monkeypatch):
     assert client.post("/channels/clone-analyze", json={"url": ""}).status_code == 400
 
 
+def test_parse_vtt():
+    from app.services.youtube_ref import parse_vtt
+
+    vtt = (
+        "WEBVTT\n\n"
+        "00:00:00.500 --> 00:00:02.000\nHello <b>world</b>\n\n"
+        "00:00:02.500 --> 00:00:04.000\nSecond line\ncontinued\n\n"
+    )
+    segs = parse_vtt(vtt)
+    assert len(segs) == 2
+    assert segs[0]["text"] == "Hello world" and segs[0]["start"] == 0.5
+    assert "Second line continued" in segs[1]["text"]
+
+
+def test_clone_analysis_degrades_without_transcript(monkeypatch):
+    import app.services.clone_ref as clone_ref
+
+    async def boom(url):
+        raise RuntimeError("YouTube is blocking requests from this server")
+
+    monkeypatch.setattr(clone_ref, "fetch_transcript_segments", boom)
+    monkeypatch.setattr(clone_ref, "_extract_info_sync", lambda url: {
+        "title": "Ref", "channel": "RefChan", "duration": 600,
+        "language": "te", "thumbnail": "", "view_count": 10, "description": "bank crisis",
+    })
+    import asyncio
+
+    result = asyncio.run(
+        clone_ref.analyze_youtube_url("https://www.youtube.com/watch?v=GhANNjYIEBU")
+    )
+    assert result["transcript"] == ""
+    assert result["warnings"] and "Transcript unavailable" in result["warnings"][0]
+    assert result["suggestion"]["voice_id"] == "anand_hi_documentary"
+    assert "None words" not in result["style_prompt_draft"]
+
+
 @pytest.mark.skipif(
     os.environ.get("FS_RUN_DB_TESTS") != "1",
     reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",

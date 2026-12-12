@@ -79,7 +79,18 @@ async def analyze_youtube_url(url: str) -> dict:
     except Exception:
         info = {}
 
-    segments, lang_used = await fetch_transcript_segments(video_id)
+    warnings: list[str] = []
+    try:
+        segments, lang_used = await fetch_transcript_segments(video_id)
+    except Exception as e:
+        # Partial analysis: metadata + thumbnail style still succeed;
+        # the wizard lets the user paste the transcript manually.
+        segments, lang_used = [], None
+        warnings.append(
+            "Transcript unavailable (YouTube is blocking server fetches). "
+            "Paste the transcript in the next step, or leave it blank — "
+            "voice/visual suggestions still apply."
+        )
     duration = info.get("duration") or (
         (segments[-1]["start"] + segments[-1]["duration"]) if segments else None
     )
@@ -108,10 +119,15 @@ async def analyze_youtube_url(url: str) -> dict:
 
     suggestion = suggest_voice(title, description, language, stats["wpm"])
     transcript = " ".join(s["text"] for s in segments)
+    pace_bits = []
+    if stats["wpm"]:
+        pace_bits.append(f"~{stats['wpm']} words/min")
+    if stats["median_sentence_words"]:
+        pace_bits.append(f"median {stats['median_sentence_words']}-word sentences")
     style_prompt = (
-        f"Reference channel '{channel_name}': {suggestion['detected_style']} style, "
-        f"~{stats['wpm']} words/min, median {stats['median_sentence_words']}-word sentences, "
-        "hook-first opening with rapid concrete facts, no greeting. "
+        f"Reference channel '{channel_name}': {suggestion['detected_style']} style"
+        + (f", {', '.join(pace_bits)}" if pace_bits else "")
+        + ". Hook-first opening with rapid concrete facts, no greeting. "
         "Match structure and tone of the reference transcript; never copy its content."
     ).strip()
 
@@ -131,4 +147,5 @@ async def analyze_youtube_url(url: str) -> dict:
         "stats": stats,
         "suggestion": suggestion,
         "style_prompt_draft": style_prompt,
+        "warnings": warnings,
     }
