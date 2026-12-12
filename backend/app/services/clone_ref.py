@@ -117,7 +117,7 @@ async def analyze_youtube_url(url: str) -> dict:
         # the wizard lets the user paste the transcript manually.
         segments, lang_used = [], None
         warnings.append(
-            "Transcript unavailable (YouTube is blocking server fetches). "
+            f"Transcript unavailable ({str(e)[:260]}). "
             "Paste the transcript in the next step, or leave it blank — "
             "voice/visual suggestions still apply."
         )

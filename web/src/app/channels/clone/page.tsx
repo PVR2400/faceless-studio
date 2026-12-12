@@ -272,7 +272,7 @@ export default function CloneChannelPage() {
                 <p key={i}>⚠️ {w}</p>
               ))}
               <p>
-                Tip: on YouTube click **⋯ → Open transcript**, copy all, then paste below.
+                Tip: on YouTube click ⋯ → Open transcript, copy all, then paste below.
               </p>
             </div>
           )}

@@ -238,6 +238,7 @@ async def fetch_transcript_segments(
     # Preferred: paid/free transcriptapi.com key (works from datacenter IPs)
     from ..config import settings as _settings
 
+    key_error: str | None = None
     if _settings.YOUTUBE_TRANSCRIPT_API_KEY.strip():
         try:
             segments, lang = await asyncio.to_thread(
@@ -246,8 +247,9 @@ async def fetch_transcript_segments(
             segments = [s for s in segments if s["text"].strip()]
             if segments:
                 return segments, lang
-        except Exception:
-            pass  # fall through to free fetchers
+        except Exception as e:
+            key_error = str(e)[:220]
+            # fall through to free fetchers
 
     try:
         segments, lang = await asyncio.to_thread(_fetch_sync, video_id, languages)
@@ -260,9 +262,10 @@ async def fetch_transcript_segments(
             except Exception:
                 continue
         if not segments:
+            detail = key_error or str(api_err)[:220]
             raise RuntimeError(
-                f"Could not fetch transcript for {video_id}: {api_err}. "
-                "YouTube may be blocking this server — paste the transcript manually instead."
+                f"Could not fetch transcript for {video_id}: {detail}. "
+                "Paste the transcript manually instead."
             ) from api_err
     segments = [s for s in segments if s["text"].strip()]
     if not segments:
