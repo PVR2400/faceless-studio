@@ -86,7 +86,8 @@ def test_video_bulk_kind_and_delete():
 def test_script_job_with_mocked_claude():
     ch = make_channel()
 
-    async def fake_generate(topic, style_prompt, language="te-IN", target_words=1500):
+    async def fake_generate(topic, style_prompt, language="te-IN", target_words=1500,
+                            style_transcript="", style_image_desc=""):
         assert language == "te-IN"
         return ScriptResult(
             title="Mock Title",
@@ -116,3 +117,68 @@ def test_script_job_with_mocked_claude():
     assert detail["video"]["title"] == "Mock Title"
     assert len(detail["scenes"]) == 2
     assert detail["jobs"][0]["status"] == "done"
+
+
+def test_multi_speaker_voice_resolution():
+    import io
+    import wave as wav_mod
+
+    import app.workers.voice_job as voice_job_mod
+
+    def make_wav():
+        buf = io.BytesIO()
+        with wav_mod.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(22050)
+            w.writeframes(b"\x00\x00" * 2205)
+        return buf.getvalue()
+
+    calls = []
+
+    async def fake_synth(text, api_key="", language="te-IN", voice_id=None,
+                         model=None, pace=1.0, temperature=None, _transport=None):
+        calls.append({"voice": voice_id, "model": model, "pace": pace})
+        return make_wav()
+
+    ch = make_channel(voice_id="shubh", tts_model="bulbul:v3", tts_pace=1.0)
+    v = client.post(
+        "/videos", json={"channel_id": ch["id"], "topic": "Multi speaker topic"}
+    ).json()
+
+    from app.db import AsyncSessionLocal
+    from app.models import Scene
+
+    async def add_scenes():
+        async with AsyncSessionLocal() as s:
+            s.add_all(
+                [
+                    Scene(video_id=v["id"], order=i, narration=f"line {i}", visual_prompt="p")
+                    for i in (1, 2)
+                ]
+            )
+            await s.commit()
+
+    asyncio.run(add_scenes())
+    detail = client.get(f"/videos/{v['id']}").json()
+    s2 = detail["scenes"][1]
+
+    r = client.post(
+        f"/videos/{v['id']}/scenes-voice",
+        json={"voice_id": "kavitha_te_narration", "tts_model": "bulbul:v4-flash", "tts_pace": 1.05},
+    )
+    assert r.status_code == 200 and r.json()["updated"] == 2
+    r = client.patch(f"/scenes/{s2['id']}", json={"voice_id": "tarun", "tts_model": "bulbul:v3"})
+    assert r.status_code == 200 and r.json()["voice_id"] == "tarun"
+
+    orig = voice_job_mod.synthesize
+    voice_job_mod.synthesize = fake_synth
+    try:
+        r = client.post(f"/videos/{v['id']}/voice")
+        assert r.status_code == 202
+        voice_job_mod.run_voice_job(r.json()["job_id"])
+    finally:
+        voice_job_mod.synthesize = orig
+
+    assert calls[0] == {"voice": "kavitha_te_narration", "model": "bulbul:v4-flash", "pace": 1.05}
+    assert calls[1]["voice"] == "tarun" and calls[1]["model"] == "bulbul:v3"

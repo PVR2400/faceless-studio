@@ -69,6 +69,9 @@ class SceneOut(BaseModel):
     visual_url: Optional[str] = None
     visual_type: Optional[str] = None
     visual_kind: Optional[str] = None
+    voice_id: Optional[str] = None
+    tts_model: Optional[str] = None
+    tts_pace: Optional[float] = None
 
     class Config:
         from_attributes = True

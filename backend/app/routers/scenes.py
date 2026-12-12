@@ -22,7 +22,16 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Scene not found")
     if "visual_kind" in payload and payload["visual_kind"] not in (None, "", "image", "video", "gif"):
         raise HTTPException(status_code=400, detail="visual_kind must be 'image', 'video' or 'gif'")
-    for field in ("narration", "visual_prompt", "motion", "visual_kind"):
+    if "tts_model" in payload and payload["tts_model"] not in (None, "", "bulbul:v3", "bulbul:v4-flash"):
+        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3' or 'bulbul:v4-flash'")
+    if "tts_pace" in payload and payload["tts_pace"] is not None:
+        try:
+            payload["tts_pace"] = max(0.5, min(2.0, float(payload["tts_pace"])))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="tts_pace must be a number")
+    if "voice_id" in payload and payload["voice_id"]:
+        payload["voice_id"] = str(payload["voice_id"]).strip().lower() or None
+    for field in ("narration", "visual_prompt", "motion", "visual_kind", "voice_id", "tts_model", "tts_pace"):
         if field in payload:
             setattr(s, field, payload[field])
     await db.commit()

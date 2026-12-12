@@ -173,6 +173,31 @@ async def set_all_scenes_kind(video_id: int, payload: dict, db: AsyncSession = D
     return {"updated": result.rowcount, "visual_kind": kind}
 
 
+@router.post("/{video_id}/scenes-voice")
+async def set_all_scenes_voice(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Set per-scene voice overrides on every scene (nulls = inherit channel voice)."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    model = payload.get("tts_model") or None
+    if model not in (None, "bulbul:v3", "bulbul:v4-flash"):
+        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3' or 'bulbul:v4-flash'")
+    pace = payload.get("tts_pace")
+    if pace is not None:
+        try:
+            pace = max(0.5, min(2.0, float(pace)))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="tts_pace must be a number")
+    voice_id = (str(payload["voice_id"]).strip().lower() or None) if payload.get("voice_id") else None
+    result = await db.execute(
+        update(Scene)
+        .where(Scene.video_id == video_id)
+        .values(voice_id=voice_id, tts_model=model, tts_pace=pace)
+    )
+    await db.commit()
+    return {"updated": result.rowcount, "voice_id": voice_id, "tts_model": model, "tts_pace": pace}
+
+
 @router.post("/{video_id}/fetch-visuals", status_code=202)
 async def fetch_visuals(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)

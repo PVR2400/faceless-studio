@@ -105,8 +105,9 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 session,
                 job,
                 f"Voicing {len(targets)} scene(s) via Sarvam "
-                f"(lang={channel.language}, model={channel.tts_model or settings.SARVAM_MODEL}, "
-                f"voice={channel.voice_id or 'default'}, pace={channel.tts_pace or 1.0})",
+                f"(lang={channel.language}, channel model={channel.tts_model or settings.SARVAM_MODEL}, "
+                f"channel voice={channel.voice_id or 'default'}, pace={channel.tts_pace or 1.0}; "
+                "per-scene overrides win when set)",
             )
 
             storage = get_storage()
@@ -117,12 +118,16 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                     job.finished_at = datetime.now(timezone.utc)
                     await session.commit()
                     return
+                # Per-scene voice overrides (multi-speaker) fall back to channel.
+                eff_voice = scene.voice_id or channel.voice_id
+                eff_model = scene.tts_model or channel.tts_model or None
+                eff_pace = scene.tts_pace if scene.tts_pace is not None else (channel.tts_pace or 1.0)
                 wav = await synthesize(
                     scene.narration,
                     language=channel.language,
-                    voice_id=channel.voice_id,
-                    model=channel.tts_model or None,
-                    pace=channel.tts_pace or 1.0,
+                    voice_id=eff_voice,
+                    model=eff_model,
+                    pace=eff_pace,
                 )
                 key = f"videos/{video.id}/audio/{scene.order:03d}.wav"
                 scene.audio_url = storage.put_bytes(key, wav, "audio/wav")
@@ -131,7 +136,8 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 await _log(
                     session,
                     job,
-                    f"Scene {scene.order}: saved {key} ({scene.audio_duration:.1f}s)",
+                    f"Scene {scene.order}: saved {key} ({scene.audio_duration:.1f}s, "
+                    f"voice={eff_voice or 'default'}, model={eff_model or settings.SARVAM_MODEL}, pace={eff_pace})",
                 )
 
             video.status = "voiced"

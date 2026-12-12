@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Button, Input } from "../../../components/ui";
+import { PACE_PRESETS, voicesForModel } from "../../../lib/voices";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -35,6 +36,9 @@ type Scene = {
   visual_url?: string | null;
   visual_type?: string | null;
   visual_kind?: string | null;
+  voice_id?: string | null;
+  tts_model?: string | null;
+  tts_pace?: number | null;
 };
 
 type Job = {
@@ -240,6 +244,36 @@ export default function VideoEditorPage() {
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const [bulkKind, setBulkKind] = useState("image");
+
+  const [bulkVoiceModel, setBulkVoiceModel] = useState("");
+  const [bulkVoice, setBulkVoice] = useState("");
+  const [bulkPace, setBulkPace] = useState("");
+
+  const applyVoicesToAll = async () => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/scenes-voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        voice_id: bulkVoice || null,
+        tts_model: bulkVoiceModel || null,
+        tts_pace: bulkPace === "" ? null : Number(bulkPace),
+      }),
+    });
+    if (res.ok) await load();
+    else setError(`Apply voices failed (${res.status})`);
+  };
+
+  const setSceneVoice = async (scene: Scene, encoded: string) => {
+    const [model, voice] = encoded ? encoded.split("|") : [null, null];
+    const res = await fetch(`${API}/scenes/${scene.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ voice_id: voice || null, tts_model: model || null }),
+    });
+    if (res.ok) await load();
+    else setError(`Voice save failed (${res.status})`);
+  };
 
   const applyKindToAll = async () => {
     setError(null);
@@ -763,6 +797,59 @@ export default function VideoEditorPage() {
               …then change any single scene with its own dropdown on its card.
             </span>
           </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
+            <label className="text-sm font-medium">🎙 Voice for all scenes:</label>
+            <select
+              className="rounded-md border border-gray-300 p-1.5 text-sm"
+              value={bulkVoiceModel}
+              onChange={(e) => {
+                setBulkVoiceModel(e.target.value);
+                setBulkVoice("");
+              }}
+            >
+              <option value="">Channel model</option>
+              <option value="bulbul:v3">Bulbul v3</option>
+              <option value="bulbul:v4-flash">Bulbul v4 Flash</option>
+            </select>
+            <select
+              className="max-w-52 rounded-md border border-gray-300 p-1.5 text-sm disabled:opacity-50"
+              value={bulkVoice}
+              onChange={(e) => setBulkVoice(e.target.value)}
+              disabled={!bulkVoiceModel}
+              title={bulkVoiceModel ? "Voice for every scene" : "Pick a model first — or set voices per scene below"}
+            >
+              <option value="">Channel default voice</option>
+              {bulkVoiceModel &&
+                voicesForModel(bulkVoiceModel).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                    {v.recommended ? " ★" : ""}
+                  </option>
+                ))}
+            </select>
+            <select
+              className="rounded-md border border-gray-300 p-1.5 text-sm"
+              value={bulkPace}
+              onChange={(e) => setBulkPace(e.target.value)}
+              title="Pace for every scene"
+            >
+              <option value="">Channel pace</option>
+              {PACE_PRESETS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={applyVoicesToAll}
+              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+            >
+              Apply voices to all
+            </button>
+            <span className="text-xs text-gray-400">
+              Multi-speaker: then override individual scenes below (dialogue, guests, characters).
+            </span>
+          </div>
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
               <p>No scenes yet.</p>
@@ -798,6 +885,31 @@ export default function VideoEditorPage() {
                         <option value="image">🖼 Image</option>
                         <option value="gif">🎞 GIF</option>
                         <option value="video">🎬 Video</option>
+                      </select>
+                      <select
+                        value={
+                          scene.tts_model && scene.voice_id
+                            ? `${scene.tts_model}|${scene.voice_id}`
+                            : ""
+                        }
+                        onChange={(e) => setSceneVoice(scene, e.target.value)}
+                        className="max-w-44 rounded-md border border-gray-300 p-1 text-xs"
+                        title="Voice for this scene only (multi-speaker)"
+                      >
+                        <option value="">🎙 Channel voice</option>
+                        {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
+                          <optgroup
+                            key={model}
+                            label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
+                          >
+                            {voicesForModel(model).map((v) => (
+                              <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
+                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                                {v.recommended ? " ★" : ""}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
                       </select>
                     </span>
                     <span className="text-sm text-gray-500">
