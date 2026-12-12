@@ -16,8 +16,12 @@ def _get_queue(queue_name: str = "default") -> Queue:
     return Queue(queue_name, connection=r)
 
 
-async def enqueue_job(video_id: int, job_type: str) -> int:
-    """Persist a Job row and enqueue it on the RQ queue. Returns job id."""
+async def enqueue_job(video_id: int, job_type: str, scene_id: int | None = None) -> int:
+    """Persist a Job row and enqueue it on the RQ queue. Returns job id.
+
+    scene_id scopes per-scene jobs (voice/visual/visual_ai re-runs) so they
+    only process that one scene instead of every scene missing media.
+    """
     async with AsyncSessionLocal() as session:
         job_row = Job(
             video_id=video_id,
@@ -42,5 +46,6 @@ async def enqueue_job(video_id: int, job_type: str) -> int:
         raise ValueError(f"Unknown job type: {job_type}")
 
     timeout = 60 * 60 if job_type in ("visual_ai", "render") else 30 * 60
-    q.enqueue(func, job_id, job_timeout=timeout, result_ttl=24 * 3600)
+    args = (job_id, scene_id) if scene_id is not None else (job_id,)
+    q.enqueue(func, *args, job_timeout=timeout, result_ttl=24 * 3600)
     return job_id

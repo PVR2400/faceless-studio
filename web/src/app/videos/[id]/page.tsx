@@ -230,6 +230,22 @@ export default function VideoEditorPage() {
   };
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightbox(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightbox]);
+
+  const stopJob = async (jobId: number) => {
+    const res = await fetch(`${API}/jobs/${jobId}/stop`, { method: "POST" });
+    if (res.ok) await load();
+    else setError(`Stop failed (${res.status})`);
+  };
 
   const renderVideo = async () => {
     setError(null);
@@ -603,16 +619,40 @@ export default function VideoEditorPage() {
                       <video
                         controls
                         src={absUrl(scene.visual_url)}
-                        className="mb-3 w-full rounded"
+                        className="mb-2 w-full rounded"
                       />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={absUrl(scene.visual_url)}
                         alt=""
-                        className="mb-3 max-h-56 w-full rounded object-cover"
+                        className="mb-2 w-full rounded"
                       />
                     ))}
+                  {scene.visual_url && (
+                    <div className="mb-3 flex gap-2">
+                      <button
+                        onClick={() =>
+                          setLightbox({
+                            src: absUrl(scene.visual_url) || "",
+                            kind: scene.visual_type || "image",
+                          })
+                        }
+                        className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                      >
+                        🔍 Zoom
+                      </button>
+                      <a
+                        href={absUrl(scene.visual_url)}
+                        download
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                      >
+                        ⬇ Download
+                      </a>
+                    </div>
+                  )}
                   <label className="block text-sm font-medium">Narration</label>
                   <textarea
                     className="w-full rounded-md border border-gray-300 p-2"
@@ -731,13 +771,54 @@ export default function VideoEditorPage() {
         </div>
       )}
 
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <button
+            className="absolute right-4 top-4 rounded-md bg-white px-3 py-1 text-sm"
+            onClick={() => setLightbox(null)}
+          >
+            ✕ Close (Esc)
+          </button>
+          {lightbox.kind === "video" ? (
+            <video
+              controls
+              autoPlay
+              src={lightbox.src}
+              className="max-h-[90vh] w-auto max-w-full rounded"
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={lightbox.src}
+              alt=""
+              className="max-h-[90vh] w-auto max-w-full rounded"
+              onClick={(e) => e.stopPropagation()}
+            />
+          )}
+        </div>
+      )}
+
       {data.jobs.length > 0 && (
         <div className="mt-6 rounded-lg border bg-white p-4 shadow-sm">
           <h2 className="mb-2 font-medium">Jobs</h2>
           {data.jobs.map((j) => (
-            <div key={j.id} className="text-sm text-gray-600">
-              #{j.id} {j.type} — {j.status} (attempt {j.attempts})
-              {j.error ? ` · ${j.error}` : ""}
+            <div key={j.id} className="flex items-center gap-2 text-sm text-gray-600">
+              <span>
+                #{j.id} {j.type} — {j.status} (attempt {j.attempts})
+                {j.error ? ` · ${j.error}` : ""}
+              </span>
+              {(j.status === "queued" || j.status === "running") && (
+                <button
+                  onClick={() => stopJob(j.id)}
+                  className="rounded-md border border-red-300 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50"
+                >
+                  Stop
+                </button>
+              )}
             </div>
           ))}
         </div>

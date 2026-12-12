@@ -59,7 +59,7 @@ async def voice_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
     s.audio_url = None
     s.audio_duration = None
     await db.commit()
-    job_id = await enqueue_job(s.video_id, "voice")
+    job_id = await enqueue_job(s.video_id, "voice", scene_id=s.id)
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -72,7 +72,7 @@ async def fetch_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
     s.visual_url = None
     s.visual_type = None
     await db.commit()
-    job_id = await enqueue_job(s.video_id, "visual")
+    job_id = await enqueue_job(s.video_id, "visual", scene_id=s.id)
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -85,7 +85,7 @@ async def generate_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db
     s.visual_url = None
     s.visual_type = None
     await db.commit()
-    job_id = await enqueue_job(s.video_id, "visual_ai")
+    job_id = await enqueue_job(s.video_id, "visual_ai", scene_id=s.id)
     return {"job_id": job_id, "status": "queued"}
 
 

@@ -22,8 +22,8 @@ from app.storage import get_storage
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
 
 
-def run_visual_job(job_id: int) -> None:
-    asyncio.run(_run_visual_job(job_id))
+def run_visual_job(job_id: int, scene_id: int | None = None) -> None:
+    asyncio.run(_run_visual_job(job_id, scene_id))
 
 
 async def _log(session, job: Job, msg: str) -> None:
@@ -32,7 +32,7 @@ async def _log(session, job: Job, msg: str) -> None:
     await session.commit()
 
 
-def _requeue(job_id: int) -> None:
+def _requeue(job_id: int, scene_id: int | None = None) -> None:
     import redis
     from rq import Queue
 
@@ -40,18 +40,19 @@ def _requeue(job_id: int) -> None:
     Queue("default", connection=conn).enqueue(
         "app.workers.visual_job.run_visual_job",
         job_id,
+        scene_id,
         job_timeout=30 * 60,
         result_ttl=24 * 3600,
     )
 
 
-async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True) -> None:
+async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True, scene_id: int | None = None) -> None:
     job.error = error
     if retryable and job.attempts < MAX_ATTEMPTS:
         job.status = "queued"
         job.finished_at = None
         await _log(session, job, f"Attempt {job.attempts} failed: {error} — retrying")
-        _requeue(job.id)
+        _requeue(job.id, scene_id)
     else:
         job.status = "failed"
         job.finished_at = datetime.now(timezone.utc)
@@ -62,10 +63,12 @@ async def _fail(session, job: Job, video: Video | None, error: str, retryable: b
         await session.commit()
 
 
-async def _run_visual_job(job_id: int) -> None:
+async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
     async with AsyncSessionLocal() as session:
         job = await session.get(Job, job_id)
         if not job:
+            return
+        if job.status == "cancelled":
             return
         job.status = "running"
         job.attempts += 1
@@ -91,13 +94,23 @@ async def _run_visual_job(job_id: int) -> None:
             return
 
         try:
-            targets = [s for s in video.scenes if not s.visual_url]
+            targets = [
+                s
+                for s in video.scenes
+                if not s.visual_url and (scene_id is None or s.id == scene_id)
+            ]
             await _log(session, job, f"Fetching stock photos for {len(targets)} scene(s)…")
             storage = get_storage()
             fetched = 0
             failures: list[str] = []
 
             for scene in targets:
+                await session.refresh(job)
+                if job.status == "cancelled":
+                    await _log(session, job, "Stopped by user — keeping finished scenes")
+                    job.finished_at = datetime.now(timezone.utc)
+                    await session.commit()
+                    return
                 query = scene.image_keywords or derive_query(scene.visual_prompt or "")
                 if not query.strip():
                     failures.append(f"scene {scene.order}: no visual prompt/keywords")
@@ -137,4 +150,4 @@ async def _run_visual_job(job_id: int) -> None:
             )
             await session.commit()
         except Exception as e:
-            await _fail(session, job, video, str(e))
+            await _fail(session, job, video, str(e), scene_id=scene_id)

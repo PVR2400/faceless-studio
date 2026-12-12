@@ -39,8 +39,8 @@ _CONTENT_TYPES = {
 }
 
 
-def run_ai_visual_job(job_id: int) -> None:
-    asyncio.run(_run_ai_visual_job(job_id))
+def run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
+    asyncio.run(_run_ai_visual_job(job_id, scene_id))
 
 
 async def _log(session, job: Job, msg: str) -> None:
@@ -49,7 +49,7 @@ async def _log(session, job: Job, msg: str) -> None:
     await session.commit()
 
 
-def _requeue(job_id: int) -> None:
+def _requeue(job_id: int, scene_id: int | None = None) -> None:
     import redis
     from rq import Queue
 
@@ -57,18 +57,19 @@ def _requeue(job_id: int) -> None:
     Queue("default", connection=conn).enqueue(
         "app.workers.ai_visual_job.run_ai_visual_job",
         job_id,
+        scene_id,
         job_timeout=60 * 60,
         result_ttl=24 * 3600,
     )
 
 
-async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True) -> None:
+async def _fail(session, job: Job, video: Video | None, error: str, retryable: bool = True, scene_id: int | None = None) -> None:
     job.error = error
     if retryable and job.attempts < MAX_ATTEMPTS:
         job.status = "queued"
         job.finished_at = None
         await _log(session, job, f"Attempt {job.attempts} failed: {error} — retrying")
-        _requeue(job.id)
+        _requeue(job.id, scene_id)
     else:
         job.status = "failed"
         job.finished_at = datetime.now(timezone.utc)
@@ -116,10 +117,12 @@ def _kind_of(scene) -> str:
     return kind if kind in ("image", "video", "gif") else "image"
 
 
-async def _run_ai_visual_job(job_id: int) -> None:
+async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
     async with AsyncSessionLocal() as session:
         job = await session.get(Job, job_id)
         if not job:
+            return
+        if job.status == "cancelled":
             return
         job.status = "running"
         job.attempts += 1
@@ -134,7 +137,11 @@ async def _run_ai_visual_job(job_id: int) -> None:
             await _fail(session, job, None, "Video not found", retryable=False)
             return
 
-        targets = [s for s in video.scenes if not s.visual_url]
+        targets = [
+            s
+            for s in video.scenes
+            if not s.visual_url and (scene_id is None or s.id == scene_id)
+        ]
         provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
         needs_fal = any(_kind_of(s) == "video" for s in targets) or (
             provider not in ("gemini", "pollinations") and bool(targets)
@@ -156,6 +163,12 @@ async def _run_ai_visual_job(job_id: int) -> None:
             failures: list[str] = []
 
             for scene in targets:
+                await session.refresh(job)
+                if job.status == "cancelled":
+                    await _log(session, job, "Stopped by user — keeping finished scenes")
+                    job.finished_at = datetime.now(timezone.utc)
+                    await session.commit()
+                    return
                 prompt = (
                     scene.visual_prompt or scene.image_keywords or video.topic or ""
                 ).strip()
@@ -207,4 +220,4 @@ async def _run_ai_visual_job(job_id: int) -> None:
             )
             await session.commit()
         except Exception as e:
-            await _fail(session, job, video, str(e))
+            await _fail(session, job, video, str(e), scene_id=scene_id)
