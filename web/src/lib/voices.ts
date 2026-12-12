@@ -95,6 +95,8 @@ export function voicesForModel(model: string): VoiceOption[] {
 
 export function voiceLabel(model: string, voiceId: string | null | undefined): string {
   if (!voiceId) return model === "bulbul:v4-flash" ? "Default persona" : "Default (Shubh)";
-  const found = voicesForModel(model).find((v) => v.id === voiceId);
+  const found =
+    voicesForModel(model).find((v) => v.id === voiceId) ??
+    [...v3Male, ...v3Female, ...v4Male, ...v4Female].find((v) => v.id === voiceId);
   return found ? found.label : voiceId;
 }
