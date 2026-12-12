@@ -11,7 +11,13 @@ html {
 
 body {
   font-family: var(--font-sans);
-  background: #f8fafc;
+  /* Premium mist canvas: soft periwinkle-gray with ambient indigo/fuchsia glows */
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(99, 102, 241, 0.14), transparent 60%),
+    radial-gradient(900px 480px at -10% 15%, rgba(217, 70, 239, 0.09), transparent 60%),
+    radial-gradient(700px 400px at 50% 110%, rgba(56, 189, 248, 0.08), transparent 60%),
+    #edf0f7;
+  background-attachment: fixed;
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
 }
