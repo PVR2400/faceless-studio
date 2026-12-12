@@ -23,6 +23,7 @@ from app.models import Job, Video
 from app.services.fal_ai import generate_image as fal_generate_image
 from app.services.fal_ai import generate_video as fal_generate_video
 from app.services.gemini import generate_image as gemini_generate_image
+from app.services.openai_images import generate_image as openai_generate_image
 from app.services.pollinations import generate_image as pollinations_generate_image
 from app.storage import get_storage
 
@@ -83,6 +84,8 @@ async def _gen_image(prompt: str) -> tuple[bytes, str]:
         return await gemini_generate_image(prompt)
     if provider == "pollinations":
         return await pollinations_generate_image(prompt)
+    if provider == "openai":
+        return await openai_generate_image(prompt)
     return await fal_generate_image(prompt)
 
 
@@ -144,9 +147,12 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
         ]
         provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
         needs_fal = any(_kind_of(s) == "video" for s in targets) or (
-            provider not in ("gemini", "pollinations") and bool(targets)
+            provider not in ("gemini", "pollinations", "openai") and bool(targets)
         )
         needs_gemini = provider == "gemini" and any(
+            _kind_of(s) in ("image", "gif") for s in targets
+        )
+        needs_openai = provider == "openai" and any(
             _kind_of(s) in ("image", "gif") for s in targets
         )
         if needs_fal and not settings.FAL_API_KEY:
@@ -154,6 +160,9 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
             return
         if needs_gemini and not settings.GEMINI_API_KEY:
             await _fail(session, job, video, "GEMINI_API_KEY is not set", retryable=False)
+            return
+        if needs_openai and not settings.OPENAI_API_KEY:
+            await _fail(session, job, video, "OPENAI_API_KEY is not set", retryable=False)
             return
 
         try:

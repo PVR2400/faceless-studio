@@ -27,7 +27,11 @@ class Settings(BaseSettings):
     FAL_API_KEY: str = Field(default="")
     FAL_IMAGE_MODEL: str = Field(default="fal-ai/flux/schnell")
     FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
-    IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations (free, no key)
+    IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations | openai
+    OPENAI_API_KEY: str = Field(default="")
+    OPENAI_IMAGE_MODEL: str = Field(default="gpt-image-1-mini")  # or gpt-image-1 (ChatGPT quality)
+    OPENAI_IMAGE_QUALITY: str = Field(default="medium")  # low | medium | high | auto
+    OPENAI_IMAGE_SIZE: str = Field(default="1536x1024")
     GEMINI_API_KEY: str = Field(default="")
     YOUTUBE_TRANSCRIPT_API_KEY: str = Field(default="")  # transcriptapi.com (free 100 req)
     GEMINI_IMAGE_MODEL: str = Field(default="gemini-2.5-flash-image")
