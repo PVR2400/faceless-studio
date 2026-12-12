@@ -120,21 +120,21 @@ export default function DashboardPage() {
       )}
 
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-900 p-6 text-white shadow-xl sm:p-10">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-64 w-64 rounded-full bg-fuchsia-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
-        <div className="relative">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-300">
-            Faceless YouTube Automation
-          </p>
-          <h1 className="mt-2 max-w-2xl text-3xl font-extrabold leading-tight sm:text-4xl">
-            Turn one topic into a finished YouTube video — automatically.
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-indigo-100/90 sm:text-base">
-            Script → voice → visuals → render. Pick your voice, add your music,
-            and publish faceless content in minutes.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-900 px-5 py-4 text-white shadow-lg sm:px-7 sm:py-5">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-fuchsia-500/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-300">
+              Faceless YouTube Automation
+            </p>
+            <h1 className="mt-1 text-xl font-extrabold leading-snug sm:text-2xl">
+              Turn one topic into a finished YouTube video — automatically.
+            </h1>
+            <p className="mt-1 text-xs text-indigo-100/90 sm:text-sm">
+              Script → voice → visuals → render, in minutes.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Link
               href="/videos/new"
               className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-indigo-700 shadow-lg transition hover:bg-indigo-50"
