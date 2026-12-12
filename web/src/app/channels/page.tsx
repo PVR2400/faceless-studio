@@ -348,12 +348,20 @@ export default function ChannelsPage() {
             {channels.length} channel{channels.length === 1 ? "" : "s"} · click Edit to modify voice, music, watermark & style
           </p>
         </div>
-        <Link
-          href="/channels/new"
-          className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
-        >
-          ➕ Create New Channel
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/channels/clone"
+            className="rounded-xl border px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-gray-50"
+          >
+            🔗 Clone from YouTube
+          </Link>
+          <Link
+            href="/channels/new"
+            className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+          >
+            ➕ Create New Channel
+          </Link>
+        </div>
       </div>
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>

@@ -14,3 +14,4 @@ dist/
 
 *.swp
 .DS_Store
+analysis-*/

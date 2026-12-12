@@ -12,6 +12,7 @@ from ..db import get_db
 from ..models import Channel
 from ..schemas import ChannelCreate, ChannelOut
 from ..services.claude_client import analyze_style_image
+from ..services.clone_ref import analyze_youtube_url
 from ..services.sarvam_tts import synthesize
 from ..services.stock import fetch_music_bytes
 from ..services.youtube_ref import fetch_transcript as fetch_youtube_transcript
@@ -54,6 +55,8 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         music_url=payload.music_url,
         watermark_text=payload.watermark_text,
         watermark_type=payload.watermark_type,
+        style_transcript=payload.style_transcript,
+        style_image_desc=payload.style_image_desc,
         style_prompt=payload.style_prompt,
     )
     db.add(ch)
@@ -209,6 +212,27 @@ async def delete_style_transcript(channel_id: int, db: AsyncSession = Depends(ge
     await db.commit()
     await db.refresh(ch)
     return ch
+
+
+@router.post("/clone-analyze")
+async def clone_analyze(payload: dict):
+    """Analyze a YouTube reference video: metadata + transcript + thumbnail style.
+
+    Returns everything the clone-creation form needs to prefill a new channel.
+    """
+    url = str(payload.get("url") or "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="url is required")
+    try:
+        return await analyze_youtube_url(url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)[:300])
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not analyze that video ({str(e)[:200]}). "
+            "YouTube may be blocking this server — use Create Channel and paste the transcript manually.",
+        )
 
 
 @router.post("/voice-preview")
