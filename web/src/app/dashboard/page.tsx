@@ -193,7 +193,7 @@ export default function DashboardPage() {
               Create your first channel to start publishing faceless videos.
             </p>
             <Link
-              href="/channels"
+              href="/channels/new"
               className="mt-5 inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
             >
               Create your first channel

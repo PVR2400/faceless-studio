@@ -42,6 +42,14 @@ type ProfileDraft = {
 
 const selectClass = "w-full rounded-md border border-gray-300 p-2";
 
+const AVATAR_GRADIENTS = [
+  "from-indigo-500 to-violet-500",
+  "from-fuchsia-500 to-pink-500",
+  "from-cyan-500 to-blue-500",
+  "from-amber-500 to-orange-500",
+  "from-emerald-500 to-teal-500",
+];
+
 function VoiceSelect({
   model,
   value,
@@ -78,16 +86,6 @@ export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  // Create-form state
-  const [name, setName] = useState("");
-  const [language, setLanguage] = useState("te-IN");
-  const [ttsProvider, setTtsProvider] = useState("sarvam");
-  const [ttsModel, setTtsModel] = useState("bulbul:v3");
-  const [voiceId, setVoiceId] = useState("");
-  const [ttsPace, setTtsPace] = useState(1.0);
-  const [stylePrompt, setStylePrompt] = useState("");
 
   // Per-card voice drafts
   const [voiceDrafts, setVoiceDrafts] = useState<Record<number, string>>({});
@@ -338,168 +336,87 @@ export default function ChannelsPage() {
     }
   };
 
-  const create = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API}/channels`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          language,
-          tts_provider: ttsProvider,
-          voice_id: voiceId || null,
-          tts_model: ttsModel,
-          tts_pace: ttsPace,
-          style_prompt: stylePrompt,
-        }),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      setName("");
-      setVoiceId("");
-      setStylePrompt("");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create channel");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Channels</h1>
-        <Link href="/dashboard" className="text-blue-600 underline">
-          ← Dashboard
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            Your Channels
+          </h1>
+          <p className="text-sm text-gray-500">
+            {channels.length} channel{channels.length === 1 ? "" : "s"} · click Edit to modify voice, music, watermark & style
+          </p>
+        </div>
+        <Link
+          href="/channels/new"
+          className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+        >
+          ➕ Create New Channel
         </Link>
       </div>
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
+      )}
 
-      <form
-        onSubmit={create}
-        className="mb-8 space-y-3 rounded-lg border bg-white p-4 shadow-sm"
-      >
-        <h2 className="font-medium">Create channel</h2>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <Input
-          placeholder="Channel name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-        <select
-          className={selectClass}
-          value={language}
-          onChange={(e) => {
-            const lang = e.target.value;
-            setLanguage(lang);
-            // Sensible defaults per language (★ Telugu voices + deadpan pace)
-            if (lang === "te-IN") {
-              setVoiceId("priya");
-              setTtsPace(0.92);
-            } else {
-              setVoiceId("shubh");
-              setTtsPace(1.0);
-            }
-          }}
-        >
-          <option value="te-IN">Telugu (te-IN)</option>
-          <option value="en-IN">English — India (en-IN)</option>
-          <option value="en-US">English — US (en-US)</option>
-        </select>
-        <select
-          className={selectClass}
-          value={ttsProvider}
-          onChange={(e) => setTtsProvider(e.target.value)}
-        >
-          <option value="sarvam">Sarvam (Bulbul voices)</option>
-          <option value="elevenlabs">ElevenLabs (coming later)</option>
-        </select>
-        {ttsProvider === "sarvam" && (
-          <>
-            <label className="block text-sm font-medium">Voice model</label>
-            <select
-              className={selectClass}
-              value={ttsModel}
-              onChange={(e) => {
-                setTtsModel(e.target.value);
-                setVoiceId("");
-              }}
-            >
-              {TTS_MODELS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <label className="block text-sm font-medium">Voice (★ recommended)</label>
-            <VoiceSelect model={ttsModel} value={voiceId} onChange={setVoiceId} />
-            <label className="block text-sm font-medium">Pace / style</label>
-            <select
-              className={selectClass}
-              value={String(ttsPace)}
-              onChange={(e) => setTtsPace(Number(e.target.value))}
-            >
-              {PACE_PRESETS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() =>
-                previewVoice("create", {
-                  voice_id: voiceId,
-                  tts_model: ttsModel,
-                  tts_pace: ttsPace,
-                  language,
-                })
-              }
-              className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-            >
-              {previewingKey === "create" ? "Playing…" : "▶ Preview voice"}
-            </button>
-          </>
-        )}
-        <textarea
-          className="w-full rounded-md border border-gray-300 p-2"
-          rows={3}
-          placeholder="Style prompt — tone, audience, format rules…"
-          value={stylePrompt}
-          onChange={(e) => setStylePrompt(e.target.value)}
-        />
-        <Button type="submit" disabled={saving}>
-          {saving ? "Creating…" : "Create channel"}
-        </Button>
-      </form>
 
-      <h2 className="mb-3 font-medium">Your channels</h2>
       {loading ? (
         <p>Loading…</p>
       ) : channels.length === 0 ? (
-        <p className="text-gray-500">No channels yet.</p>
+        <div className="rounded-3xl border border-dashed border-gray-300 bg-white/60 p-10 text-center">
+          <p className="text-4xl">📺</p>
+          <p className="mt-3 font-bold text-slate-800">No channels yet</p>
+          <p className="mt-1 text-sm text-gray-500">Create your first channel to start publishing faceless videos.</p>
+          <Link href="/channels/new" className="mt-5 inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90">
+            ➕ Create New Channel
+          </Link>
+        </div>
       ) : (
         <div className="space-y-3">
           {channels.map((ch) => (
-            <div key={ch.id} className="rounded-lg border bg-white p-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <h3 className="font-medium">{ch.name}</h3>
-                <span className="flex items-center gap-2 text-sm text-gray-500">
+            <div key={ch.id} className="rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-base font-extrabold text-white shadow-sm from-indigo-500 to-violet-500">
+                  {ch.name.trim().charAt(0).toUpperCase() || "?"}
+                </div>
+                <h3 className="font-extrabold leading-tight text-slate-900">{ch.name}</h3>
+                <span className="text-xs text-gray-400">
                   {ch.language} · {ch.tts_provider}
+                </span>
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                  🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
+                </span>
+                <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 sm:inline-block">
+                  {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
+                </span>
+                <span className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold md:inline-block ${ch.music_url ? "bg-fuchsia-50 text-fuchsia-700" : "bg-gray-50 text-gray-400"}`}>
+                  🎵 {ch.music_url ? "Music set" : "No music"}
+                </span>
+                {ch.watermark_text && (
+                  <span className="hidden rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 md:inline-block">
+                    💧 {ch.watermark_text} ({ch.watermark_type || "static"})
+                  </span>
+                )}
+                <span className="ml-auto flex shrink-0 items-center gap-2">
                   <button
                     onClick={() =>
                       editingId === ch.id ? setEditingId(null) : startEdit(ch)
                     }
-                    className="rounded-md border px-2 py-0.5 text-xs hover:bg-gray-100"
+                    className="rounded-lg border px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white"
                   >
-                    {editingId === ch.id ? "Cancel" : "✏️ Edit"}
+                    {editingId === ch.id ? "Close" : "✏️ Edit"}
                   </button>
+                  <Link
+                    href="/videos/new"
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
+                  >
+                    + New video
+                  </Link>
                 </span>
               </div>
-              {editingId === ch.id && profileDrafts[ch.id] && (
+              {editingId === ch.id && (
+                <div className="mt-3 space-y-3 border-t border-gray-100 pt-3">
+              {profileDrafts[ch.id] && (
                 <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
                   <Input
                     value={profileDrafts[ch.id].name}
@@ -819,6 +736,8 @@ export default function ChannelsPage() {
                       Save voice
                     </button>
                   </div>
+                </div>
+              )}
                 </div>
               )}
             </div>
