@@ -198,55 +198,67 @@ export default function DashboardPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-2">
             {channels.map((ch, i) => (
               <article
                 key={ch.id}
-                className="flex flex-col rounded-3xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+                className="rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm transition hover:shadow-md"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-extrabold text-white shadow-md ${
-                        AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]
-                      }`}
-                    >
-                      {ch.name.trim().charAt(0).toUpperCase() || "?"}
-                    </div>
-                    <div>
-                      <h3 className="font-extrabold leading-tight text-slate-900">
-                        {ch.name}
-                      </h3>
-                      <p className="text-xs text-gray-400">
-                        {ch.language} · {ch.tts_provider}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() =>
-                      editingId === ch.id ? setEditingId(null) : startEdit(ch)
-                    }
-                    className="rounded-lg border px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-base font-extrabold text-white shadow-sm ${
+                      AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]
+                    }`}
                   >
-                    {editingId === ch.id ? "Cancel" : "✏️ Edit"}
-                  </button>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700">
+                    {ch.name.trim().charAt(0).toUpperCase() || "?"}
+                  </div>
+                  <h3 className="font-extrabold leading-tight text-slate-900">
+                    {ch.name}
+                  </h3>
+                  <span className="text-xs text-gray-400">
+                    {ch.language} · {ch.tts_provider}
+                  </span>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
                     🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
+                  <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 sm:inline-block">
                     {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
                   </span>
                   <span
-                    className={`rounded-full px-2.5 py-1 font-semibold ${
+                    className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold md:inline-block ${
                       ch.music_url
                         ? "bg-fuchsia-50 text-fuchsia-700"
                         : "bg-gray-50 text-gray-400"
                     }`}
                   >
                     🎵 {ch.music_url ? "Music set" : "No music"}
+                  </span>
+                  {ch.style_prompt && (
+                    <span className="hidden max-w-56 truncate text-xs text-gray-400 xl:inline-block">
+                      {ch.style_prompt}
+                    </span>
+                  )}
+                  <span className="ml-auto flex shrink-0 items-center gap-2">
+                    <Link
+                      href="/channels"
+                      className="hidden text-xs font-bold text-indigo-600 hover:underline lg:inline"
+                    >
+                      Voice & music settings →
+                    </Link>
+                    <button
+                      onClick={() =>
+                        editingId === ch.id ? setEditingId(null) : startEdit(ch)
+                      }
+                      className="rounded-lg border px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                    >
+                      {editingId === ch.id ? "Cancel" : "✏️ Edit"}
+                    </button>
+                    <Link
+                      href="/videos/new"
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
+                    >
+                      + New video
+                    </Link>
                   </span>
                 </div>
 
@@ -319,28 +331,7 @@ export default function DashboardPage() {
                       </button>
                     </div>
                   </div>
-                ) : (
-                  ch.style_prompt && (
-                    <p className="mt-3 line-clamp-2 text-sm text-gray-500">
-                      {ch.style_prompt}
-                    </p>
-                  )
-                )}
-
-                <div className="mt-auto flex items-center justify-between pt-4">
-                  <Link
-                    href="/channels"
-                    className="text-sm font-bold text-indigo-600 hover:underline"
-                  >
-                    Voice & music settings →
-                  </Link>
-                  <Link
-                    href="/videos/new"
-                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
-                  >
-                    + New video
-                  </Link>
-                </div>
+                ) : null}
               </article>
             ))}
           </div>
