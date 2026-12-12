@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     CLAUDE_MODEL: str = Field(default="claude-sonnet-5-5")
     SARVAM_API_KEY: str = Field(default="")
     SARVAM_MODEL: str = Field(default="bulbul:v3")
+    SARVAM_SAMPLE_RATE: int = Field(default=48000)
+    SARVAM_ENABLE_PREPROCESSING: bool = Field(default=True)
     PEXELS_API_KEY: str = Field(default="")
     STOCK_PROVIDER: str = Field(default="pixabay")  # pixabay | pexels | openverse
     PIXABAY_API_KEY: str = Field(default="")

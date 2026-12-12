@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db import AsyncSessionLocal
-from app.models import Job, Video
+from app.models import Channel, Job, Video
 from app.render.assemble import assemble as assemble_project
 from app.storage import LocalStorage, get_storage
 
@@ -137,6 +137,18 @@ async def _run_render_job(job_id: int) -> None:
                 json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
             )
 
+            # Background music: per-video override -> channel default -> none.
+            # assemble.py loops music.mp3 under the voice with sidechain ducking.
+            channel = await session.get(Channel, video.channel_id)
+            music_url = video.music_url or (channel.music_url if channel else None)
+            music_volume = video.music_volume if video.music_volume is not None else 0.22
+            if music_url:
+                _localize(storage, music_url, tmpdir / "music.mp3")
+                await _log(
+                    session, job,
+                    f"Music: {music_url} (volume {music_volume}) — looped + ducked",
+                )
+
             video.status = "rendering"
             await session.commit()
             await _log(session, job, f"Assembling {len(scenes)} scenes with FFmpeg…")
@@ -148,7 +160,7 @@ async def _run_render_job(job_id: int) -> None:
                     burn_subs=False,
                     short_seconds=55,
                     crf=21,
-                    music_volume=0.22,
+                    music_volume=music_volume,
                 )
             tail = "\n".join(buf.getvalue().splitlines()[-30:])
             if tail:

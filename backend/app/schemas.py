@@ -12,6 +12,7 @@ class ChannelCreate(BaseModel):
     voice_id: Optional[str] = None
     tts_model: Optional[str] = None
     tts_pace: Optional[float] = None
+    music_url: Optional[str] = None
     style_prompt: str = ""
 
 
@@ -42,6 +43,8 @@ class VideoOut(BaseModel):
     thumbnail_url: Optional[str] = None
     final_url: Optional[str] = None
     short_url: Optional[str] = None
+    music_url: Optional[str] = None
+    music_volume: Optional[float] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

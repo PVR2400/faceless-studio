@@ -61,7 +61,7 @@ async def generate_image(
     """Generate one landscape image via Pollinations; returns (bytes, ext)."""
     await _respect_pace()
     url = f"https://image.pollinations.ai/prompt/{quote(prompt)}"
-    params = {"width": 1920, "height": 1080, "model": "flux", "nologo": "true"}
+    params = {"width": 1920, "height": 1080, "model": "flux", "nologo": "true", "enhance": "true"}
     async with httpx.AsyncClient(timeout=300, transport=_transport, follow_redirects=True) as client:
         for attempt in range(MAX_RETRIES + 1):
             resp = await client.get(url, params=params)

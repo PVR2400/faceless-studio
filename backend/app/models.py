@@ -18,6 +18,7 @@ class Channel(Base):
     voice_id: Mapped[str] = mapped_column(String(255), nullable=True)
     tts_model: Mapped[str | None] = mapped_column(String(30), nullable=True)
     tts_pace: Mapped[float | None] = mapped_column(nullable=True)
+    music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
@@ -42,6 +43,8 @@ class Video(Base):
     thumbnail_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     final_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     short_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    music_volume: Mapped[float | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 

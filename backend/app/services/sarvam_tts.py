@@ -111,6 +111,7 @@ async def synthesize(
     model: str | None = None,
     pace: float = 1.0,
     temperature: float | None = None,
+    _transport: httpx.AsyncBaseTransport | None = None,
 ) -> bytes:
     """Synthesize `text` to a single WAV (handles >2500-char splitting)."""
     key = api_key or settings.SARVAM_API_KEY
@@ -126,12 +127,14 @@ async def synthesize(
         "model": model or settings.SARVAM_MODEL or "bulbul:v3",
         "speaker": (voice_id or DEFAULT_SPEAKER).strip().lower(),
         "pace": pace,
+        "speech_sample_rate": settings.SARVAM_SAMPLE_RATE,
+        "enable_preprocessing": settings.SARVAM_ENABLE_PREPROCESSING,
     }
     if temperature is not None:
         base_payload["temperature"] = temperature
 
     audios: list[bytes] = []
-    async with httpx.AsyncClient(timeout=120) as client:
+    async with httpx.AsyncClient(timeout=120, transport=_transport) as client:
         for chunk in chunks:
             resp = await client.post(
                 API_URL,

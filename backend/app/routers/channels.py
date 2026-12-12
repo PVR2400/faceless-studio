@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +12,9 @@ from ..db import get_db
 from ..models import Channel
 from ..schemas import ChannelCreate, ChannelOut
 from ..services.sarvam_tts import synthesize
+from ..storage import get_storage
+
+AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 
 router = APIRouter(prefix="/channels", tags=["channels"])
 
@@ -41,6 +45,7 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         voice_id=payload.voice_id,
         tts_model=payload.tts_model,
         tts_pace=payload.tts_pace,
+        music_url=payload.music_url,
         style_prompt=payload.style_prompt,
     )
     db.add(ch)
@@ -64,6 +69,36 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/music", response_model=ChannelOut)
+async def upload_channel_music(
+    channel_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+):
+    """Upload/replace the channel's default background music (looped in renders)."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in AUDIO_EXT:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio type: {ext or '(none)'}")
+    storage = get_storage()
+    key = f"channels/{ch.id}/music{ext}"
+    ch.music_url = storage.put_bytes(key, await file.read(), file.content_type)
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.delete("/{channel_id}/music", response_model=ChannelOut)
+async def delete_channel_music(channel_id: int, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ch.music_url = None
     await db.commit()
     await db.refresh(ch)
     return ch

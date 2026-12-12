@@ -21,6 +21,8 @@ type Video = {
   tags?: string[] | null;
   final_url?: string | null;
   short_url?: string | null;
+  music_url?: string | null;
+  music_volume?: number | null;
 };
 
 type Scene = {
@@ -100,6 +102,19 @@ export default function VideoEditorPage() {
       const detail: Detail = await res.json();
       setData(detail);
       setError(null);
+      setMusicVolPct((prev) =>
+        prev ?? Math.round((detail.video.music_volume ?? 0.22) * 100)
+      );
+      // Best-effort: channel default music (for display/precedence label)
+      fetch(`${API}/channels`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((chs) => {
+          const ch = (chs as Array<{ id: number; music_url?: string | null }>).find(
+            (x) => x.id === detail.video.channel_id
+          );
+          setChannelMusicUrl(ch?.music_url ?? null);
+        })
+        .catch(() => {});
       if (!scriptDirtyRef.current) {
         setDTitle(detail.video.title || "");
         setDDescription(detail.video.description || "");
@@ -230,6 +245,8 @@ export default function VideoEditorPage() {
   };
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
+  const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
+  const [musicVolPct, setMusicVolPct] = useState<number | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
 
   useEffect(() => {
@@ -240,6 +257,37 @@ export default function VideoEditorPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox]);
+
+  const uploadVideoMusic = async (file: File) => {
+    setError(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API}/videos/${videoId}/music`, {
+      method: "POST",
+      body: fd,
+    });
+    if (res.ok) await load();
+    else setError(`Music upload failed (${res.status})`);
+  };
+
+  const removeVideoMusic = async () => {
+    const res = await fetch(`${API}/videos/${videoId}/music`, {
+      method: "DELETE",
+    });
+    if (res.ok) await load();
+    else setError(`Remove failed (${res.status})`);
+  };
+
+  const saveMusicVolume = async () => {
+    if (musicVolPct === null) return;
+    const res = await fetch(`${API}/videos/${videoId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ music_volume: musicVolPct / 100 }),
+    });
+    if (res.ok) await load();
+    else setError(`Volume save failed (${res.status})`);
+  };
 
   const stopJob = async (jobId: number) => {
     const res = await fetch(`${API}/jobs/${jobId}/stop`, { method: "POST" });
@@ -516,6 +564,67 @@ export default function VideoEditorPage() {
         </div>
       ) : tab === "output" ? (
         <div className="space-y-4 rounded-lg border bg-white p-4 shadow-sm">
+          <div className="rounded-md border bg-gray-50 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">🎵 Background music:</span>
+              {video.music_url ? (
+                <>
+                  <audio controls src={absUrl(video.music_url)} className="h-8 max-w-xs" />
+                  <span className="text-xs text-gray-500">(this video's track)</span>
+                </>
+              ) : channelMusicUrl ? (
+                <>
+                  <audio controls src={absUrl(channelMusicUrl)} className="h-8 max-w-xs" />
+                  <span className="text-xs text-gray-500">(channel default)</span>
+                </>
+              ) : (
+                <span className="text-sm text-gray-500">
+                  none — renders voice-only. Upload a short tune; it loops under the voice.
+                </span>
+              )}
+              <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
+                {video.music_url ? "Replace" : "Upload for this video"}
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) uploadVideoMusic(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {video.music_url && (
+                <button
+                  onClick={removeVideoMusic}
+                  className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                >
+                  Remove override
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <label className="text-sm text-gray-500">Music volume:</label>
+              <input
+                type="range"
+                min={0}
+                max={50}
+                value={musicVolPct ?? 22}
+                onChange={(e) => setMusicVolPct(Number(e.target.value))}
+              />
+              <span className="text-sm">{musicVolPct ?? 22}%</span>
+              <button
+                onClick={saveMusicVolume}
+                className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+              >
+                Save volume
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-gray-400">
+              Music loops automatically and ducks under narration. Re-render to hear changes.
+            </p>
+          </div>
           {video.final_url ? (
             <>
               <div>

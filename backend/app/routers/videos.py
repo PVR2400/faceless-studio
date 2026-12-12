@@ -1,7 +1,9 @@
 """Videos router."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,6 +12,9 @@ from ..db import get_db
 from ..models import Job, Scene, Video
 from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
+from ..storage import get_storage
+
+AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -59,7 +64,12 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
-    for field in ("script", "title", "description", "tags"):
+    if "music_volume" in payload and payload["music_volume"] is not None:
+        try:
+            payload["music_volume"] = max(0.0, min(1.0, float(payload["music_volume"])))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="music_volume must be a number 0..1")
+    for field in ("script", "title", "description", "tags", "music_volume"):
         if field in payload:
             new_val = payload[field]
             # Guard: never overwrite a non-empty stored value with a blank
@@ -81,6 +91,36 @@ async def script_video(video_id: int, db: AsyncSession = Depends(get_db)):
     await db.commit()
     job_id = await enqueue_job(video_id, "script")
     return {"job_id": job_id, "status": "queued"}
+
+
+@router.post("/{video_id}/music", response_model=VideoOut)
+async def upload_video_music(
+    video_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+):
+    """Upload this video's own background music (overrides the channel default)."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in AUDIO_EXT:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio type: {ext or '(none)'}")
+    storage = get_storage()
+    key = f"videos/{v.id}/music{ext}"
+    v.music_url = storage.put_bytes(key, await file.read(), file.content_type)
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.delete("/{video_id}/music", response_model=VideoOut)
+async def delete_video_music(video_id: int, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    v.music_url = None
+    await db.commit()
+    await db.refresh(v)
+    return v
 
 
 @router.delete("/{video_id}", status_code=204)

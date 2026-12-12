@@ -21,6 +21,17 @@ type Channel = {
   voice_id?: string | null;
   tts_model?: string | null;
   tts_pace?: number | null;
+  music_url?: string | null;
+  style_prompt: string;
+};
+
+const absUrl = (u?: string | null) =>
+  !u ? undefined : u.startsWith("http") ? u : `${API}${u}`;
+
+type ProfileDraft = {
+  name: string;
+  language: string;
+  tts_provider: string;
   style_prompt: string;
 };
 
@@ -78,6 +89,8 @@ export default function ChannelsPage() {
   const [modelDrafts, setModelDrafts] = useState<Record<number, string>>({});
   const [paceDrafts, setPaceDrafts] = useState<Record<number, number>>({});
   const [previewingKey, setPreviewingKey] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [profileDrafts, setProfileDrafts] = useState<Record<number, ProfileDraft>>({});
 
   const load = useCallback(async () => {
     try {
@@ -120,6 +133,56 @@ export default function ChannelsPage() {
     } else {
       setError(`Save failed (${res.status})`);
     }
+  };
+
+  const startEdit = (ch: Channel) => {
+    setProfileDrafts((prev) => ({
+      ...prev,
+      [ch.id]: {
+        name: ch.name,
+        language: ch.language,
+        tts_provider: ch.tts_provider,
+        style_prompt: ch.style_prompt || "",
+      },
+    }));
+    setEditingId(ch.id);
+  };
+
+  const saveProfile = async (ch: Channel) => {
+    const d = profileDrafts[ch.id];
+    if (!d) return;
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(d),
+    });
+    if (res.ok) {
+      setEditingId(null);
+      await load();
+    } else {
+      setError(`Save failed (${res.status})`);
+    }
+  };
+
+  const uploadChannelMusic = async (ch: Channel, file: File) => {
+    setError(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API}/channels/${ch.id}/music`, {
+      method: "POST",
+      body: fd,
+    });
+    if (res.ok) await load();
+    else setError(`Music upload failed (${res.status})`);
+  };
+
+  const removeChannelMusic = async (ch: Channel) => {
+    const res = await fetch(`${API}/channels/${ch.id}/music`, {
+      method: "DELETE",
+    });
+    if (res.ok) await load();
+    else setError(`Remove failed (${res.status})`);
   };
 
   const previewVoice = async (
@@ -209,7 +272,18 @@ export default function ChannelsPage() {
         <select
           className={selectClass}
           value={language}
-          onChange={(e) => setLanguage(e.target.value)}
+          onChange={(e) => {
+            const lang = e.target.value;
+            setLanguage(lang);
+            // Sensible defaults per language (★ Telugu voices + deadpan pace)
+            if (lang === "te-IN") {
+              setVoiceId("priya");
+              setTtsPace(0.92);
+            } else {
+              setVoiceId("shubh");
+              setTtsPace(1.0);
+            }
+          }}
         >
           <option value="te-IN">Telugu (te-IN)</option>
           <option value="en-IN">English — India (en-IN)</option>
@@ -293,10 +367,79 @@ export default function ChannelsPage() {
             <div key={ch.id} className="rounded-lg border bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <h3 className="font-medium">{ch.name}</h3>
-                <span className="text-sm text-gray-500">
+                <span className="flex items-center gap-2 text-sm text-gray-500">
                   {ch.language} · {ch.tts_provider}
+                  <button
+                    onClick={() =>
+                      editingId === ch.id ? setEditingId(null) : startEdit(ch)
+                    }
+                    className="rounded-md border px-2 py-0.5 text-xs hover:bg-gray-100"
+                  >
+                    {editingId === ch.id ? "Cancel" : "✏️ Edit"}
+                  </button>
                 </span>
               </div>
+              {editingId === ch.id && profileDrafts[ch.id] && (
+                <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
+                  <Input
+                    value={profileDrafts[ch.id].name}
+                    onChange={(e) =>
+                      setProfileDrafts((prev) => ({
+                        ...prev,
+                        [ch.id]: { ...prev[ch.id], name: e.target.value },
+                      }))
+                    }
+                    placeholder="Channel name"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      className="rounded-md border border-gray-300 p-2"
+                      value={profileDrafts[ch.id].language}
+                      onChange={(e) =>
+                        setProfileDrafts((prev) => ({
+                          ...prev,
+                          [ch.id]: { ...prev[ch.id], language: e.target.value },
+                        }))
+                      }
+                    >
+                      <option value="te-IN">Telugu (te-IN)</option>
+                      <option value="en-IN">English — India (en-IN)</option>
+                      <option value="en-US">English — US (en-US)</option>
+                    </select>
+                    <select
+                      className="rounded-md border border-gray-300 p-2"
+                      value={profileDrafts[ch.id].tts_provider}
+                      onChange={(e) =>
+                        setProfileDrafts((prev) => ({
+                          ...prev,
+                          [ch.id]: { ...prev[ch.id], tts_provider: e.target.value },
+                        }))
+                      }
+                    >
+                      <option value="sarvam">Sarvam</option>
+                      <option value="elevenlabs">ElevenLabs (later)</option>
+                    </select>
+                  </div>
+                  <textarea
+                    className="w-full rounded-md border border-gray-300 p-2"
+                    rows={3}
+                    value={profileDrafts[ch.id].style_prompt}
+                    onChange={(e) =>
+                      setProfileDrafts((prev) => ({
+                        ...prev,
+                        [ch.id]: { ...prev[ch.id], style_prompt: e.target.value },
+                      }))
+                    }
+                    placeholder="Style prompt — tone, audience, format rules…"
+                  />
+                  <button
+                    onClick={() => saveProfile(ch)}
+                    className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700"
+                  >
+                    Save profile
+                  </button>
+                </div>
+              )}
               <p className="mt-1 text-sm text-gray-500">
                 Voice: {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)} ·{" "}
                 {ch.tts_model || "bulbul:v3"} · pace {ch.tts_pace || 1.0}×
@@ -304,6 +447,43 @@ export default function ChannelsPage() {
               {ch.style_prompt && (
                 <p className="mt-1 text-sm text-gray-500">{ch.style_prompt}</p>
               )}
+              <div className="mt-3 rounded-md border bg-gray-50 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">🎵 Background music:</span>
+                  {ch.music_url ? (
+                    <audio controls src={absUrl(ch.music_url)} className="h-8 max-w-xs" />
+                  ) : (
+                    <span className="text-sm text-gray-500">
+                      none (videos render voice-only)
+                    </span>
+                  )}
+                  <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
+                    {ch.music_url ? "Replace" : "Upload"}
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadChannelMusic(ch, f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {ch.music_url && (
+                    <button
+                      onClick={() => removeChannelMusic(ch)}
+                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-gray-400">
+                  Looped + ducked under narration in every render of this channel.
+                  One short tune is enough — it repeats automatically.
+                </p>
+              </div>
               {ch.tts_provider === "sarvam" && (
                 <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
