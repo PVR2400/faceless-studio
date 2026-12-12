@@ -1,13 +1,18 @@
-"""AI visual job worker — generates scene visuals via fal.ai (milestone 5.5).
+"""AI visual job worker — generates scene visuals via AI providers (5.5).
 
-Per scene, generation kind comes from scene.visual_kind ("image" default,
-"video" for short AI clips). Stock fetching remains the free path
-(visual_job); this job is the paid, prompt-accurate path.
+Per scene, generation kind comes from scene.visual_kind:
+- "image" (default): still image via IMAGE_PROVIDER (fal|gemini)
+- "gif":   still image + local FFmpeg Ken Burns GIF conversion
+- "video": short fal.ai video clip (pricier — use sparingly)
+Stock fetching remains the free path (visual_job).
 """
 from __future__ import annotations
 
 import asyncio
+import subprocess
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -15,10 +20,22 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
-from app.services.fal_ai import generate_image, generate_video
+from app.services.fal_ai import generate_image as fal_generate_image
+from app.services.fal_ai import generate_video as fal_generate_video
+from app.services.gemini import generate_image as gemini_generate_image
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
+_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+}
 
 
 def run_ai_visual_job(job_id: int) -> None:
@@ -58,6 +75,43 @@ async def _fail(session, job: Job, video: Video | None, error: str, retryable: b
         await session.commit()
 
 
+async def _gen_image(prompt: str) -> tuple[bytes, str]:
+    if (settings.IMAGE_PROVIDER or "fal").strip().lower() == "gemini":
+        return await gemini_generate_image(prompt)
+    return await fal_generate_image(prompt)
+
+
+def _image_to_gif(image_bytes: bytes, seconds: int = 3, fps: int = 12, size=(854, 480)) -> bytes:
+    """Animate a still into alooping Ken Burns GIF via FFmpeg (palette-ized)."""
+    frames = seconds * fps
+    zoom_step = 0.15 / frames
+    w, h = size
+    vf = (
+        f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
+        f"zoompan=z='1+{zoom_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+        f":d={frames}:s={w}x{h}:fps={fps},"
+        "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+    )
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "in.img"
+        dst = Path(td) / "out.gif"
+        src.write_bytes(image_bytes)
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-i", str(src), "-vf", vf, "-loop", "0", str(dst)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if r.returncode != 0:
+            raise RuntimeError(f"GIF conversion failed: {r.stderr[-500:]}")
+        return dst.read_bytes()
+
+
+def _kind_of(scene) -> str:
+    kind = (scene.visual_kind or "image").strip().lower()
+    return kind if kind in ("image", "video", "gif") else "image"
+
+
 async def _run_ai_visual_job(job_id: int) -> None:
     async with AsyncSessionLocal() as session:
         job = await session.get(Job, job_id)
@@ -68,11 +122,6 @@ async def _run_ai_visual_job(job_id: int) -> None:
         await session.commit()
         await _log(session, job, f"AI visual job started (attempt {job.attempts})")
 
-        if not settings.FAL_API_KEY:
-            video = await session.get(Video, job.video_id)
-            await _fail(session, job, video, "FAL_API_KEY is not set", retryable=False)
-            return
-
         result = await session.execute(
             select(Video).where(Video.id == job.video_id).options(selectinload(Video.scenes))
         )
@@ -81,9 +130,24 @@ async def _run_ai_visual_job(job_id: int) -> None:
             await _fail(session, job, None, "Video not found", retryable=False)
             return
 
+        targets = [s for s in video.scenes if not s.visual_url]
+        needs_fal = any(_kind_of(s) == "video" for s in targets) or (
+            (settings.IMAGE_PROVIDER or "fal").strip().lower() != "gemini"
+            and bool(targets)
+        )
+        needs_gemini = (
+            (settings.IMAGE_PROVIDER or "fal").strip().lower() == "gemini"
+            and any(_kind_of(s) in ("image", "gif") for s in targets)
+        )
+        if needs_fal and not settings.FAL_API_KEY:
+            await _fail(session, job, video, "FAL_API_KEY is not set", retryable=False)
+            return
+        if needs_gemini and not settings.GEMINI_API_KEY:
+            await _fail(session, job, video, "GEMINI_API_KEY is not set", retryable=False)
+            return
+
         try:
-            targets = [s for s in video.scenes if not s.visual_url]
-            await _log(session, job, f"Generating {len(targets)} visual(s) via fal.ai…")
+            await _log(session, job, f"Generating {len(targets)} visual(s) via AI…")
             storage = get_storage()
             generated = 0
             failures: list[str] = []
@@ -95,19 +159,24 @@ async def _run_ai_visual_job(job_id: int) -> None:
                 if not prompt:
                     failures.append(f"scene {scene.order}: no visual prompt")
                     continue
-                kind = (scene.visual_kind or "image").strip().lower()
-                if kind not in ("image", "video"):
-                    kind = "image"
+                kind = _kind_of(scene)
                 await _log(session, job, f"Scene {scene.order}: generating {kind}…")
                 if kind == "video":
-                    data, ext = await generate_video(prompt)
-                    content_type = "video/mp4"
+                    data, ext = await fal_generate_video(prompt)
+                    vtype = "video"
+                elif kind == "gif":
+                    img, _ext = await _gen_image(prompt)
+                    data = _image_to_gif(img)
+                    ext = ".gif"
+                    vtype = "gif"
                 else:
-                    data, ext = await generate_image(prompt)
-                    content_type = "image/jpeg"
+                    data, ext = await _gen_image(prompt)
+                    vtype = "image"
                 key = f"videos/{video.id}/visuals/{scene.order:03d}{ext}"
-                scene.visual_url = storage.put_bytes(key, data, content_type)
-                scene.visual_type = kind
+                scene.visual_url = storage.put_bytes(
+                    key, data, _CONTENT_TYPES.get(ext, "application/octet-stream")
+                )
+                scene.visual_type = vtype
                 await session.commit()
                 generated += 1
                 await _log(session, job, f"Scene {scene.order}: saved {key}")

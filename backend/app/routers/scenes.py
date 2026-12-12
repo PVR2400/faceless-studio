@@ -20,8 +20,8 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
-    if "visual_kind" in payload and payload["visual_kind"] not in (None, "", "image", "video"):
-        raise HTTPException(status_code=400, detail="visual_kind must be 'image' or 'video'")
+    if "visual_kind" in payload and payload["visual_kind"] not in (None, "", "image", "video", "gif"):
+        raise HTTPException(status_code=400, detail="visual_kind must be 'image', 'video' or 'gif'")
     for field in ("narration", "visual_prompt", "motion", "visual_kind"):
         if field in payload:
             setattr(s, field, payload[field])

@@ -60,7 +60,7 @@ from typing import Optional
 
 W, H, FPS = 1920, 1080, 30
 TAIL = 0.35  # seconds of breathing room after each scene's narration
-VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
+VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".gif"}
 MOTIONS = ["zoom_in", "pan_right", "zoom_out", "pan_left"]
 
 

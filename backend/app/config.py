@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     FAL_API_KEY: str = Field(default="")
     FAL_IMAGE_MODEL: str = Field(default="fal-ai/flux/schnell")
     FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
+    IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini (for image/gif kinds)
+    GEMINI_API_KEY: str = Field(default="")
+    GEMINI_IMAGE_MODEL: str = Field(default="gemini-2.5-flash-image")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
 

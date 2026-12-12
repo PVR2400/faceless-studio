@@ -674,12 +674,13 @@ export default function VideoEditorPage() {
                       title="AI generation kind for this scene"
                     >
                       <option value="image">Image</option>
+                      <option value="gif">GIF (AI)</option>
                       <option value="video">Video (AI)</option>
                     </select>
                     <button
                       onClick={() => generateSceneVisual(scene.id)}
                       className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                      title="Generate with AI (fal.ai) — image ~₹0.25, video clip ~₹25-45"
+                      title="Generate with AI — image/GIF ~₹0.25 (fal) or free-quota (gemini), video clip ~₹25-45 (fal)"
                     >
                       Generate AI
                     </button>
