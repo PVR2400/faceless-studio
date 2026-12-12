@@ -139,6 +139,22 @@ def test_detect_language_by_script():
     assert detect_language("plain title", "", "te") == "te-IN"
 
 
+def test_parse_transcript_site_html():
+    from app.services.youtube_ref import parse_transcript_site_html
+
+    html = (
+        "<html><body><nav>Menu</nav>"
+        "<div><span>0:00</span><span>Hello <b>world</b></span></div>"
+        "<div><span>0:05</span><span>Second line</span></div>"
+        "<div><span>1:02</span><span>Third line</span></div>"
+        "</body></html>"
+    )
+    segs = parse_transcript_site_html(html)
+    assert [s["text"] for s in segs] == ["Hello world", "Second line", "Third line"]
+    assert segs[0]["start"] == 0 and segs[2]["start"] == 62
+    assert segs[0]["duration"] == 5
+
+
 def test_clone_analysis_oembed_fallback(monkeypatch):
     import asyncio
 

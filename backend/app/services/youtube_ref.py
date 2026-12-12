@@ -126,6 +126,75 @@ def _fetch_via_ytdlp_sync(video_id: str) -> tuple[list[dict], str]:
     return parse_vtt(text), lang
 
 
+_SITE_TS_RE = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
+
+
+def _site_ts_to_seconds(token: str) -> float | None:
+    m = _SITE_TS_RE.match(token.strip())
+    if not m:
+        return None
+    a, b, c = m.group(1), m.group(2), m.group(3)
+    if c is None:  # m:ss
+        return int(a) * 60 + int(b)
+    return int(a) * 3600 + int(b) * 60 + int(c)  # h:mm:ss
+
+
+def parse_transcript_site_html(html: str) -> list[dict]:
+    """Parse youtubetotranscript.com-style pages: timestamp token followed by text."""
+    from html.parser import HTMLParser
+
+    texts: list[str] = []
+
+    class _Collector(HTMLParser):
+        def handle_data(self, data):
+            t = data.strip()
+            if t:
+                texts.append(t)
+
+    parser = _Collector(convert_charrefs=True)
+    parser.feed(html or "")
+
+    segments: list[dict] = []
+    current: dict | None = None
+    for tok in texts:
+        ts = _site_ts_to_seconds(tok)
+        if ts is not None:
+            if current and current["text"].strip():
+                segments.append(current)
+            current = {"text": "", "start": ts, "duration": 0.0}
+            continue
+        if current is not None:
+            current["text"] = f"{current['text']} {tok}".strip()
+    if current and current["text"].strip():
+        segments.append(current)
+    # Fill durations from successive starts
+    for i, seg in enumerate(segments):
+        nxt = segments[i + 1]["start"] if i + 1 < len(segments) else seg["start"] + 5
+        seg["duration"] = max(nxt - seg["start"], 0.0)
+    return [s for s in segments if s["text"].strip()]
+
+
+def _fetch_via_transcript_site_sync(video_id: str) -> tuple[list[dict], str]:
+    """Fallback: fetch captions via youtubetotranscript.com (its server fetches YouTube)."""
+    import httpx as _httpx
+
+    url = f"https://youtubetotranscript.com/transcript?v={video_id}"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+        )
+    }
+    with _httpx.Client(timeout=90, follow_redirects=True, headers=headers) as client:
+        resp = client.get(url)
+    if resp.status_code != 200 or "Just a moment" in resp.text[:2000]:
+        raise RuntimeError(f"transcript site blocked us (HTTP {resp.status_code})")
+    segments = parse_transcript_site_html(resp.text)
+    if not segments:
+        raise RuntimeError("transcript site returned no transcript lines")
+    return segments, "te"
+
+
 async def fetch_transcript_segments(
     url: str, languages: tuple[str, ...] = ("te", "en")
 ) -> tuple[list[dict], str]:
@@ -136,9 +205,14 @@ async def fetch_transcript_segments(
     try:
         segments, lang = await asyncio.to_thread(_fetch_sync, video_id, languages)
     except Exception as api_err:
-        try:
-            segments, lang = await asyncio.to_thread(_fetch_via_ytdlp_sync, video_id)
-        except Exception:
+        segments, lang = None, None
+        for fetcher in (_fetch_via_ytdlp_sync, _fetch_via_transcript_site_sync):
+            try:
+                segments, lang = await asyncio.to_thread(fetcher, video_id)
+                break
+            except Exception:
+                continue
+        if not segments:
             raise RuntimeError(
                 f"Could not fetch transcript for {video_id}: {api_err}. "
                 "YouTube may be blocking this server — paste the transcript manually instead."
