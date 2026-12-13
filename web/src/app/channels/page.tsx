@@ -26,6 +26,9 @@ type Channel = {
   watermark_text?: string | null;
   watermark_type?: string | null;
   strip_watermark_pct?: number | null;
+  intro_text?: string | null;
+  subscribe_mid_text?: string | null;
+  subscribe_end_text?: string | null;
   style_transcript?: string | null;
   style_image_url?: string | null;
   style_image_desc?: string | null;
@@ -230,6 +233,33 @@ export default function ChannelsPage() {
       type: ch.watermark_type || "",
       strip: ch.strip_watermark_pct ? String(ch.strip_watermark_pct) : "",
     };
+
+  const [ctaDrafts, setCtaDrafts] = useState<
+    Record<number, { intro: string; mid: string; end: string }>
+  >({});
+
+  const ctaOf = (ch: Channel) =>
+    ctaDrafts[ch.id] ?? {
+      intro: ch.intro_text || "",
+      mid: ch.subscribe_mid_text || "",
+      end: ch.subscribe_end_text || "",
+    };
+
+  const saveCta = async (ch: Channel) => {
+    const c = ctaOf(ch);
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        intro_text: c.intro.trim() || null,
+        subscribe_mid_text: c.mid.trim() || null,
+        subscribe_end_text: c.end.trim() || null,
+      }),
+    });
+    if (res.ok) await load();
+    else setError(`Save failed (${res.status})`);
+  };
 
   const saveWatermark = async (ch: Channel) => {
     const wm = wmOf(ch);
@@ -653,6 +683,52 @@ export default function ChannelsPage() {
                   Pick ONE style: fixed, or drifting along the bottom edge.
                   Stripping crops the bottom of source visuals at render (removes provider watermarks there).
                 </p>
+              </div>
+
+              <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
+                <p className="text-sm font-medium">
+                  🎬 Intro & subscribe notes{" "}
+                  <span className="font-normal text-gray-400">
+                    (spoken verbatim in every video: start · middle · end)
+                  </span>
+                </p>
+                {(
+                  [
+                    ["intro", "Introduction (video start)"],
+                    ["mid", "Subscribe reminder (middle)"],
+                    ["end", "Subscribe note (end)"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <div key={key}>
+                    <label className="mb-1 block text-xs font-semibold text-gray-500">
+                      {label}
+                    </label>
+                    <textarea
+                      className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                      rows={2}
+                      placeholder={
+                        key === "intro"
+                          ? "e.g. నమస్కారం, మీరు చూస్తున్నారు StoryTelling…"
+                          : key === "mid"
+                            ? "e.g. ఇలాంటి మరిన్ని కథలు కావాలంటే Subscribe చేయండి…"
+                            : "e.g. మళ్ళీ కలుద్దాం తదుపరి వీడియోలో. జై హింద్!"
+                      }
+                      value={ctaOf(ch)[key]}
+                      onChange={(e) =>
+                        setCtaDrafts((prev) => ({
+                          ...prev,
+                          [ch.id]: { ...ctaOf(ch), [key]: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                ))}
+                <button
+                  onClick={() => saveCta(ch)}
+                  className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                >
+                  Save intro/subscribe notes
+                </button>
               </div>
 
               <div className="mt-3 space-y-3 rounded-md border bg-gray-50 p-3">

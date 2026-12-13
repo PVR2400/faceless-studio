@@ -94,13 +94,66 @@ async def _run_script_job(job_id: int) -> None:
             )
             await _log(session, job, f"Claude returned {len(result.scenes)} scenes; saving…")
 
+            # Channel-standard intro / subscribe notes: inserted verbatim into
+            # every generated script (start / middle / end) when configured.
+            from app.services.claude_client import SceneSpec
+
+            final_scenes = list(result.scenes)
+            intro_text = (channel.intro_text or "").strip()
+            mid_text = (channel.subscribe_mid_text or "").strip()
+            end_text = (channel.subscribe_end_text or "").strip()
+            if intro_text:
+                final_scenes.insert(
+                    0,
+                    SceneSpec(
+                        narration=intro_text,
+                        visual_prompt=(
+                            "Cinematic opening establishing shot, dramatic warm "
+                            "documentary light, channel intro moment, no text"
+                        ),
+                        image_keywords="cinematic opening documentary",
+                        motion="zoom_in",
+                    ),
+                )
+            if mid_text:
+                at = max(1, len(final_scenes) // 2)
+                final_scenes.insert(
+                    at,
+                    SceneSpec(
+                        narration=mid_text,
+                        visual_prompt=(
+                            "Warm cinematic pause moment in a documentary, soft "
+                            "engaging light, viewer reminder beat, no text"
+                        ),
+                        image_keywords="documentary pause warm light",
+                        motion="zoom_out",
+                    ),
+                )
+            if end_text:
+                final_scenes.append(
+                    SceneSpec(
+                        narration=end_text,
+                        visual_prompt=(
+                            "Cinematic closing sunset over a city skyline, "
+                            "reflective documentary ending, no text"
+                        ),
+                        image_keywords="sunset skyline closing",
+                        motion="zoom_out",
+                    )
+                )
+            if intro_text or mid_text or end_text:
+                await _log(
+                    session, job,
+                    f"Inserted channel intro/subscribe scenes -> {len(final_scenes)} total",
+                )
+
             # Replace any previous scenes (idempotent re-runs)
             await session.execute(delete(Scene).where(Scene.video_id == video.id))
             video.title = result.title
             video.description = result.description
             video.tags = result.tags
-            video.script = "\n".join(s.narration for s in result.scenes)
-            for i, sc in enumerate(result.scenes):
+            video.script = "\n".join(s.narration for s in final_scenes)
+            for i, sc in enumerate(final_scenes):
                 session.add(
                     Scene(
                         video_id=video.id,
@@ -117,7 +170,7 @@ async def _run_script_job(job_id: int) -> None:
             await _log(
                 session,
                 job,
-                f"Done — title: {result.title!r}, {len(result.scenes)} scenes",
+                f"Done — title: {result.title!r}, {len(final_scenes)} scenes",
             )
             await session.commit()
         except Exception as e:

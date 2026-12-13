@@ -57,6 +57,9 @@ export default function NewChannelPage() {
   const [voiceId, setVoiceId] = useState("priya");
   const [ttsPace, setTtsPace] = useState(0.92);
   const [stylePrompt, setStylePrompt] = useState("");
+  const [introText, setIntroText] = useState("");
+  const [subscribeMidText, setSubscribeMidText] = useState("");
+  const [subscribeEndText, setSubscribeEndText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -107,6 +110,9 @@ export default function NewChannelPage() {
           tts_model: ttsModel,
           tts_pace: ttsPace,
           style_prompt: stylePrompt,
+          intro_text: introText.trim() || null,
+          subscribe_mid_text: subscribeMidText.trim() || null,
+          subscribe_end_text: subscribeEndText.trim() || null,
         }),
       });
       if (!res.ok) throw new Error(await res.text());
@@ -256,6 +262,25 @@ export default function NewChannelPage() {
             value={stylePrompt}
             onChange={(e) => setStylePrompt(e.target.value)}
           />
+        </div>
+
+        <div className="space-y-3 rounded-2xl border border-gray-100 bg-gray-50 p-4">
+          <p className="text-sm font-bold text-slate-800">
+            🎬 Intro & subscribe notes{" "}
+            <span className="font-normal text-gray-400">(optional — spoken in every video)</span>
+          </p>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-500">Introduction (start)</label>
+            <textarea className="w-full rounded-xl border border-gray-300 p-2.5 text-sm" rows={2} value={introText} onChange={(e) => setIntroText(e.target.value)} placeholder="Opening line of every video…" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-500">Subscribe reminder (middle)</label>
+            <textarea className="w-full rounded-xl border border-gray-300 p-2.5 text-sm" rows={2} value={subscribeMidText} onChange={(e) => setSubscribeMidText(e.target.value)} placeholder="Mid-video subscribe reminder…" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-500">Subscribe note (end)</label>
+            <textarea className="w-full rounded-xl border border-gray-300 p-2.5 text-sm" rows={2} value={subscribeEndText} onChange={(e) => setSubscribeEndText(e.target.value)} placeholder="Closing line of every video…" />
+          </div>
         </div>
 
         <div className="flex gap-2 pt-1">

@@ -16,6 +16,9 @@ class ChannelCreate(BaseModel):
     watermark_text: Optional[str] = None
     watermark_type: Optional[str] = None
     strip_watermark_pct: Optional[float] = None
+    intro_text: Optional[str] = None
+    subscribe_mid_text: Optional[str] = None
+    subscribe_end_text: Optional[str] = None
     style_transcript: Optional[str] = None
     style_image_url: Optional[str] = None
     style_image_desc: Optional[str] = None

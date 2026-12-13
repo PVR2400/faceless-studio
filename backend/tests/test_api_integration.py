@@ -182,3 +182,45 @@ def test_multi_speaker_voice_resolution():
 
     assert calls[0] == {"voice": "kavitha_te_narration", "model": "bulbul:v4-flash", "pace": 1.05}
     assert calls[1]["voice"] == "tarun" and calls[1]["model"] == "bulbul:v3"
+
+
+def test_script_job_inserts_channel_cta_scenes():
+    import app.workers.script_job as script_job_mod2
+    from app.services.claude_client import SceneSpec as _SS, ScriptResult as _SR
+
+    ch = make_channel(
+        intro_text="INTRO LINE",
+        subscribe_mid_text="MID SUBSCRIBE",
+        subscribe_end_text="END SUBSCRIBE",
+    )
+    assert ch["intro_text"] == "INTRO LINE"
+
+    async def fake_generate2(topic, style_prompt, language="te-IN", target_words=1500,
+                             style_transcript="", style_image_desc=""):
+        return _SR(
+            title="T",
+            description="D",
+            tags=[],
+            scenes=[_SS(narration=f"S{i}", visual_prompt=f"p{i}") for i in range(1, 5)],
+        )
+
+    orig = script_job_mod2.generate_script
+    script_job_mod2.generate_script = fake_generate2
+    try:
+        v = client.post(
+            "/videos", json={"channel_id": ch["id"], "topic": "CTA topic", "target_words": 300}
+        ).json()
+        job_id = client.get(f"/videos/{v['id']}").json()["jobs"][0]["id"]
+        script_job_mod2.run_script_job(job_id)
+    finally:
+        script_job_mod2.generate_script = orig
+
+    detail = client.get(f"/videos/{v['id']}").json()
+    narrations = [s["narration"] for s in detail["scenes"]]
+    assert narrations[0] == "INTRO LINE", narrations
+    assert narrations[-1] == "END SUBSCRIBE", narrations
+    assert "MID SUBSCRIBE" in narrations
+    mid_idx = narrations.index("MID SUBSCRIBE")
+    assert 0 < mid_idx < len(narrations) - 1
+    assert len(narrations) == 7  # 4 generated + intro + mid + end
+    assert detail["video"]["script"].startswith("INTRO LINE")

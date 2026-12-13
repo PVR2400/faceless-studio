@@ -22,6 +22,9 @@ class Channel(Base):
     watermark_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
     watermark_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | motion
     strip_watermark_pct: Mapped[float | None] = mapped_column(nullable=True)  # bottom crop fraction at render
+    intro_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subscribe_mid_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subscribe_end_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     style_image_desc: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -61,6 +61,9 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         watermark_text=payload.watermark_text,
         watermark_type=payload.watermark_type,
         strip_watermark_pct=payload.strip_watermark_pct,
+        intro_text=payload.intro_text,
+        subscribe_mid_text=payload.subscribe_mid_text,
+        subscribe_end_text=payload.subscribe_end_text,
         style_transcript=payload.style_transcript,
         style_image_desc=payload.style_image_desc,
         style_prompt=payload.style_prompt,
@@ -83,7 +86,7 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     _validate_voice_fields(payload)
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "style_prompt"):
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()
