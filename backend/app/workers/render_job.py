@@ -22,6 +22,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
 from app.render.assemble import assemble as assemble_project
+from app.services.overlay import effective_items
 from app.storage import LocalStorage, get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -151,20 +152,23 @@ async def _run_render_job(job_id: int) -> None:
             watermark_text = (channel.watermark_text or "").strip() if channel else ""
             watermark_motion = bool(channel and channel.watermark_type == "motion")
             strip_pct = (channel.strip_watermark_pct or 0.0) if channel else 0.0
-            ov_type = (video.overlay_type or (channel.overlay_type if channel else None) or "").strip().lower()
-            ov_text = (video.overlay_text or (channel.overlay_text if channel else "") or "").strip()
-            ov_position = video.overlay_position or (channel.overlay_position if channel else "") or "bottom-right"
-            ov_image_path = None
-            if ov_type == "static":
-                ov_url = video.overlay_image_url or (channel.overlay_image_url if channel else None)
-                if ov_url:
-                    ov_image_path = str(tmpdir / "overlay.png")
-                    _localize(storage, ov_url, Path(ov_image_path))
-                    await _log(session, job, f"Overlay image: {ov_url} ({ov_position})")
-                else:
-                    await _log(session, job, "Overlay(static) requested but no image set — skipping")
-            elif ov_type == "scroll" and ov_text:
-                await _log(session, job, f"Overlay ticker: {ov_text!r}")
+            ov_items = effective_items(video, channel)
+            for _i, _it in enumerate(ov_items):
+                if _it.get("kind") == "image" and _it.get("image_url"):
+                    _dest = tmpdir / f"overlay_{_i}.png"
+                    _localize(storage, _it["image_url"], _dest)
+                    _it["image_path"] = str(_dest)
+            ov_items = [
+                it for it in ov_items
+                if it.get("kind") != "image" or it.get("image_path")
+            ]
+            if ov_items:
+                _total = sum(int(it.get("seconds") or 30) for it in ov_items)
+                await _log(
+                    session, job,
+                    f"Overlay playlist: {len(ov_items)} ad(s), loop {_total}s "
+                    f"({', '.join(it['kind'] for it in ov_items)})",
+                )
             if strip_pct:
                 await _log(session, job, f"Stripping bottom {strip_pct:.0%} from visuals (provider watermarks)")
             if watermark_text:
@@ -188,10 +192,7 @@ async def _run_render_job(job_id: int) -> None:
                     watermark_text=watermark_text,
                     watermark_motion=watermark_motion,
                     crop_bottom_pct=strip_pct,
-                    overlay_type=ov_type,
-                    overlay_text=ov_text,
-                    overlay_image_path=ov_image_path,
-                    overlay_position=ov_position,
+                    overlay_items=ov_items,
                 )
             tail = "\n".join(buf.getvalue().splitlines()[-30:])
             if tail:

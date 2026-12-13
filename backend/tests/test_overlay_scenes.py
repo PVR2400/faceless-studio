@@ -126,5 +126,28 @@ def test_render_job_resolves_channel_overlay(monkeypatch):
     r = client.post(f"/videos/{v['id']}/render")
     assert r.status_code == 202, r.text
     rj.run_render_job(r.json()["job_id"])
-    assert seen.get("overlay_type") == "scroll", seen
-    assert seen.get("overlay_text") == "Promo text", seen
+    items = seen.get("overlay_items") or []
+    assert items and items[0]["kind"] == "scroll" and items[0]["text"] == "Promo text", seen
+
+
+def test_playlist_parse_and_normalize():
+    from app.services.overlay import effective_items, normalize_playlist_raw, parse_playlist
+
+    items = parse_playlist(
+        '[{"kind":"scroll","text":"Sale","seconds":45},'
+        '{"kind":"image","image_url":"/files/x.png","seconds":60},'
+        '{"kind":"bogus"}]'
+    )
+    assert [i["kind"] for i in items] == ["scroll", "image"]
+    assert items[0]["seconds"] == 60  # rounded up to multiple of 30
+
+    norm = normalize_playlist_raw('[{"kind":"text","text":"Hi","seconds":10}]')
+    assert norm and '"seconds": 30' in norm
+
+    ch_like = type("C", (), {"overlay_playlist": '[{"kind":"text","text":"Chan","seconds":30}]',
+                             "overlay_type": None, "overlay_text": None,
+                             "overlay_image_url": None, "overlay_position": None})()
+    v_like = type("V", (), {"overlay_playlist": None, "overlay_type": None,
+                             "overlay_text": None, "overlay_image_url": None,
+                             "overlay_position": None})()
+    assert effective_items(v_like, ch_like)[0]["text"] == "Chan"

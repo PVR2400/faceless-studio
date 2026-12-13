@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -16,6 +17,7 @@ from ..services.claude_client import analyze_style_image
 from ..services.clone_ref import analyze_youtube_url
 from ..services.sarvam_tts import synthesize
 from ..services.music_gen import generate_track
+from ..services.overlay import normalize_playlist_raw
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..services.youtube_ref import fetch_transcript as fetch_youtube_transcript
 from ..storage import get_storage
@@ -51,11 +53,16 @@ def _validate_voice_fields(payload: dict) -> None:
     ov_pos = payload.get("overlay_position")
     if ov_pos not in (None, "", "bottom-right", "bottom-left", "top-right", "top-left"):
         raise HTTPException(status_code=400, detail="overlay_position is invalid")
+    if payload.get("overlay_playlist"):
+        try:
+            normalize_playlist_raw(payload["overlay_playlist"])
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)[:300])
 
 
 @router.post("", response_model=ChannelOut, status_code=201)
 async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_db)):
-    _validate_voice_fields({"tts_model": payload.tts_model, "tts_pace": payload.tts_pace, "watermark_type": payload.watermark_type, "strip_watermark_pct": payload.strip_watermark_pct})
+    _validate_voice_fields({"tts_model": payload.tts_model, "tts_pace": payload.tts_pace, "watermark_type": payload.watermark_type, "strip_watermark_pct": payload.strip_watermark_pct, "overlay_playlist": payload.overlay_playlist, "overlay_type": payload.overlay_type, "overlay_position": payload.overlay_position})
     ch = Channel(
         name=payload.name,
         language=payload.language,
@@ -71,6 +78,7 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         overlay_text=payload.overlay_text,
         overlay_image_url=payload.overlay_image_url,
         overlay_position=payload.overlay_position,
+        overlay_playlist=normalize_playlist_raw(payload.overlay_playlist),
         intro_text=payload.intro_text,
         subscribe_mid_text=payload.subscribe_mid_text,
         subscribe_end_text=payload.subscribe_end_text,
@@ -96,7 +104,12 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     _validate_voice_fields(payload)
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "overlay_type", "overlay_text", "overlay_image_url", "overlay_position", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt"):
+    if "overlay_playlist" in payload:
+        try:
+            payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)[:300])
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "overlay_type", "overlay_text", "overlay_image_url", "overlay_position", "overlay_playlist", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()
@@ -148,7 +161,7 @@ async def upload_channel_overlay_image(
     data = await file.read()
     if len(data) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image too large (max 10 MB)")
-    key = f"channels/{ch.id}/overlay{ext}"
+    key = f"channels/{ch.id}/overlay-{uuid.uuid4().hex[:8]}{ext}"
     ch.overlay_image_url = get_storage().put_bytes(key, data, file.content_type or "image/png")
     await db.commit()
     await db.refresh(ch)

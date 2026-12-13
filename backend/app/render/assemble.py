@@ -186,6 +186,20 @@ def build_ticker_filter(text: str) -> str:
     )
 
 
+def build_static_text_filter(text: str) -> str:
+    """Fixed promo text, bottom-center in a translucent box."""
+    font_part = ""
+    for cand in _WATERMARK_FONT_CANDIDATES:
+        if Path(cand).exists():
+            font_part = f"fontfile={cand}:"
+            break
+    return (
+        f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=40:"
+        f"fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:alpha=0.95:"
+        f"x=(w-tw)/2:y='h-th-28'"
+    )
+
+
 OVERLAY_POSITIONS = {
     "bottom-right": "W-w-24:H-h-24",
     "bottom-left": "24:H-h-24",
@@ -211,9 +225,6 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
         afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
 
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
-    overlay_type = (getattr(args, "overlay_type", "") or "").strip().lower()
-    overlay_text = (getattr(args, "overlay_text", "") or "").strip()
-    overlay_image = getattr(args, "overlay_image_path", None)
     video_chain = []
     if args.burn_subs and subs.exists():
         sub_path = subs.as_posix().replace(":", "\\:")
@@ -224,22 +235,60 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
         video_chain.append(
             build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
         )
-    if overlay_type == "scroll" and overlay_text:
-        video_chain.append(build_ticker_filter(overlay_text))
 
-    use_overlay_image = bool(overlay_type == "static" and overlay_image)
-    if video_chain or use_overlay_image:
-        out_label = "vbase" if use_overlay_image else "v"
+    # Ad/promo playlist: items rotate in 30s-multiple slots, whole list loops.
+    overlay_items = list(getattr(args, "overlay_items", []) or [])
+    if not overlay_items:
+        _lt = (getattr(args, "overlay_type", "") or "").strip().lower()
+        if _lt == "scroll" and (getattr(args, "overlay_text", "") or "").strip():
+            overlay_items = [{"kind": "scroll", "text": args.overlay_text, "seconds": 10**9}]
+        elif _lt == "static" and getattr(args, "overlay_image_path", None):
+            overlay_items = [{
+                "kind": "image",
+                "image_path": args.overlay_image_path,
+                "position": getattr(args, "overlay_position", "bottom-right"),
+                "seconds": 10**9,
+            }]
+    total_secs = sum(int(it.get("seconds") or 30) for it in overlay_items) or 1
+    starts, acc = [], 0
+    for it in overlay_items:
+        starts.append(acc)
+        acc += int(it.get("seconds") or 30)
+
+    def _window(i: int, it: dict) -> str:
+        s = starts[i]
+        e = s + int(it.get("seconds") or 30)
+        return f"enable='between(mod(t,{total_secs}),{s},{e})'"
+
+    for i, it in enumerate(overlay_items):
+        kind = str(it.get("kind") or "").strip().lower()
+        if kind == "scroll" and (it.get("text") or "").strip():
+            video_chain.append(f"{build_ticker_filter(it['text'])}:{_window(i, it)}")
+        elif kind == "text" and (it.get("text") or "").strip():
+            video_chain.append(f"{build_static_text_filter(it['text'])}:{_window(i, it)}")
+
+    image_items = [
+        (i, it) for i, it in enumerate(overlay_items)
+        if str(it.get("kind") or "").lower() == "image" and it.get("image_path")
+    ]
+    if video_chain or image_items:
+        cur_label = "vbase" if image_items else "v"
         chain_str = ",".join(video_chain) if video_chain else "null"
-        fg = f"{afg};[0:v]{chain_str}[{out_label}]"
-        if use_overlay_image:
-            ov_idx = 2 if music.exists() else 1
-            inputs += ["-loop", "1", "-i", str(overlay_image)]
+        fg = f"{afg};[0:v]{chain_str}[{cur_label}]"
+        next_idx = 2 if music.exists() else 1
+        for n, (i, it) in enumerate(image_items):
+            inputs += ["-loop", "1", "-i", str(it["image_path"])]
             pos = OVERLAY_POSITIONS.get(
-                (getattr(args, "overlay_position", "") or "bottom-right").strip().lower(),
+                str(it.get("position") or "bottom-right").strip().lower(),
                 OVERLAY_POSITIONS["bottom-right"],
             )
-            fg += f";[{ov_idx}:v]scale=320:-1[ov];[{out_label}][ov]overlay={pos}:format=auto[v]"
+            nxt = "v" if n == len(image_items) - 1 else f"vo{n + 1}"
+            fg += (
+                f";[{next_idx}:v]scale=320:-1[ov{n}];"
+                f"[{cur_label}][ov{n}]overlay={pos}:enable='between(mod(t,{total_secs}),{starts[i]},{starts[i] + int(it.get('seconds') or 30)})':format=auto[{nxt}]"
+            )
+            cur_label = nxt
+            next_idx += 1
         vmap, vcodec = "[v]", ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
     else:
         fg = afg
@@ -275,6 +324,7 @@ def assemble(
     overlay_text: str = "",
     overlay_image_path: str | None = None,
     overlay_position: str = "bottom-right",
+    overlay_items: list[dict] | None = None,
     crop_bottom_pct: float = 0.0,
     keep_temp: bool = False,
 ) -> dict:
@@ -330,6 +380,7 @@ def assemble(
     args.overlay_text = overlay_text
     args.overlay_image_path = overlay_image_path
     args.overlay_position = overlay_position
+    args.overlay_items = overlay_items or []
 
     final = finish(joined, proj, outdir, args)
     print(f"Done: {final}  ({total/60:.1f} min)")

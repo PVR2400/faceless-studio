@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Button, Input } from "../../../components/ui";
 import MusicPicker from "../../../components/MusicPicker";
+import OverlayPlaylistEditor, {
+  legacyToItems,
+  type OverlayItem,
+} from "../../../components/OverlayPlaylistEditor";
 import { PACE_PRESETS, voicesForModel } from "../../../lib/voices";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -132,6 +136,7 @@ export default function VideoEditorPage() {
           setChannelOverlay({
             type: ch?.overlay_type, text: ch?.overlay_text,
             image_url: ch?.overlay_image_url, position: ch?.overlay_position,
+            playlist: ch?.overlay_playlist,
           });
         })
         .catch(() => {});
@@ -364,7 +369,7 @@ export default function VideoEditorPage() {
   };
   const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
   const [channelOverlay, setChannelOverlay] = useState<{
-    type?: string | null; text?: string | null; image_url?: string | null; position?: string | null;
+    type?: string | null; text?: string | null; image_url?: string | null; position?: string | null; playlist?: string | null;
   }>({});
   const [musicVolPct, setMusicVolPct] = useState<number | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
@@ -467,36 +472,32 @@ export default function VideoEditorPage() {
   };
 
   const [renderModalOpen, setRenderModalOpen] = useState(false);
-  const [ovType, setOvType] = useState("none");
-  const [ovText, setOvText] = useState("");
-  const [ovPosition, setOvPosition] = useState("bottom-right");
-  const [ovUploading, setOvUploading] = useState(false);
+  const [ovItems, setOvItems] = useState<OverlayItem[]>([]);
 
   const openRenderModal = () => {
     if (!data) return;
-    setOvType(data.video.overlay_type || channelOverlay.type || "none");
-    setOvText(data.video.overlay_text || channelOverlay.text || "");
-    setOvPosition(data.video.overlay_position || channelOverlay.position || "bottom-right");
+    const fromVideo = legacyToItems(data.video);
+    const fromChannel = legacyToItems({
+      overlay_type: channelOverlay.type,
+      overlay_text: channelOverlay.text,
+      overlay_image_url: channelOverlay.image_url,
+      overlay_position: channelOverlay.position,
+      overlay_playlist: channelOverlay.playlist,
+    });
+    setOvItems(fromVideo.length ? fromVideo : fromChannel);
     setRenderModalOpen(true);
   };
 
-  const uploadOverlayImage = async (file: File) => {
-    setError(null);
-    setOvUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch(`${API}/videos/${videoId}/overlay-image`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed");
-    } finally {
-      setOvUploading(false);
-    }
+  const uploadOverlayImage = async (file: File): Promise<string> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API}/videos/${videoId}/overlay-image`, {
+      method: "POST",
+      body: fd,
+    });
+    if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+    const v = await res.json();
+    return v.overlay_image_url || "";
   };
 
   const confirmRender = async () => {
@@ -505,9 +506,7 @@ export default function VideoEditorPage() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        overlay_type: ovType === "none" ? null : ovType,
-        overlay_text: ovText.trim() || null,
-        overlay_position: ovPosition,
+        overlay_playlist: ovItems.length ? JSON.stringify(ovItems) : null,
       }),
     });
     if (!patchRes.ok) {
@@ -1365,91 +1364,17 @@ export default function VideoEditorPage() {
               </p>
             </div>
 
-            <div className="space-y-2">
-              {(
-                [
-                  ["none", "No overlay", "Clean video, nothing added"],
-                  ["static", "🖼 Static image", "Logo / ad image pinned on screen"],
-                  ["scroll", "📢 Scrolling text", "Ticker crawling along the bottom"],
-                ] as const
-              ).map(([val, label, desc]) => (
-                <label
-                  key={val}
-                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
-                    ovType === val
-                      ? "border-indigo-400 bg-indigo-50"
-                      : "border-gray-200 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="ovtype"
-                    checked={ovType === val}
-                    onChange={() => setOvType(val)}
-                    className="mt-1"
-                  />
-                  <span>
-                    <span className="block text-sm font-bold text-slate-800">{label}</span>
-                    <span className="block text-xs text-gray-400">{desc}</span>
-                  </span>
-                </label>
-              ))}
+            <p className="text-sm text-gray-500">
+              Build your ad rotation: each slot shows for its duration (multiples of 30s),
+              then the next one — the whole list loops until the video ends. Empty list = no overlay.
+            </p>
+            <div className="max-h-[50vh] overflow-y-auto pr-1">
+              <OverlayPlaylistEditor
+                items={ovItems}
+                onChange={setOvItems}
+                onUploadImage={uploadOverlayImage}
+              />
             </div>
-
-            {ovType === "scroll" && (
-              <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">
-                  Scrolling text
-                </label>
-                <input
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm"
-                  placeholder="e.g. Subscribe for daily stories • New video every day 7 PM"
-                  value={ovText}
-                  onChange={(e) => setOvText(e.target.value)}
-                />
-              </div>
-            )}
-
-            {ovType === "static" && (
-              <div className="space-y-2">
-                {(data.video.overlay_image_url || channelOverlay.image_url) && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={absUrl(data.video.overlay_image_url || channelOverlay.image_url)}
-                    alt="Overlay"
-                    className="h-24 rounded-lg border object-contain"
-                  />
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
-                    {ovUploading ? "Uploading…" : "Upload overlay image"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) uploadOverlayImage(f);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  <select
-                    className="rounded-lg border border-gray-300 p-2 text-sm"
-                    value={ovPosition}
-                    onChange={(e) => setOvPosition(e.target.value)}
-                  >
-                    <option value="bottom-right">Bottom right</option>
-                    <option value="bottom-left">Bottom left</option>
-                    <option value="top-right">Top right</option>
-                    <option value="top-left">Top left</option>
-                  </select>
-                </div>
-                <p className="text-xs text-gray-400">
-                  Shown at ~320px wide. Upload a transparent PNG logo/ad for best results.
-                </p>
-              </div>
-            )}
 
             <div className="flex justify-end gap-2 pt-1">
               <button

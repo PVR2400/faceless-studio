@@ -20,6 +20,7 @@ class ChannelCreate(BaseModel):
     overlay_text: Optional[str] = None
     overlay_image_url: Optional[str] = None
     overlay_position: Optional[str] = None
+    overlay_playlist: Optional[str] = None
     intro_text: Optional[str] = None
     subscribe_mid_text: Optional[str] = None
     subscribe_end_text: Optional[str] = None
@@ -62,6 +63,7 @@ class VideoOut(BaseModel):
     overlay_text: Optional[str] = None
     overlay_image_url: Optional[str] = None
     overlay_position: Optional[str] = None
+    overlay_playlist: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

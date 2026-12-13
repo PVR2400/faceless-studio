@@ -26,6 +26,7 @@ class Channel(Base):
     overlay_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     overlay_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     overlay_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    overlay_playlist: Mapped[str | None] = mapped_column(Text, nullable=True)
     intro_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     subscribe_mid_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     subscribe_end_text: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -62,6 +63,7 @@ class Video(Base):
     overlay_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     overlay_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     overlay_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    overlay_playlist: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 

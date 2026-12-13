@@ -15,6 +15,7 @@ from ..queue import enqueue_job
 from ..services.claude_client import generate_seo_metadata
 from ..services.music_gen import generate_track
 from ..services.thumbnail import compose_thumbnail, generate_base_image
+from ..services.overlay import normalize_playlist_raw
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
 
@@ -77,7 +78,12 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             payload["music_volume"] = max(0.0, min(1.0, float(payload["music_volume"])))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="music_volume must be a number 0..1")
-    for field in ("script", "title", "description", "tags", "music_volume", "overlay_type", "overlay_text", "overlay_position"):
+    if "overlay_playlist" in payload:
+        try:
+            payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)[:300])
+    for field in ("script", "title", "description", "tags", "music_volume", "overlay_type", "overlay_text", "overlay_position", "overlay_playlist"):
         if field in payload:
             new_val = payload[field]
             # Guard: never overwrite a non-empty stored value with a blank
@@ -223,7 +229,7 @@ async def upload_video_overlay_image(
     data = await file.read()
     if len(data) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image too large (max 10 MB)")
-    key = f"videos/{v.id}/overlay{ext}"
+    key = f"videos/{v.id}/overlay-{__import__('uuid').uuid4().hex[:8]}{ext}"
     v.overlay_image_url = get_storage().put_bytes(key, data, file.content_type or "image/png")
     await db.commit()
     await db.refresh(v)
