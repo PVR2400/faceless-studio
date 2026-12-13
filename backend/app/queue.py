@@ -16,7 +16,7 @@ def _get_queue(queue_name: str = "default") -> Queue:
     return Queue(queue_name, connection=r)
 
 
-async def enqueue_job(video_id: int, job_type: str, scene_id: int | None = None) -> int:
+async def enqueue_job(video_id: int, job_type: str, scene_id: int | None = None, arg=None) -> int:
     """Persist a Job row and enqueue it on the RQ queue. Returns job id.
 
     scene_id scopes per-scene jobs (voice/visual/visual_ai re-runs) so they
@@ -40,12 +40,18 @@ async def enqueue_job(video_id: int, job_type: str, scene_id: int | None = None)
         "visual": "app.workers.visual_job.run_visual_job",
         "visual_ai": "app.workers.ai_visual_job.run_ai_visual_job",
         "render": "app.workers.render_job.run_render_job",
+        "remix": "app.workers.remix_job.run_remix_job",
     }
     func = func_map.get(job_type)
     if not func:
         raise ValueError(f"Unknown job type: {job_type}")
 
     timeout = 60 * 60 if job_type in ("visual_ai", "render") else 30 * 60
-    args = (job_id, scene_id) if scene_id is not None else (job_id,)
+    if arg is not None:
+        args = (job_id, arg)
+    elif scene_id is not None:
+        args = (job_id, scene_id)
+    else:
+        args = (job_id,)
     q.enqueue(func, *args, job_timeout=timeout, result_ttl=24 * 3600)
     return job_id

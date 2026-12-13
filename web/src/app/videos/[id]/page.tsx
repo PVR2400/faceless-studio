@@ -454,6 +454,29 @@ export default function VideoEditorPage() {
     }
   };
 
+  const [remixing, setRemixing] = useState(false);
+
+  const quickRemix = async (action: "add" | "remove") => {
+    setError(null);
+    setRemixing(true);
+    try {
+      const res = await fetch(`${API}/videos/${videoId}/remix-music`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Remix failed (${res.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Remix failed");
+    } finally {
+      setRemixing(false);
+    }
+  };
+
   const saveMusicVolume = async () => {
     if (musicVolPct === null) return;
     const res = await fetch(`${API}/videos/${videoId}`, {
@@ -943,6 +966,27 @@ export default function VideoEditorPage() {
                 ⚠️ Volume is very low ({musicVolPct ?? 22}%) — music will be nearly inaudible under the voice. Recommended: 15–30%.
               </p>
             )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => quickRemix("add")}
+                disabled={remixing || !video.final_url}
+                className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                title="Rebuilds only the soundtrack from existing scene voices — seconds, no full re-render"
+              >
+                {remixing ? "Remixing…" : "🎵 Add music (quick)"}
+              </button>
+              <button
+                onClick={() => quickRemix("remove")}
+                disabled={remixing || !video.final_url}
+                className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                title="Rebuilds a voice-only soundtrack — seconds, no full re-render"
+              >
+                🔇 Remove music (quick)
+              </button>
+              <span className="text-xs text-gray-400">
+                Applies the track/volume above to the rendered videos in seconds.
+              </span>
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"

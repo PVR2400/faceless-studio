@@ -305,6 +305,32 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
     return v
 
 
+@router.post("/{video_id}/remix-music", status_code=202)
+async def remix_music(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Quick soundtrack swap on the rendered MP4s — no full re-render.
+
+    action=add (default): rebuild audio from scene voices + current music
+    track (video > channel) looped/ducked. action=remove: voice-only mix.
+    """
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    if not v.final_url:
+        raise HTTPException(status_code=409, detail="Render the video first, then remix its music")
+    action = str(payload.get("action") or payload.get("mode") or "add").strip().lower()
+    if action not in ("add", "remove"):
+        raise HTTPException(status_code=400, detail="action must be 'add' or 'remove'")
+    if action == "add":
+        channel = await db.get(Channel, v.channel_id)
+        if not v.music_url and not (channel and channel.music_url):
+            raise HTTPException(
+                status_code=400,
+                detail="No music track set — upload/fetch/generate one first (Output tab or channel page)",
+            )
+    job_id = await enqueue_job(video_id, "remix", arg=action)
+    return {"job_id": job_id, "status": "queued", "action": action}
+
+
 @router.delete("/{video_id}", status_code=204)
 async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)
