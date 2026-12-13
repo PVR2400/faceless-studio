@@ -21,6 +21,13 @@ def test_generate_track_valid_wav():
     samples = struct.unpack(f"<{len(frames) // 2}h", frames)
     peak = max(abs(s) for s in samples) / 32768
     assert 0.3 < peak <= 1.0  # normalized, not silent/clipping
+    # Audibility: zero-crossing rate must reflect real pitched content
+    # (regression: a phase-math bug once produced subsonic ~0.01Hz output)
+    zc = sum(1 for a, b in zip(samples, samples[1:]) if (a < 0) != (b < 0))
+    zcr = zc / max(len(samples), 1)  # per sample; ~0.01+ for 200Hz content @22050Hz
+    assert zcr > 0.005, zcr
+    rms = (sum((s / 32768) ** 2 for s in samples[::37]) / max(len(samples[::37]), 1)) ** 0.5
+    assert rms > 0.03, rms
 
 
 def test_generate_track_moods_and_fallback():

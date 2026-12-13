@@ -100,7 +100,8 @@ def generate_track(mood: str = "", seconds: int = 60) -> bytes:
     tn = _TABLE_N
 
     def tone(freq: float, phase: float):
-        idx = (phase * freq * tn / SR) % tn
+        # phase is time in seconds -> table index = cycles * table size
+        idx = (phase * freq * tn) % tn
         i0 = int(idx)
         frac = idx - i0
         return sine[i0] * (1 - frac) + sine[(i0 + 1) % tn] * frac
