@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Input } from "../../components/ui";
+import MusicPicker from "../../components/MusicPicker";
 import {
   PACE_PRESETS,
   TTS_MODELS,
@@ -97,6 +98,33 @@ export default function ChannelsPage() {
   const [ytUrlDrafts, setYtUrlDrafts] = useState<Record<number, string>>({});
   const [musicQueryDrafts, setMusicQueryDrafts] = useState<Record<number, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pickerOpenFor, setPickerOpenFor] = useState<number | null>(null);
+
+  const useMusicUrl = async (ch: Channel, url: string) => {
+    const res = await fetch(`${API}/channels/${ch.id}/fetch-music`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error(b?.detail || `Use track failed (${res.status})`);
+    }
+    await load();
+  };
+
+  const generateMusic = async (ch: Channel, mood: string, seconds: number) => {
+    const res = await fetch(`${API}/channels/${ch.id}/generate-music`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: mood, seconds }),
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error(b?.detail || `Generation failed (${res.status})`);
+    }
+    await load();
+  };
   const [editingId, setEditingId] = useState<number | null>(null);
   const [profileDrafts, setProfileDrafts] = useState<Record<number, ProfileDraft>>({});
 
@@ -545,7 +573,21 @@ export default function ChannelsPage() {
                 >
                   {busyKey === `music-${ch.id}` ? "Fetching…" : "Fetch music track"}
                 </button>
+                <button
+                  onClick={() =>
+                    setPickerOpenFor((prev) => (prev === ch.id ? null : ch.id))
+                  }
+                  className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {pickerOpenFor === ch.id ? "Close music library" : "🎵 Browse free tracks / Generate"}
+                </button>
               </div>
+              {pickerOpenFor === ch.id && (
+                <MusicPicker
+                  onUseUrl={(url) => useMusicUrl(ch, url)}
+                  onGenerate={(mood, secs) => generateMusic(ch, mood, secs)}
+                />
+              )}
 
               <div className="mt-3 rounded-md border bg-gray-50 p-3">
                 <div className="flex flex-wrap items-center gap-2">

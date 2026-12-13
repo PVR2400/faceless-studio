@@ -12,7 +12,8 @@ from ..db import get_db
 from ..models import Job, Scene, Video
 from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
-from ..services.stock import fetch_music_bytes
+from ..services.music_gen import generate_track
+from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
@@ -121,7 +122,12 @@ async def fetch_video_music(video_id: int, payload: dict, db: AsyncSession = Dep
         raise HTTPException(status_code=404, detail="Video not found")
     query = str(payload.get("query") or "documentary background music instrumental").strip()
     try:
-        got = await fetch_music_bytes(query)
+        if payload.get("url"):
+            got = await fetch_music_bytes_by_url(str(payload["url"]))
+        else:
+            got = await fetch_music_bytes(query)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)[:300])
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e)[:300])
     if got is None:
@@ -129,6 +135,27 @@ async def fetch_video_music(video_id: int, payload: dict, db: AsyncSession = Dep
     data, ext = got
     key = f"videos/{v.id}/music{ext}"
     v.music_url = get_storage().put_bytes(key, data, "audio/mpeg")
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.post("/{video_id}/generate-music", response_model=VideoOut)
+async def generate_video_music(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Generate an original loopable underscore locally as this video's music."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    mood = str(payload.get("query") or payload.get("mood") or "calm documentary")
+    try:
+        seconds = int(payload.get("seconds") or 60)
+    except (TypeError, ValueError):
+        seconds = 60
+    import asyncio as _asyncio
+
+    data = await _asyncio.to_thread(generate_track, mood, seconds)
+    key = f"videos/{v.id}/music.wav"
+    v.music_url = get_storage().put_bytes(key, data, "audio/wav")
     await db.commit()
     await db.refresh(v)
     return v

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Button, Input } from "../../../components/ui";
+import MusicPicker from "../../../components/MusicPicker";
 import { PACE_PRESETS, voicesForModel } from "../../../lib/voices";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -324,6 +325,33 @@ export default function VideoEditorPage() {
 
   const [musicQuery, setMusicQuery] = useState("");
   const [fetchingMusic, setFetchingMusic] = useState(false);
+  const [musicPickerOpen, setMusicPickerOpen] = useState(false);
+
+  const useMusicUrlForVideo = async (url: string) => {
+    const res = await fetch(`${API}/videos/${videoId}/fetch-music`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error(b?.detail || `Use track failed (${res.status})`);
+    }
+    await load();
+  };
+
+  const generateMusicForVideo = async (mood: string, secs: number) => {
+    const res = await fetch(`${API}/videos/${videoId}/generate-music`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: mood, seconds: secs }),
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error(b?.detail || `Generation failed (${res.status})`);
+    }
+    await load();
+  };
 
   const fetchVideoMusic = async () => {
     setError(null);
@@ -703,7 +731,19 @@ export default function VideoEditorPage() {
               >
                 {fetchingMusic ? "Fetching…" : "Fetch music track"}
               </button>
+              <button
+                onClick={() => setMusicPickerOpen((v) => !v)}
+                className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+              >
+                {musicPickerOpen ? "Close music library" : "🎵 Browse free tracks / Generate"}
+              </button>
             </div>
+            {musicPickerOpen && (
+              <MusicPicker
+                onUseUrl={(url) => useMusicUrlForVideo(url)}
+                onGenerate={(mood, secs) => generateMusicForVideo(mood, secs)}
+              />
+            )}
             <p className="mt-1 text-xs text-gray-400">
               Music loops automatically and ducks under narration. Re-render to hear changes.
             </p>

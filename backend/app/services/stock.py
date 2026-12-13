@@ -134,6 +134,61 @@ async def fetch_music_bytes(
     return None
 
 
+AUDIO_SUFFIXES = (".openverse.org", ".wikimedia.org", ".freesound.org", "pixabay.com", "archive.org")
+
+
+async def search_music(
+    query: str, limit: int = 12, *, _transport: httpx.AsyncBaseTransport | None = None
+) -> list[dict]:
+    """Search Openverse audio (CC0) tracks; returns [{title, creator, duration, url, license}]."""
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True, transport=_transport) as client:
+        resp = await client.get(
+            "https://api.openverse.org/v1/audio/",
+            params={"q": query or "documentary background music", "license": "cc0", "page_size": limit},
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(f"Music search failed ({resp.status_code}): {resp.text[:200]}")
+        results = resp.json().get("results") or []
+    tracks = []
+    for item in results:
+        if not item.get("url"):
+            continue
+        tracks.append(
+            {
+                "title": item.get("title") or "Untitled",
+                "creator": item.get("creator") or "",
+                "duration": item.get("duration"),
+                "url": item["url"],
+                "license": item.get("license") or "cc0",
+                "foreign_url": item.get("foreign_landing_url") or "",
+            }
+        )
+    return tracks
+
+
+async def fetch_music_bytes_by_url(
+    url: str, *, _transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str] | None:
+    """Download a specific track URL (host-allowlisted) for storage."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url or "")
+    host = (parsed.hostname or "").lower()
+    host_ok = any(host == s.lstrip(".") or host.endswith(s) for s in AUDIO_SUFFIXES)
+    if parsed.scheme != "https" or not host_ok:
+        raise ValueError("Only HTTPS downloads from trusted free-music hosts are allowed")
+    async with httpx.AsyncClient(timeout=180, transport=_transport, follow_redirects=True) as client:
+        resp = await client.get(url)
+        if resp.status_code != 200 or not resp.content:
+            raise RuntimeError(f"Music download failed ({resp.status_code})")
+        if len(resp.content) > 40 * 1024 * 1024:
+            raise RuntimeError("Music file too large (max 40 MB)")
+        ext = Path(parsed.path).suffix.lower()
+        if ext not in {".mp3", ".wav", ".ogg", ".m4a", ".flac"}:
+            ext = ".mp3"
+        return resp.content, ext
+
+
 async def fetch_photo_bytes(
     query: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None
 ) -> tuple[bytes, str] | None:

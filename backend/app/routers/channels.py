@@ -1,6 +1,7 @@
 """Channels router."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from pathlib import Path
 
@@ -14,7 +15,8 @@ from ..schemas import ChannelCreate, ChannelOut
 from ..services.claude_client import analyze_style_image
 from ..services.clone_ref import analyze_youtube_url
 from ..services.sarvam_tts import synthesize
-from ..services.stock import fetch_music_bytes
+from ..services.music_gen import generate_track
+from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..services.youtube_ref import fetch_transcript as fetch_youtube_transcript
 from ..storage import get_storage
 
@@ -123,7 +125,12 @@ async def fetch_channel_music(channel_id: int, payload: dict, db: AsyncSession =
         raise HTTPException(status_code=404, detail="Channel not found")
     query = str(payload.get("query") or "documentary background music instrumental").strip()
     try:
-        got = await fetch_music_bytes(query)
+        if payload.get("url"):
+            got = await fetch_music_bytes_by_url(str(payload["url"]))
+        else:
+            got = await fetch_music_bytes(query)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)[:300])
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e)[:300])
     if got is None:
@@ -131,6 +138,25 @@ async def fetch_channel_music(channel_id: int, payload: dict, db: AsyncSession =
     data, ext = got
     key = f"channels/{ch.id}/music{ext}"
     ch.music_url = get_storage().put_bytes(key, data, "audio/mpeg")
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/generate-music", response_model=ChannelOut)
+async def generate_channel_music(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Generate an original loopable underscore locally and set it as channel music."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    mood = str(payload.get("query") or payload.get("mood") or "calm documentary")
+    try:
+        seconds = int(payload.get("seconds") or 60)
+    except (TypeError, ValueError):
+        seconds = 60
+    data = await asyncio.to_thread(generate_track, mood, seconds)
+    key = f"channels/{ch.id}/music.wav"
+    ch.music_url = get_storage().put_bytes(key, data, "audio/wav")
     await db.commit()
     await db.refresh(ch)
     return ch

@@ -29,8 +29,9 @@ app.add_middleware(
 )
 
 # Routers
-from .routers import channels, files, jobs, scenes, videos  # noqa: E402
+from .routers import channels, files, jobs, music, scenes, videos  # noqa: E402
 
+app.include_router(music.router)
 app.include_router(channels.router)
 app.include_router(videos.router)
 app.include_router(scenes.router)
