@@ -16,6 +16,10 @@ class ChannelCreate(BaseModel):
     watermark_text: Optional[str] = None
     watermark_type: Optional[str] = None
     strip_watermark_pct: Optional[float] = None
+    overlay_type: Optional[str] = None
+    overlay_text: Optional[str] = None
+    overlay_image_url: Optional[str] = None
+    overlay_position: Optional[str] = None
     intro_text: Optional[str] = None
     subscribe_mid_text: Optional[str] = None
     subscribe_end_text: Optional[str] = None
@@ -54,6 +58,10 @@ class VideoOut(BaseModel):
     short_url: Optional[str] = None
     music_url: Optional[str] = None
     music_volume: Optional[float] = None
+    overlay_type: Optional[str] = None
+    overlay_text: Optional[str] = None
+    overlay_image_url: Optional[str] = None
+    overlay_position: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

@@ -68,12 +68,16 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
+    if "overlay_type" in payload and payload["overlay_type"] not in (None, "", "static", "scroll"):
+        raise HTTPException(status_code=400, detail="overlay_type must be 'static' or 'scroll'")
+    if "overlay_position" in payload and payload["overlay_position"] not in (None, "", "bottom-right", "bottom-left", "top-right", "top-left"):
+        raise HTTPException(status_code=400, detail="overlay_position is invalid")
     if "music_volume" in payload and payload["music_volume"] is not None:
         try:
             payload["music_volume"] = max(0.0, min(1.0, float(payload["music_volume"])))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="music_volume must be a number 0..1")
-    for field in ("script", "title", "description", "tags", "music_volume"):
+    for field in ("script", "title", "description", "tags", "music_volume", "overlay_type", "overlay_text", "overlay_position"):
         if field in payload:
             new_val = payload[field]
             # Guard: never overwrite a non-empty stored value with a blank
@@ -169,6 +173,69 @@ async def delete_video_music(video_id: int, db: AsyncSession = Depends(get_db)):
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     v.music_url = None
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.post("/{video_id}/scenes", response_model=SceneOut, status_code=201)
+async def add_scene(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Insert a new blank scene after `after_scene_id` (or at the end); renumbers the rest."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    result = await db.execute(select(Scene).where(Scene.video_id == video_id).order_by(Scene.order))
+    scenes = list(result.scalars().all())
+    idx = len(scenes)
+    after_id = payload.get("after_scene_id")
+    if after_id:
+        for i, s in enumerate(scenes):
+            if s.id == int(after_id):
+                idx = i + 1
+                break
+    for s in reversed(scenes[idx:]):
+        s.order += 1
+    new_scene = Scene(
+        video_id=video_id,
+        order=idx + 1,
+        narration=str(payload.get("narration") or ""),
+        visual_prompt=str(payload.get("visual_prompt") or "") or None,
+        motion=payload.get("motion") or None,
+        visual_kind=payload.get("visual_kind") or None,
+    )
+    db.add(new_scene)
+    await db.commit()
+    await db.refresh(new_scene)
+    return new_scene
+
+
+@router.post("/{video_id}/overlay-image", response_model=VideoOut)
+async def upload_video_overlay_image(
+    video_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+):
+    """Upload this video's static overlay (ad/promo) image."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported image type: {ext or '(none)'}")
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image too large (max 10 MB)")
+    key = f"videos/{v.id}/overlay{ext}"
+    v.overlay_image_url = get_storage().put_bytes(key, data, file.content_type or "image/png")
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.delete("/{video_id}/overlay-image", response_model=VideoOut)
+async def delete_video_overlay_image(video_id: int, db: AsyncSession = Depends(get_db)):
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    v.overlay_image_url = None
     await db.commit()
     await db.refresh(v)
     return v

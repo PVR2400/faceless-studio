@@ -172,6 +172,28 @@ def build_watermark_filter(text: str, motion: bool = False) -> str:
     )
 
 
+def build_ticker_filter(text: str) -> str:
+    """Scrolling ad/promo ticker along the bottom (right-to-left, wraps)."""
+    font_part = ""
+    for cand in _WATERMARK_FONT_CANDIDATES:
+        if Path(cand).exists():
+            font_part = f"fontfile={cand}:"
+            break
+    return (
+        f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=34:"
+        f"fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:alpha=0.95:"
+        f"x='w-mod(t*150,w+tw)':y='h-th-28'"
+    )
+
+
+OVERLAY_POSITIONS = {
+    "bottom-right": "W-w-24:H-h-24",
+    "bottom-left": "24:H-h-24",
+    "top-right": "W-w-24:24",
+    "top-left": "24:24",
+}
+
+
 def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
     """Add ducked music, normalise loudness, optionally burn subtitles."""
     music = proj / "music.mp3"
@@ -189,6 +211,9 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
         afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
 
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
+    overlay_type = (getattr(args, "overlay_type", "") or "").strip().lower()
+    overlay_text = (getattr(args, "overlay_text", "") or "").strip()
+    overlay_image = getattr(args, "overlay_image_path", None)
     video_chain = []
     if args.burn_subs and subs.exists():
         sub_path = subs.as_posix().replace(":", "\\:")
@@ -199,8 +224,22 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
         video_chain.append(
             build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
         )
-    if video_chain:
-        fg = f"{afg};[0:v]{','.join(video_chain)}[v]"
+    if overlay_type == "scroll" and overlay_text:
+        video_chain.append(build_ticker_filter(overlay_text))
+
+    use_overlay_image = bool(overlay_type == "static" and overlay_image)
+    if video_chain or use_overlay_image:
+        out_label = "vbase" if use_overlay_image else "v"
+        chain_str = ",".join(video_chain) if video_chain else "null"
+        fg = f"{afg};[0:v]{chain_str}[{out_label}]"
+        if use_overlay_image:
+            ov_idx = 2 if music.exists() else 1
+            inputs += ["-loop", "1", "-i", str(overlay_image)]
+            pos = OVERLAY_POSITIONS.get(
+                (getattr(args, "overlay_position", "") or "bottom-right").strip().lower(),
+                OVERLAY_POSITIONS["bottom-right"],
+            )
+            fg += f";[{ov_idx}:v]scale=320:-1[ov];[{out_label}][ov]overlay={pos}:format=auto[v]"
         vmap, vcodec = "[v]", ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
     else:
         fg = afg
@@ -232,6 +271,10 @@ def assemble(
     font: str = "Noto Sans Telugu",
     watermark_text: str = "",
     watermark_motion: bool = False,
+    overlay_type: str = "",
+    overlay_text: str = "",
+    overlay_image_path: str | None = None,
+    overlay_position: str = "bottom-right",
     crop_bottom_pct: float = 0.0,
     keep_temp: bool = False,
 ) -> dict:
@@ -283,6 +326,10 @@ def assemble(
     args.font = font
     args.watermark_text = watermark_text
     args.watermark_motion = watermark_motion
+    args.overlay_type = overlay_type
+    args.overlay_text = overlay_text
+    args.overlay_image_path = overlay_image_path
+    args.overlay_position = overlay_position
 
     final = finish(joined, proj, outdir, args)
     print(f"Done: {final}  ({total/60:.1f} min)")
@@ -312,6 +359,10 @@ def main():
     ap.add_argument("--watermark", default="", help="watermark text (white bold, bottom-right)")
     ap.add_argument("--watermark-motion", action="store_true", help="drift the watermark along the bottom")
     ap.add_argument("--crop-bottom", type=float, default=0.0, help="crop this fraction (0-0.4) off the bottom of every visual")
+    ap.add_argument("--overlay-type", choices=["", "static", "scroll"], default="")
+    ap.add_argument("--overlay-text", default="")
+    ap.add_argument("--overlay-image", default="")
+    ap.add_argument("--overlay-position", default="bottom-right")
     args = ap.parse_args()
 
     for tool in ("ffmpeg", "ffprobe"):
@@ -328,6 +379,10 @@ def main():
         watermark_text=args.watermark,
         watermark_motion=args.watermark_motion,
         crop_bottom_pct=args.crop_bottom,
+        overlay_type=args.overlay_type,
+        overlay_text=args.overlay_text,
+        overlay_image_path=args.overlay_image or None,
+        overlay_position=args.overlay_position,
         keep_temp=args.keep_temp,
     )
     print(f"Final: {result['final']}")

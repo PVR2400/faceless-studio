@@ -26,6 +26,10 @@ type Channel = {
   watermark_text?: string | null;
   watermark_type?: string | null;
   strip_watermark_pct?: number | null;
+  overlay_type?: string | null;
+  overlay_text?: string | null;
+  overlay_image_url?: string | null;
+  overlay_position?: string | null;
   intro_text?: string | null;
   subscribe_mid_text?: string | null;
   subscribe_end_text?: string | null;
@@ -259,6 +263,53 @@ export default function ChannelsPage() {
     });
     if (res.ok) await load();
     else setError(`Save failed (${res.status})`);
+  };
+
+  const [ovDrafts, setOvDrafts] = useState<
+    Record<number, { type: string; text: string; pos: string }>
+  >({});
+
+  const ovOf = (ch: Channel) =>
+    ovDrafts[ch.id] ?? {
+      type: ch.overlay_type || "",
+      text: ch.overlay_text || "",
+      pos: ch.overlay_position || "bottom-right",
+    };
+
+  const saveOverlay = async (ch: Channel) => {
+    const o = ovOf(ch);
+    setError(null);
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        overlay_type: o.type || null,
+        overlay_text: o.text.trim() || null,
+        overlay_position: o.pos,
+      }),
+    });
+    if (res.ok) await load();
+    else setError(`Overlay save failed (${res.status})`);
+  };
+
+  const uploadChannelOverlay = async (ch: Channel, file: File) => {
+    setError(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API}/channels/${ch.id}/overlay-image`, {
+      method: "POST",
+      body: fd,
+    });
+    if (res.ok) await load();
+    else setError(`Upload failed (${res.status})`);
+  };
+
+  const removeChannelOverlay = async (ch: Channel) => {
+    const res = await fetch(`${API}/channels/${ch.id}/overlay-image`, {
+      method: "DELETE",
+    });
+    if (res.ok) await load();
+    else setError(`Remove failed (${res.status})`);
   };
 
   const saveWatermark = async (ch: Channel) => {
@@ -729,6 +780,71 @@ export default function ChannelsPage() {
                 >
                   Save intro/subscribe notes
                 </button>
+              </div>
+
+              <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
+                <p className="text-sm font-medium">
+                  📢 On-screen ad / promo{" "}
+                  <span className="font-normal text-gray-400">
+                    (default for renders — overridable per video at render time)
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    className="rounded-lg border border-gray-300 p-2 text-sm"
+                    value={ovOf(ch).type}
+                    onChange={(e) =>
+                      setOvDrafts((prev) => ({ ...prev, [ch.id]: { ...ovOf(ch), type: e.target.value } }))
+                    }
+                  >
+                    <option value="">Off</option>
+                    <option value="static">🖼 Static image</option>
+                    <option value="scroll">📢 Scrolling text</option>
+                  </select>
+                  {ovOf(ch).type === "scroll" && (
+                    <input
+                      className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                      placeholder="Subscribe for daily stories • New video every day 7 PM"
+                      value={ovOf(ch).text}
+                      onChange={(e) =>
+                        setOvDrafts((prev) => ({ ...prev, [ch.id]: { ...ovOf(ch), text: e.target.value } }))
+                      }
+                    />
+                  )}
+                  {ovOf(ch).type === "static" && (
+                    <>
+                      <select
+                        className="rounded-lg border border-gray-300 p-2 text-sm"
+                        value={ovOf(ch).pos}
+                        onChange={(e) =>
+                          setOvDrafts((prev) => ({ ...prev, [ch.id]: { ...ovOf(ch), pos: e.target.value } }))
+                        }
+                      >
+                        <option value="bottom-right">Bottom right</option>
+                        <option value="bottom-left">Bottom left</option>
+                        <option value="top-right">Top right</option>
+                        <option value="top-left">Top left</option>
+                      </select>
+                      {ch.overlay_image_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={absUrl(ch.overlay_image_url)} alt="Overlay" className="h-10 rounded border object-contain" />
+                      )}
+                      <label className="cursor-pointer rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
+                        {ch.overlay_image_url ? "Replace image" : "Upload image"}
+                        <input type="file" accept="image/*" className="hidden"
+                          onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadChannelOverlay(ch, f); e.target.value = ""; }} />
+                      </label>
+                      {ch.overlay_image_url && (
+                        <button onClick={() => removeChannelOverlay(ch)} className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50">
+                          Remove image
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button onClick={() => saveOverlay(ch)} className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
+                    Save overlay default
+                  </button>
+                </div>
               </div>
 
               <div className="mt-3 space-y-3 rounded-md border bg-gray-50 p-3">

@@ -151,6 +151,20 @@ async def _run_render_job(job_id: int) -> None:
             watermark_text = (channel.watermark_text or "").strip() if channel else ""
             watermark_motion = bool(channel and channel.watermark_type == "motion")
             strip_pct = (channel.strip_watermark_pct or 0.0) if channel else 0.0
+            ov_type = (video.overlay_type or (channel.overlay_type if channel else None) or "").strip().lower()
+            ov_text = (video.overlay_text or (channel.overlay_text if channel else "") or "").strip()
+            ov_position = video.overlay_position or (channel.overlay_position if channel else "") or "bottom-right"
+            ov_image_path = None
+            if ov_type == "static":
+                ov_url = video.overlay_image_url or (channel.overlay_image_url if channel else None)
+                if ov_url:
+                    ov_image_path = str(tmpdir / "overlay.png")
+                    _localize(storage, ov_url, Path(ov_image_path))
+                    await _log(session, job, f"Overlay image: {ov_url} ({ov_position})")
+                else:
+                    await _log(session, job, "Overlay(static) requested but no image set — skipping")
+            elif ov_type == "scroll" and ov_text:
+                await _log(session, job, f"Overlay ticker: {ov_text!r}")
             if strip_pct:
                 await _log(session, job, f"Stripping bottom {strip_pct:.0%} from visuals (provider watermarks)")
             if watermark_text:
@@ -174,6 +188,10 @@ async def _run_render_job(job_id: int) -> None:
                     watermark_text=watermark_text,
                     watermark_motion=watermark_motion,
                     crop_bottom_pct=strip_pct,
+                    overlay_type=ov_type,
+                    overlay_text=ov_text,
+                    overlay_image_path=ov_image_path,
+                    overlay_position=ov_position,
                 )
             tail = "\n".join(buf.getvalue().splitlines()[-30:])
             if tail:

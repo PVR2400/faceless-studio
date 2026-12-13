@@ -45,6 +45,12 @@ def _validate_voice_fields(payload: dict) -> None:
     strip_pct = payload.get("strip_watermark_pct")
     if strip_pct is not None and not (0.0 <= float(strip_pct) <= 0.3):
         raise HTTPException(status_code=400, detail="strip_watermark_pct must be between 0 and 0.3")
+    ov_type = payload.get("overlay_type")
+    if ov_type not in (None, "", "static", "scroll"):
+        raise HTTPException(status_code=400, detail="overlay_type must be 'static' or 'scroll'")
+    ov_pos = payload.get("overlay_position")
+    if ov_pos not in (None, "", "bottom-right", "bottom-left", "top-right", "top-left"):
+        raise HTTPException(status_code=400, detail="overlay_position is invalid")
 
 
 @router.post("", response_model=ChannelOut, status_code=201)
@@ -61,6 +67,10 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         watermark_text=payload.watermark_text,
         watermark_type=payload.watermark_type,
         strip_watermark_pct=payload.strip_watermark_pct,
+        overlay_type=payload.overlay_type,
+        overlay_text=payload.overlay_text,
+        overlay_image_url=payload.overlay_image_url,
+        overlay_position=payload.overlay_position,
         intro_text=payload.intro_text,
         subscribe_mid_text=payload.subscribe_mid_text,
         subscribe_end_text=payload.subscribe_end_text,
@@ -86,7 +96,7 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     _validate_voice_fields(payload)
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt"):
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "overlay_type", "overlay_text", "overlay_image_url", "overlay_position", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()
@@ -119,6 +129,38 @@ async def delete_channel_music(channel_id: int, db: AsyncSession = Depends(get_d
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     ch.music_url = None
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.post("/{channel_id}/overlay-image", response_model=ChannelOut)
+async def upload_channel_overlay_image(
+    channel_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)
+):
+    """Upload the channel's default static overlay (ad/promo) image."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported image type: {ext or '(none)'}")
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image too large (max 10 MB)")
+    key = f"channels/{ch.id}/overlay{ext}"
+    ch.overlay_image_url = get_storage().put_bytes(key, data, file.content_type or "image/png")
+    await db.commit()
+    await db.refresh(ch)
+    return ch
+
+
+@router.delete("/{channel_id}/overlay-image", response_model=ChannelOut)
+async def delete_channel_overlay_image(channel_id: int, db: AsyncSession = Depends(get_db)):
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    ch.overlay_image_url = None
     await db.commit()
     await db.refresh(ch)
     return ch

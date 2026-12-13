@@ -26,6 +26,10 @@ type Video = {
   music_url?: string | null;
   music_volume?: number | null;
   thumbnail_url?: string | null;
+  overlay_type?: string | null;
+  overlay_text?: string | null;
+  overlay_image_url?: string | null;
+  overlay_position?: string | null;
 };
 
 type SeoMeta = { titles: string[]; description: string; tags: string[] };
@@ -117,10 +121,18 @@ export default function VideoEditorPage() {
       fetch(`${API}/channels`)
         .then((r) => (r.ok ? r.json() : []))
         .then((chs) => {
-          const ch = (chs as Array<{ id: number; music_url?: string | null }>).find(
-            (x) => x.id === detail.video.channel_id
-          );
+          const ch = (
+            chs as Array<{
+              id: number; music_url?: string | null;
+              overlay_type?: string | null; overlay_text?: string | null;
+              overlay_image_url?: string | null; overlay_position?: string | null;
+            }>
+          ).find((x) => x.id === detail.video.channel_id);
           setChannelMusicUrl(ch?.music_url ?? null);
+          setChannelOverlay({
+            type: ch?.overlay_type, text: ch?.overlay_text,
+            image_url: ch?.overlay_image_url, position: ch?.overlay_position,
+          });
         })
         .catch(() => {});
       if (!scriptDirtyRef.current) {
@@ -351,6 +363,9 @@ export default function VideoEditorPage() {
     }
   };
   const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
+  const [channelOverlay, setChannelOverlay] = useState<{
+    type?: string | null; text?: string | null; image_url?: string | null; position?: string | null;
+  }>({});
   const [musicVolPct, setMusicVolPct] = useState<number | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
 
@@ -449,6 +464,76 @@ export default function VideoEditorPage() {
     const res = await fetch(`${API}/jobs/${jobId}/stop`, { method: "POST" });
     if (res.ok) await load();
     else setError(`Stop failed (${res.status})`);
+  };
+
+  const [renderModalOpen, setRenderModalOpen] = useState(false);
+  const [ovType, setOvType] = useState("none");
+  const [ovText, setOvText] = useState("");
+  const [ovPosition, setOvPosition] = useState("bottom-right");
+  const [ovUploading, setOvUploading] = useState(false);
+
+  const openRenderModal = () => {
+    if (!data) return;
+    setOvType(data.video.overlay_type || channelOverlay.type || "none");
+    setOvText(data.video.overlay_text || channelOverlay.text || "");
+    setOvPosition(data.video.overlay_position || channelOverlay.position || "bottom-right");
+    setRenderModalOpen(true);
+  };
+
+  const uploadOverlayImage = async (file: File) => {
+    setError(null);
+    setOvUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${API}/videos/${videoId}/overlay-image`, {
+        method: "POST",
+        body: fd,
+      });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setOvUploading(false);
+    }
+  };
+
+  const confirmRender = async () => {
+    setError(null);
+    const patchRes = await fetch(`${API}/videos/${videoId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        overlay_type: ovType === "none" ? null : ovType,
+        overlay_text: ovText.trim() || null,
+        overlay_position: ovPosition,
+      }),
+    });
+    if (!patchRes.ok) {
+      setError(`Overlay save failed (${patchRes.status})`);
+      return;
+    }
+    setRenderModalOpen(false);
+    await renderVideo();
+  };
+
+  const addSceneAfter = async (afterSceneId?: number) => {
+    setError(null);
+    const res = await fetch(`${API}/videos/${videoId}/scenes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ after_scene_id: afterSceneId ?? null }),
+    });
+    if (res.ok) await load();
+    else setError(`Add scene failed (${res.status})`);
+  };
+
+  const removeScene = async (scene: Scene) => {
+    if (!confirm(`Remove scene ${scene.order}? Its audio/visual will be deleted.`)) return;
+    const res = await fetch(`${API}/scenes/${scene.id}`, { method: "DELETE" });
+    if (res.ok) await load();
+    else setError(`Remove failed (${res.status})`);
   };
 
   const renderVideo = async () => {
@@ -628,7 +713,7 @@ export default function VideoEditorPage() {
             Generate voice
           </button>
           <button
-            onClick={renderVideo}
+            onClick={openRenderModal}
             className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
           >
             Render video
@@ -951,6 +1036,12 @@ export default function VideoEditorPage() {
               >
                 Generate all (AI)
               </button>
+              <button
+                onClick={() => addSceneAfter(undefined)}
+                className="rounded-md border px-4 py-2 hover:bg-gray-100"
+              >
+                ➕ Add scene at end
+              </button>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
@@ -1234,10 +1325,147 @@ export default function VideoEditorPage() {
                       <span className="text-sm text-green-600">Saved ✓</span>
                     )}
                   </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+                    <button
+                      onClick={() => addSceneAfter(scene.id)}
+                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                    >
+                      ➕ Add scene below
+                    </button>
+                    <button
+                      onClick={() => removeScene(scene)}
+                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                    >
+                      🗑 Remove scene
+                    </button>
+                    <span className="text-xs text-gray-400">
+                      New scenes start blank — write narration, then voice + visual.
+                    </span>
+                  </div>
                 </div>
               );
             })
           )}
+        </div>
+      )}
+
+      {renderModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setRenderModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">🎬 Render video</h2>
+              <p className="text-sm text-gray-500">
+                Optional on-screen ad/promo for this render — defaults come from your channel settings.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {(
+                [
+                  ["none", "No overlay", "Clean video, nothing added"],
+                  ["static", "🖼 Static image", "Logo / ad image pinned on screen"],
+                  ["scroll", "📢 Scrolling text", "Ticker crawling along the bottom"],
+                ] as const
+              ).map(([val, label, desc]) => (
+                <label
+                  key={val}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                    ovType === val
+                      ? "border-indigo-400 bg-indigo-50"
+                      : "border-gray-200 hover:bg-gray-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="ovtype"
+                    checked={ovType === val}
+                    onChange={() => setOvType(val)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block text-sm font-bold text-slate-800">{label}</span>
+                    <span className="block text-xs text-gray-400">{desc}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {ovType === "scroll" && (
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-slate-700">
+                  Scrolling text
+                </label>
+                <input
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm"
+                  placeholder="e.g. Subscribe for daily stories • New video every day 7 PM"
+                  value={ovText}
+                  onChange={(e) => setOvText(e.target.value)}
+                />
+              </div>
+            )}
+
+            {ovType === "static" && (
+              <div className="space-y-2">
+                {(data.video.overlay_image_url || channelOverlay.image_url) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={absUrl(data.video.overlay_image_url || channelOverlay.image_url)}
+                    alt="Overlay"
+                    className="h-24 rounded-lg border object-contain"
+                  />
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
+                    {ovUploading ? "Uploading…" : "Upload overlay image"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadOverlayImage(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <select
+                    className="rounded-lg border border-gray-300 p-2 text-sm"
+                    value={ovPosition}
+                    onChange={(e) => setOvPosition(e.target.value)}
+                  >
+                    <option value="bottom-right">Bottom right</option>
+                    <option value="bottom-left">Bottom left</option>
+                    <option value="top-right">Top right</option>
+                    <option value="top-left">Top left</option>
+                  </select>
+                </div>
+                <p className="text-xs text-gray-400">
+                  Shown at ~320px wide. Upload a transparent PNG logo/ad for best results.
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                onClick={() => setRenderModalOpen(false)}
+                className="rounded-xl border px-4 py-2 text-sm font-semibold hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmRender}
+                className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+              >
+                🎬 Render with overlay
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

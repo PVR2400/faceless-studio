@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
@@ -37,6 +38,31 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
     await db.commit()
     await db.refresh(s)
     return s
+
+
+@router.delete("/{scene_id}", status_code=204)
+async def delete_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
+    """Remove a scene, delete its stored media, and renumber following scenes."""
+    s = await db.get(Scene, scene_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    video_id, order = s.video_id, s.order
+    storage = get_storage()
+    for url in (s.audio_url, s.visual_url):
+        if url:
+            try:
+                key = url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
+                storage.delete(key)
+            except Exception:
+                pass
+    await db.delete(s)
+    result = await db.execute(
+        select(Scene).where(Scene.video_id == video_id, Scene.order > order).order_by(Scene.order)
+    )
+    for nxt in result.scalars().all():
+        nxt.order -= 1
+    await db.commit()
+    return None
 
 
 @router.post("/{scene_id}/visual", response_model=SceneOut)

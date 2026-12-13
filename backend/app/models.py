@@ -22,6 +22,10 @@ class Channel(Base):
     watermark_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
     watermark_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | motion
     strip_watermark_pct: Mapped[float | None] = mapped_column(nullable=True)  # bottom crop fraction at render
+    overlay_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | scroll
+    overlay_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    overlay_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    overlay_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
     intro_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     subscribe_mid_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     subscribe_end_text: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -54,6 +58,10 @@ class Video(Base):
     short_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     music_volume: Mapped[float | None] = mapped_column(nullable=True)
+    overlay_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | scroll
+    overlay_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    overlay_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    overlay_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
