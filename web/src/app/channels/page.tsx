@@ -25,6 +25,7 @@ type Channel = {
   music_url?: string | null;
   watermark_text?: string | null;
   watermark_type?: string | null;
+  strip_watermark_pct?: number | null;
   style_transcript?: string | null;
   style_image_url?: string | null;
   style_image_desc?: string | null;
@@ -93,7 +94,9 @@ export default function ChannelsPage() {
   const [modelDrafts, setModelDrafts] = useState<Record<number, string>>({});
   const [paceDrafts, setPaceDrafts] = useState<Record<number, number>>({});
   const [previewingKey, setPreviewingKey] = useState<string | null>(null);
-  const [wmDrafts, setWmDrafts] = useState<Record<number, { text: string; type: string }>>({});
+  const [wmDrafts, setWmDrafts] = useState<
+    Record<number, { text: string; type: string; strip: string }>
+  >({});
   const [transcriptDrafts, setTranscriptDrafts] = useState<Record<number, string>>({});
   const [ytUrlDrafts, setYtUrlDrafts] = useState<Record<number, string>>({});
   const [musicQueryDrafts, setMusicQueryDrafts] = useState<Record<number, string>>({});
@@ -222,7 +225,11 @@ export default function ChannelsPage() {
   };
 
   const wmOf = (ch: Channel) =>
-    wmDrafts[ch.id] ?? { text: ch.watermark_text || "", type: ch.watermark_type || "" };
+    wmDrafts[ch.id] ?? {
+      text: ch.watermark_text || "",
+      type: ch.watermark_type || "",
+      strip: ch.strip_watermark_pct ? String(ch.strip_watermark_pct) : "",
+    };
 
   const saveWatermark = async (ch: Channel) => {
     const wm = wmOf(ch);
@@ -233,6 +240,7 @@ export default function ChannelsPage() {
       body: JSON.stringify({
         watermark_text: wm.text.trim() || null,
         watermark_type: wm.type || null,
+        strip_watermark_pct: wm.strip === "" ? null : Number(wm.strip),
       }),
     });
     if (res.ok) await load();
@@ -617,6 +625,22 @@ export default function ChannelsPage() {
                     <option value="static">Static (fixed)</option>
                     <option value="motion">Motion (drifting)</option>
                   </select>
+                  <select
+                    className="rounded-lg border border-gray-300 p-2 text-sm"
+                    value={wmOf(ch).strip}
+                    onChange={(e) =>
+                      setWmDrafts((prev) => ({
+                        ...prev,
+                        [ch.id]: { ...wmOf(ch), strip: e.target.value },
+                      }))
+                    }
+                    title="Crop this much off the bottom of every visual at render to strip provider watermarks"
+                  >
+                    <option value="">No stripping</option>
+                    <option value="0.08">Strip bottom 8%</option>
+                    <option value="0.12">Strip bottom 12%</option>
+                    <option value="0.15">Strip bottom 15%</option>
+                  </select>
                   <button
                     onClick={() => saveWatermark(ch)}
                     className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
@@ -627,6 +651,7 @@ export default function ChannelsPage() {
                 <p className="mt-1 text-xs text-gray-400">
                   White bold text at the bottom of every render — recognizable, hard to crop out.
                   Pick ONE style: fixed, or drifting along the bottom edge.
+                  Stripping crops the bottom of source visuals at render (removes provider watermarks there).
                 </p>
               </div>
 

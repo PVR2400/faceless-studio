@@ -21,6 +21,7 @@ class Channel(Base):
     music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     watermark_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
     watermark_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | motion
+    strip_watermark_pct: Mapped[float | None] = mapped_column(nullable=True)  # bottom crop fraction at render
     style_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     style_image_desc: Mapped[str | None] = mapped_column(Text, nullable=True)

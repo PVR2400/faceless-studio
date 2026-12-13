@@ -78,22 +78,30 @@ def duration(path: Path) -> float:
     return float(out.strip())
 
 
-def motion_filter(motion: str, frames: int) -> str:
+def _strip_segment(crop_bottom_pct: float) -> str:
+    """Filter segment removing a bottom watermark band, then rescaling to 1080p."""
+    p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))
+    if p <= 0:
+        return ""
+    return f",crop=iw:ih*{1.0 - p:.3f}:0:0,scale={W}:{H}"
+
+
+def motion_filter(motion: str, frames: int, crop_bottom_pct: float = 0.0) -> str:
     """Ken Burns move on a still image. Upscale first so the motion is smooth."""
     z_step = 0.15 / frames  # total 15% zoom over the scene
     pre = f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},"
     if motion == "zoom_in":
         zp = f"zoompan=z='1+{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
     elif motion == "zoom_out":
-        zp = f"zoompan=z='1.15-{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+        zp = f"zoompan=z='1.15-{z_step}*on':x='iw/2-iw/zoom/2'"
     elif motion == "pan_right":
         zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*on/{frames}':y='ih/2-ih/zoom/2'"
     else:  # pan_left
         zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-ih/zoom/2'"
-    return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
+    return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p"
 
 
-def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int):
+def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bottom_pct: float = 0.0):
     visual = proj / scene["visual"]
     audio = proj / scene["audio"]
     for f in (visual, audio):
@@ -108,7 +116,7 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int):
 
     if visual.suffix.lower() in VIDEO_EXT:
         vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-              f"fps={FPS},format=yuv420p")
+              f"fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p")
         cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
                "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, *afilter,
                "-t", f"{dur:.3f}", *enc, str(out)]
@@ -116,7 +124,7 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int):
         motion = scene.get("motion") or MOTIONS[idx % len(MOTIONS)]
         cmd = ["ffmpeg", "-y", "-i", str(visual), "-i", str(audio),
                "-map", "0:v:0", "-map", "1:a:0",
-               "-vf", motion_filter(motion, frames), *afilter,
+               "-vf", motion_filter(motion, frames, crop_bottom_pct), *afilter,
                "-t", f"{dur:.3f}", *enc, str(out)]
     run(cmd)
     return out, dur
@@ -224,6 +232,7 @@ def assemble(
     font: str = "Noto Sans Telugu",
     watermark_text: str = "",
     watermark_motion: bool = False,
+    crop_bottom_pct: float = 0.0,
     keep_temp: bool = False,
 ) -> dict:
     """
@@ -239,6 +248,8 @@ def assemble(
         watermark_text: White bold watermark text (empty = none).
         watermark_motion: If True the watermark drifts along the bottom;
             otherwise it stays static (bottom-right).
+        crop_bottom_pct: Fraction (0-0.4) of the bottom cropped from every
+            scene visual before scaling — strips provider watermarks.
         keep_temp: If True, don't delete the temp render directory.
 
     Returns:
@@ -253,7 +264,7 @@ def assemble(
     print(f"Rendering {len(scenes_data)} scenes...")
     files, total = [], 0.0
     for i, sc in enumerate(scenes_data):
-        f, d = render_scene(proj, sc, i, tmp, crf)
+        f, d = render_scene(proj, sc, i, tmp, crf, crop_bottom_pct)
         files.append(f)
         total += d
         print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)")
@@ -300,6 +311,7 @@ def main():
     ap.add_argument("--keep-temp", action="store_true")
     ap.add_argument("--watermark", default="", help="watermark text (white bold, bottom-right)")
     ap.add_argument("--watermark-motion", action="store_true", help="drift the watermark along the bottom")
+    ap.add_argument("--crop-bottom", type=float, default=0.0, help="crop this fraction (0-0.4) off the bottom of every visual")
     args = ap.parse_args()
 
     for tool in ("ffmpeg", "ffprobe"):
@@ -315,6 +327,7 @@ def main():
         font=args.font,
         watermark_text=args.watermark,
         watermark_motion=args.watermark_motion,
+        crop_bottom_pct=args.crop_bottom,
         keep_temp=args.keep_temp,
     )
     print(f"Final: {result['final']}")

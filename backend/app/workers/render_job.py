@@ -150,6 +150,9 @@ async def _run_render_job(job_id: int) -> None:
                 )
             watermark_text = (channel.watermark_text or "").strip() if channel else ""
             watermark_motion = bool(channel and channel.watermark_type == "motion")
+            strip_pct = (channel.strip_watermark_pct or 0.0) if channel else 0.0
+            if strip_pct:
+                await _log(session, job, f"Stripping bottom {strip_pct:.0%} from visuals (provider watermarks)")
             if watermark_text:
                 await _log(
                     session, job,
@@ -170,6 +173,7 @@ async def _run_render_job(job_id: int) -> None:
                     music_volume=music_volume,
                     watermark_text=watermark_text,
                     watermark_motion=watermark_motion,
+                    crop_bottom_pct=strip_pct,
                 )
             tail = "\n".join(buf.getvalue().splitlines()[-30:])
             if tail:

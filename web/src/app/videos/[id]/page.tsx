@@ -25,7 +25,10 @@ type Video = {
   short_url?: string | null;
   music_url?: string | null;
   music_volume?: number | null;
+  thumbnail_url?: string | null;
 };
+
+type SeoMeta = { titles: string[]; description: string; tags: string[] };
 
 type Scene = {
   id: number;
@@ -147,6 +150,63 @@ export default function VideoEditorPage() {
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
   }, [busy, load]);
+
+  const [seoMeta, setSeoMeta] = useState<SeoMeta | null>(null);
+  const [seoBusy, setSeoBusy] = useState(false);
+  const [thumbPrompt, setThumbPrompt] = useState("");
+  const [thumbBusy, setThumbBusy] = useState(false);
+
+  const generateSeo = async () => {
+    setError(null);
+    setSeoBusy(true);
+    try {
+      const res = await fetch(`${API}/videos/${videoId}/generate-metadata`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `SEO generation failed (${res.status})`);
+      }
+      setSeoMeta(await res.json());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "SEO generation failed");
+    } finally {
+      setSeoBusy(false);
+    }
+  };
+
+  const applyTitle = (t: string) => {
+    scriptDirtyRef.current = true;
+    setDTitle(t);
+  };
+
+  const applyDescription = () => {
+    if (!seoMeta) return;
+    scriptDirtyRef.current = true;
+    setDDescription(seoMeta.description);
+    setDTags(seoMeta.tags.join(", "));
+  };
+
+  const generateThumbnail = async () => {
+    setError(null);
+    setThumbBusy(true);
+    try {
+      const res = await fetch(`${API}/videos/${videoId}/generate-thumbnail`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: thumbPrompt || undefined }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Thumbnail failed (${res.status})`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Thumbnail generation failed");
+    } finally {
+      setThumbBusy(false);
+    }
+  };
 
   const saveScript = async () => {
     setSavedMsg(null);
@@ -657,9 +717,86 @@ export default function VideoEditorPage() {
             }
           />
           <Button onClick={saveScript}>Save script</Button>
+
+          <div className="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-slate-800">🚀 Viral titles + SEO</span>
+              <button
+                onClick={generateSeo}
+                disabled={seoBusy}
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+              >
+                {seoBusy ? "Writing…" : "✨ Generate titles + description"}
+              </button>
+              <span className="text-xs text-gray-400">Click a title to use it, then Save script.</span>
+            </div>
+            {seoMeta && (
+              <>
+                <div className="space-y-1.5">
+                  {seoMeta.titles.map((t, i) => (
+                    <button
+                      key={i}
+                      onClick={() => applyTitle(t)}
+                      className={`block w-full rounded-lg border px-3 py-2 text-left text-sm transition hover:bg-white ${
+                        dTitle === t
+                          ? "border-indigo-400 bg-white font-bold text-indigo-700"
+                          : "border-gray-200 bg-white/70 text-slate-800"
+                      }`}
+                    >
+                      {i + 1}. {t}
+                    </button>
+                  ))}
+                </div>
+                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed text-slate-700">
+                  {seoMeta.description}
+                </pre>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={applyDescription}
+                    className="rounded-lg border px-3 py-1.5 text-sm font-semibold hover:bg-white"
+                  >
+                    Apply description + tags
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    Tags: {seoMeta.tags.join(", ")}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       ) : tab === "output" ? (
         <div className="space-y-4 rounded-lg border bg-white p-4 shadow-sm">
+          <div className="rounded-md border bg-gray-50 p-3">
+            <p className="mb-2 text-sm font-medium">🖼️ Thumbnail</p>
+            {video.thumbnail_url && (
+              <div className="mb-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={absUrl(video.thumbnail_url)} alt="Thumbnail" className="w-full max-w-md rounded-lg shadow" />
+                <a href={absUrl(video.thumbnail_url)} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-blue-600 underline">
+                  Open full size
+                </a>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
+                value={thumbPrompt}
+                onChange={(e) => setThumbPrompt(e.target.value)}
+              />
+              <button
+                onClick={generateThumbnail}
+                disabled={thumbBusy}
+                className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+              >
+                {thumbBusy ? "Composing…" : "✨ Generate thumbnail"}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-gray-400">
+              Bold title text over the base image, 1280×720 — ready for YouTube.
+            </p>
+          </div>
           <div className="rounded-md border bg-gray-50 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">🎵 Background music:</span>

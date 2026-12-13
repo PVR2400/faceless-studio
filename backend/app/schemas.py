@@ -15,6 +15,7 @@ class ChannelCreate(BaseModel):
     music_url: Optional[str] = None
     watermark_text: Optional[str] = None
     watermark_type: Optional[str] = None
+    strip_watermark_pct: Optional[float] = None
     style_transcript: Optional[str] = None
     style_image_url: Optional[str] = None
     style_image_desc: Optional[str] = None

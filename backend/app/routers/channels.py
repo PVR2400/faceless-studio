@@ -42,11 +42,14 @@ def _validate_voice_fields(payload: dict) -> None:
     wm_type = payload.get("watermark_type")
     if wm_type not in (None, "", "static", "motion"):
         raise HTTPException(status_code=400, detail="watermark_type must be 'static' or 'motion'")
+    strip_pct = payload.get("strip_watermark_pct")
+    if strip_pct is not None and not (0.0 <= float(strip_pct) <= 0.3):
+        raise HTTPException(status_code=400, detail="strip_watermark_pct must be between 0 and 0.3")
 
 
 @router.post("", response_model=ChannelOut, status_code=201)
 async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_db)):
-    _validate_voice_fields({"tts_model": payload.tts_model, "tts_pace": payload.tts_pace})
+    _validate_voice_fields({"tts_model": payload.tts_model, "tts_pace": payload.tts_pace, "watermark_type": payload.watermark_type, "strip_watermark_pct": payload.strip_watermark_pct})
     ch = Channel(
         name=payload.name,
         language=payload.language,
@@ -57,6 +60,7 @@ async def create_channel(payload: ChannelCreate, db: AsyncSession = Depends(get_
         music_url=payload.music_url,
         watermark_text=payload.watermark_text,
         watermark_type=payload.watermark_type,
+        strip_watermark_pct=payload.strip_watermark_pct,
         style_transcript=payload.style_transcript,
         style_image_desc=payload.style_image_desc,
         style_prompt=payload.style_prompt,
@@ -79,7 +83,7 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
     _validate_voice_fields(payload)
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "style_prompt"):
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "style_prompt"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()

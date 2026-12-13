@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..db import get_db
-from ..models import Job, Scene, Video
+from ..models import Channel, Job, Scene, Video
 from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
+from ..services.claude_client import generate_seo_metadata
 from ..services.music_gen import generate_track
+from ..services.thumbnail import compose_thumbnail, generate_base_image
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
 
@@ -167,6 +169,64 @@ async def delete_video_music(video_id: int, db: AsyncSession = Depends(get_db)):
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     v.music_url = None
+    await db.commit()
+    await db.refresh(v)
+    return v
+
+
+@router.post("/{video_id}/generate-metadata")
+async def generate_metadata(video_id: int, db: AsyncSession = Depends(get_db)):
+    """Generate viral title options + SEO description/hashtags (not auto-applied)."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    channel = await db.get(Channel, v.channel_id)
+    try:
+        result = await generate_seo_metadata(
+            topic=v.topic,
+            script=v.script or "",
+            language=channel.language if channel else "te-IN",
+            channel_name=channel.name if channel else "",
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:300])
+    return result.model_dump()
+
+
+@router.post("/{video_id}/generate-thumbnail", response_model=VideoOut)
+async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Compose a 1280x720 thumbnail: AI/first-visual base + bold title overlay."""
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    prompt = str(payload.get("prompt") or "").strip()
+    try:
+        if prompt:
+            base = await generate_base_image(prompt)
+        else:
+            result = await db.execute(
+                select(Scene)
+                .where(Scene.video_id == video_id, Scene.visual_url.is_not(None))
+                .order_by(Scene.order)
+                .limit(1)
+            )
+            scene = result.scalar_one_or_none()
+            if not scene:
+                raise HTTPException(
+                    status_code=400,
+                    detail="No scene visual yet — fetch/generate a visual first, or enter a thumbnail prompt",
+                )
+            key = scene.visual_url.split("/files/", 1)[-1] if "/files/" in scene.visual_url else scene.visual_url.lstrip("/")
+            base = get_storage().read_bytes(key)
+        thumb = await compose_thumbnail(base, v.title or v.topic)
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)[:300])
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:300])
+    key = f"videos/{v.id}/thumbnail.jpg"
+    v.thumbnail_url = get_storage().put_bytes(key, thumb, "image/jpeg")
     await db.commit()
     await db.refresh(v)
     return v

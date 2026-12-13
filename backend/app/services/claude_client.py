@@ -127,6 +127,75 @@ async def analyze_style_image(image_bytes: bytes, mime_type: str = "image/png") 
     return desc
 
 
+class SeoResult(BaseModel):
+    titles: list[str]
+    description: str
+    tags: list[str]
+
+
+SEO_SYSTEM = """You are a YouTube SEO strategist for faceless documentary/explainer videos.
+
+Titles (give exactly 5):
+- Mix: 3 in the video's language (native script), 2 in English.
+- Curiosity-gap + concrete stakes: numbers, extremes, named entities, open loops ("what happened next").
+- Under 60 characters each. Power words allowed; never false/misleading clickbait.
+- No ALL-CAPS shouting, no emoji spam (at most one emoji in one title).
+
+Description (video language, ~150-220 words):
+- First 2 lines: hook + primary keywords (these appear in search results).
+- Body: expand the topic with searchable keywords naturally; mention key names/numbers from the script.
+- End with: a subscribe invitation line, then 10-15 hashtags on their own last line(s).
+- Plain text with line breaks; no markdown tables.
+
+Tags: 10-15 short searchable phrases (mixed video language + English), lowercase, no '#'."""
+
+
+async def generate_seo_metadata(
+    topic: str,
+    script: str,
+    language: str = "te-IN",
+    channel_name: str = "",
+) -> SeoResult:
+    """Generate viral title options + SEO description/tags for a video."""
+    client = _make_client()
+    language_name = LANGUAGE_NAMES.get(language, language)
+    response = await client.messages.parse(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=4000,
+        system=SEO_SYSTEM,
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    f"Channel: {channel_name or '(unknown)'}\n"
+                    f"Topic: {topic}\n"
+                    f"Video language: {language_name}\n\n"
+                    f"Script excerpt:\n{(script or '')[:6000]}\n\n"
+                    "Return 5 title options, the SEO description (hashtags at the end), and tags."
+                ),
+            }
+        ],
+        output_format=SeoResult,
+    )
+    result = getattr(response, "parsed", None)
+    if result is None:
+        result = getattr(response, "parsed_output", None)
+    if result is None:
+        for block in getattr(response, "content", []):
+            val = getattr(block, "parsed_output", None) or getattr(block, "parsed", None)
+            if val is not None:
+                result = val
+                break
+    if result is None:
+        raise ValueError(f"Claude returned no SEO metadata (stop_reason={response.stop_reason})")
+    if not isinstance(result, SeoResult):
+        result = SeoResult.model_validate(result)
+    result.titles = [t.strip() for t in result.titles if t and t.strip()][:5]
+    if not result.titles:
+        raise ValueError("Claude returned no titles")
+    return result
+
+
 async def generate_script(
     topic: str,
     style_prompt: str,
