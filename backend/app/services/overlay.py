@@ -42,9 +42,11 @@ def parse_playlist(raw: str | None) -> list[dict]:
         kind = str(it.get("kind") or it.get("type") or "").strip().lower()
         if kind not in KINDS:
             continue
-        position = str(it.get("position") or "bottom-right").strip().lower()
-        if position not in POSITIONS:
-            position = "bottom-right"
+        raw_pos = str(it.get("position") or "bottom-right").strip().lower()
+        if kind in ("scroll", "text"):
+            position = "top" if raw_pos.startswith("top") else "bottom"
+        else:
+            position = raw_pos if raw_pos in POSITIONS else "bottom-right"
         out.append(
             {
                 "kind": kind,
@@ -126,9 +128,11 @@ def normalize_playlist_raw(raw) -> str | None:
         kind = str(it.get("kind") or it.get("type") or "").strip().lower()
         if kind not in KINDS:
             raise ValueError("overlay item kind must be 'image', 'scroll' or 'text'")
-        position = str(it.get("position") or "bottom-right").strip().lower()
-        if position not in POSITIONS:
-            position = "bottom-right"
+        raw_pos = str(it.get("position") or "bottom-right").strip().lower()
+        if kind in ("scroll", "text"):
+            position = "top" if raw_pos.startswith("top") else "bottom"
+        else:
+            position = raw_pos if raw_pos in POSITIONS else "bottom-right"
         out.append(
             {
                 "kind": kind,

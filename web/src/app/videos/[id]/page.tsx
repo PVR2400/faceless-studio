@@ -938,6 +938,11 @@ export default function VideoEditorPage() {
                 Save volume
               </button>
             </div>
+            {(musicVolPct ?? 22) < 10 && (
+              <p className="mt-1 text-xs font-semibold text-amber-600">
+                ⚠️ Volume is very low ({musicVolPct ?? 22}%) — music will be nearly inaudible under the voice. Recommended: 15–30%.
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"

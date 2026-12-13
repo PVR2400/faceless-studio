@@ -161,16 +161,27 @@ export default function OverlayPlaylistEditor({
           )}
 
           {(it.kind === "scroll" || it.kind === "text") && (
-            <input
-              className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-              placeholder={
-                it.kind === "scroll"
-                  ? "Scrolling line — e.g. Subscribe for daily videos • New video every day at 7 PM"
-                  : "Static promo line shown at the bottom"
-              }
-              value={it.text}
-              onChange={(e) => update(i, { text: e.target.value })}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                placeholder={
+                  it.kind === "scroll"
+                    ? "Scrolling line — e.g. Subscribe for daily videos • New video every day at 7 PM"
+                    : "Static promo line shown on screen"
+                }
+                value={it.text}
+                onChange={(e) => update(i, { text: e.target.value })}
+              />
+              <select
+                className="rounded-md border border-gray-300 p-1.5 text-sm"
+                value={it.position?.startsWith("top") ? "top" : "bottom"}
+                onChange={(e) => update(i, { position: e.target.value })}
+                title="Where the text appears (bottom sits above the player controls)"
+              >
+                <option value="bottom">⬇ Bottom</option>
+                <option value="top">⬆ Top</option>
+              </select>
+            </div>
           )}
         </div>
       ))}

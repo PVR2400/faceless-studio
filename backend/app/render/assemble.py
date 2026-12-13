@@ -172,8 +172,9 @@ def build_watermark_filter(text: str, motion: bool = False) -> str:
     )
 
 
-def build_ticker_filter(text: str) -> str:
-    """Scrolling ad/promo ticker along the bottom (right-to-left, wraps)."""
+def build_ticker_filter(text: str, position: str = "bottom") -> str:
+    """Scrolling ad/promo ticker (right-to-left, wraps). Bottom sits 64px up
+    to clear the YouTube player controls; top pins to 24px."""
     font_part = ""
     for cand in _WATERMARK_FONT_CANDIDATES:
         if Path(cand).exists():
@@ -182,11 +183,11 @@ def build_ticker_filter(text: str) -> str:
     return (
         f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=34:"
         f"fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:alpha=0.95:"
-        f"x='w-mod(t*150,w+tw)':y='h-th-28'"
+        f"x='w-mod(t*150,w+tw)':y='{'24' if position == 'top' else 'h-th-64'}'"
     )
 
 
-def build_static_text_filter(text: str) -> str:
+def build_static_text_filter(text: str, position: str = "bottom") -> str:
     """Fixed promo text, bottom-center in a translucent box."""
     font_part = ""
     for cand in _WATERMARK_FONT_CANDIDATES:
@@ -196,7 +197,7 @@ def build_static_text_filter(text: str) -> str:
     return (
         f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=40:"
         f"fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12:alpha=0.95:"
-        f"x=(w-tw)/2:y='h-th-28'"
+        f"x=(w-tw)/2:y='{'24' if position == 'top' else 'h-th-64'}'"
     )
 
 
@@ -262,10 +263,11 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
 
     for i, it in enumerate(overlay_items):
         kind = str(it.get("kind") or "").strip().lower()
+        _pos = "top" if str(it.get("position") or "bottom").strip().lower().startswith("top") else "bottom"
         if kind == "scroll" and (it.get("text") or "").strip():
-            video_chain.append(f"{build_ticker_filter(it['text'])}:{_window(i, it)}")
+            video_chain.append(f"{build_ticker_filter(it['text'], _pos)}:{_window(i, it)}")
         elif kind == "text" and (it.get("text") or "").strip():
-            video_chain.append(f"{build_static_text_filter(it['text'])}:{_window(i, it)}")
+            video_chain.append(f"{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}")
 
     image_items = [
         (i, it) for i, it in enumerate(overlay_items)
