@@ -474,6 +474,7 @@ def assemble(
     overlay_items: list[dict] | None = None,
     crop_bottom_pct: float = 0.0,
     keep_temp: bool = False,
+    on_progress=None,
 ) -> dict:
     """
     Assemble a faceless YouTube video from a project directory.
@@ -491,6 +492,8 @@ def assemble(
         crop_bottom_pct: Fraction (0-0.4) of the bottom cropped from every
             scene visual before scaling — strips provider watermarks.
         keep_temp: If True, don't delete the temp render directory.
+        on_progress: Optional callable(done, total, scene_id) invoked after
+            each scene finishes rendering (for job progress reporting).
 
     Returns:
         dict with keys "final" and optionally "short" (absolute paths).
@@ -507,7 +510,12 @@ def assemble(
         f, d = render_scene(proj, sc, i, tmp, crf, crop_bottom_pct)
         files.append(f)
         total += d
-        print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)")
+        print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)", flush=True)
+        if on_progress is not None:
+            try:
+                on_progress(i + 1, len(scenes_data), sc.get("id"))
+            except Exception:
+                pass
 
     print("Joining scenes...")
     joined = concat(files, tmp)

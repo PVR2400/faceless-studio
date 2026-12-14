@@ -60,6 +60,7 @@ type Job = {
   type: string;
   status: string;
   attempts: number;
+  progress?: number | null;
   error?: string | null;
 };
 
@@ -203,6 +204,11 @@ export default function VideoEditorPage() {
     !!data &&
     (BUSY_STATUSES.includes(data.video.status) ||
       data.jobs.some((j) => j.status === "queued" || j.status === "running"));
+
+  const renderProgress =
+    data?.jobs.find(
+      (j) => j.type === "render" && (j.status === "running" || j.status === "queued")
+    )?.progress ?? null;
 
   useEffect(() => {
     if (!busy) return;
@@ -1075,6 +1081,9 @@ export default function VideoEditorPage() {
         >
           {STATUS_LABELS[video.status] || video.status}
         </span>
+        {renderProgress != null && video.status === "rendering" && (
+          <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
+        )}
       </div>
       <p className="mb-6 text-gray-500">Topic: {video.topic}</p>
 
@@ -2120,8 +2129,20 @@ export default function VideoEditorPage() {
             <div key={j.id} className="flex items-center gap-2 text-sm text-gray-600">
               <span>
                 #{j.id} {JOB_TYPE_LABELS[j.type] || j.type} — {j.status} (attempt {j.attempts})
+                {j.type === "render" && j.progress != null ? ` · ${j.progress}%` : ""}
                 {j.error ? ` · ${j.error}` : ""}
               </span>
+              {j.type === "render" && j.status === "running" && j.progress != null && (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-36 overflow-hidden rounded bg-gray-200">
+                    <span
+                      className="block h-full bg-indigo-500 transition-all"
+                      style={{ width: `${j.progress}%` }}
+                    />
+                  </span>
+                  <b className="text-indigo-700">{j.progress}%</b>
+                </span>
+              )}
               {(j.status === "queued" || j.status === "running") && (
                 <button
                   onClick={() => stopJob(j.id)}

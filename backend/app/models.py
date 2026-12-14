@@ -110,6 +110,7 @@ class Job(Base):
     type: Mapped[str] = mapped_column(String(20), nullable=False)  # script|voice|render
     status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|done|failed
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    progress: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0-100 (render jobs report scene progress)
     error: Mapped[str] = mapped_column(Text, nullable=True)
     log: Mapped[str] = mapped_column(Text, nullable=True, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")

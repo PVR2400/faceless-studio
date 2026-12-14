@@ -121,3 +121,23 @@ def test_multi_visual_with_gif_subs_completes(tmp_path: Path):
     final = Path(outputs["final"])
     assert final.exists()
     assert 2.3 < _duration(final) < 3.4
+
+
+def test_assemble_reports_scene_progress(tmp_path: Path):
+    proj = tmp_path / "proj"
+    (proj / "visuals").mkdir(parents=True)
+    (proj / "audio").mkdir(parents=True)
+    (proj / "visuals" / "001.png").write_bytes(make_png())
+    (proj / "visuals" / "002.png").write_bytes(make_png(rgb=(40, 180, 80)))
+    (proj / "audio" / "001.wav").write_bytes(make_wav(seconds=0.8))
+    (proj / "audio" / "002.wav").write_bytes(make_wav(seconds=0.8))
+    (proj / "scenes.json").write_text(
+        json.dumps([
+            {"id": 1, "visual": "visuals/001.png", "audio": "audio/001.wav", "motion": "zoom_in"},
+            {"id": 2, "visual": "visuals/002.png", "audio": "audio/002.wav", "motion": "zoom_out"},
+        ])
+    )
+    calls = []
+    outputs = assemble(str(proj), on_progress=lambda done, total, sid=None: calls.append((done, total, sid)))
+    assert Path(outputs["final"]).exists()
+    assert calls == [(1, 2, 1), (2, 2, 2)]

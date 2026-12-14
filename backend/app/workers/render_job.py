@@ -95,6 +95,7 @@ async def _run_render_job(job_id: int) -> None:
             return
         job.status = "running"
         job.attempts += 1
+        job.progress = 0
         await session.commit()
         await _log(session, job, f"Generate Video job started (attempt {job.attempts})")
 
@@ -216,22 +217,60 @@ async def _run_render_job(job_id: int) -> None:
             await session.commit()
             await _log(session, job, f"Assembling {len(scenes)} scenes with FFmpeg…")
 
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                outputs = assemble_project(
-                    project_dir=str(tmpdir),
-                    burn_subs=False,
-                    short_seconds=55,
-                    crf=21,
-                    music_volume=music_volume,
-                    watermark_text=watermark_text,
-                    watermark_motion=watermark_motion,
-                    crop_bottom_pct=strip_pct,
-                    overlay_items=ov_items,
-                )
-            tail = "\n".join(buf.getvalue().splitlines()[-30:])
+            # Assembly runs in a thread so a poller can persist progress %
+            # (scenes are 0-90%, finishing/SHORT encode 95%, done 100%).
+            _prog_state = {"done": 0, "total": len(scenes)}
+
+            def _on_progress(done: int, total: int, scene_id=None) -> None:
+                _prog_state["done"] = done
+                if total:
+                    _prog_state["total"] = total
+
+            async def _progress_poller() -> None:
+                last_pct = -1
+                while True:
+                    await asyncio.sleep(2)
+                    total = _prog_state["total"] or 1
+                    pct = min(90, int(_prog_state["done"] / total * 90))
+                    if pct != last_pct:
+                        last_pct = pct
+                        async with AsyncSessionLocal() as _s:
+                            _j = await _s.get(Job, job.id)
+                            if _j is not None and _j.status == "running":
+                                _j.progress = pct
+                                await _s.commit()
+
+            def _assemble_sync():
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    outs = assemble_project(
+                        project_dir=str(tmpdir),
+                        burn_subs=False,
+                        short_seconds=55,
+                        crf=21,
+                        music_volume=music_volume,
+                        watermark_text=watermark_text,
+                        watermark_motion=watermark_motion,
+                        crop_bottom_pct=strip_pct,
+                        overlay_items=ov_items,
+                        on_progress=_on_progress,
+                    )
+                return outs, buf.getvalue()
+
+            _poller = asyncio.create_task(_progress_poller())
+            try:
+                outputs, _stdout_text = await asyncio.to_thread(_assemble_sync)
+            finally:
+                _poller.cancel()
+                try:
+                    await _poller
+                except asyncio.CancelledError:
+                    pass
+            tail = "\n".join(_stdout_text.splitlines()[-30:])
             if tail:
                 await _log(session, job, f"ffmpeg output (tail):\n{tail}")
+            job.progress = 95
+            await session.commit()
 
             with open(outputs["final"], "rb") as f:
                 video.final_url = storage.put_file(
@@ -263,6 +302,7 @@ async def _run_render_job(job_id: int) -> None:
                 video.clean_master_ready = True  # this render has no burned ads
             video.status = "rendered"
             job.status = "done"
+            job.progress = 100
             job.finished_at = datetime.now(timezone.utc)
             await _log(session, job, "Done — final.mp4 (+ short.mp4) uploaded")
             await session.commit()

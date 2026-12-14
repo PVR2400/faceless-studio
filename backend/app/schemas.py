@@ -115,6 +115,7 @@ class JobOut(BaseModel):
     type: str
     status: str
     attempts: int
+    progress: Optional[int] = None
     error: Optional[str] = None
     log: Optional[str] = None
     created_at: Optional[datetime] = None

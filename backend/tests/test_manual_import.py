@@ -255,3 +255,53 @@ def test_stop_render_job_resets_video_status():
     assert r.json()["status"] == "cancelled"
     detail = client.get(f"/videos/{vid}").json()
     assert detail["video"]["status"] == "visuals_ready"
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_job_progress_field_roundtrip():
+    import asyncio as _asyncio
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Progress Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch.json()["id"],
+            "title": "Progress Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    from app.db import AsyncSessionLocal
+    from app.models import Job
+
+    async def seed():
+        async with AsyncSessionLocal() as s:
+            job = Job(video_id=v.json()["id"], type="render", status="running", attempts=1, progress=42)
+            s.add(job)
+            await s.commit()
+            await s.refresh(job)
+            return job.id
+
+    job_id = _asyncio.run(seed())
+    r = client.get(f"/jobs/{job_id}")
+    assert r.status_code == 200, r.text
+    assert r.json()["progress"] == 42
