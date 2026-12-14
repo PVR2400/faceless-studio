@@ -138,11 +138,17 @@ export default function VideoEditorPage() {
           const ch = (
             chs as Array<{
               id: number; music_url?: string | null;
+              language?: string | null; voice_id?: string | null;
+              tts_model?: string | null; tts_pace?: number | null;
               overlay_type?: string | null; overlay_text?: string | null;
               overlay_image_url?: string | null; overlay_position?: string | null;
             }>
           ).find((x) => x.id === detail.video.channel_id);
           setChannelMusicUrl(ch?.music_url ?? null);
+          setChannelDefaults({
+            language: ch?.language, voice_id: ch?.voice_id,
+            tts_model: ch?.tts_model, tts_pace: ch?.tts_pace,
+          });
           setChannelOverlay({
             type: ch?.overlay_type, text: ch?.overlay_text,
             image_url: ch?.overlay_image_url, position: ch?.overlay_position,
@@ -352,6 +358,11 @@ export default function VideoEditorPage() {
   const [bulkVoice, setBulkVoice] = useState("");
   const [bulkPace, setBulkPace] = useState("");
 
+  const [bulkPreviewing, setBulkPreviewing] = useState(false);
+  const [bulkPreviewPlaying, setBulkPreviewPlaying] = useState(false);
+  const bulkPreviewCacheRef = useRef<Map<string, string>>(new Map());
+  const bulkPreviewAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const applyVoicesToAll = async () => {
     setError(null);
     const res = await fetch(`${API}/videos/${videoId}/scenes-voice`, {
@@ -365,6 +376,63 @@ export default function VideoEditorPage() {
     });
     if (res.ok) await load();
     else setError(`Apply voices failed (${res.status})`);
+  };
+
+  // Hear a short sample of the bulk selection above. Fields left as
+  // "Channel …" use the channel's defaults — exactly what Apply would use.
+  const testBulkVoice = async () => {
+    if (bulkPreviewAudioRef.current) {
+      bulkPreviewAudioRef.current.pause();
+      bulkPreviewAudioRef.current.currentTime = 0;
+      bulkPreviewAudioRef.current = null;
+      setBulkPreviewPlaying(false);
+      return;
+    }
+    const tts_model = bulkVoiceModel || channelDefaults.tts_model || "bulbul:v3";
+    const voice_id = bulkVoice || channelDefaults.voice_id || "";
+    const tts_pace = bulkPace === "" ? channelDefaults.tts_pace ?? 1.0 : Number(bulkPace);
+    const language = channelDefaults.language || "en-IN";
+    const key = `${tts_model}|${voice_id}|${tts_pace}|${language}`;
+    setError(null);
+    let src = bulkPreviewCacheRef.current.get(key);
+    if (!src) {
+      setBulkPreviewing(true);
+      try {
+        const res = await fetch(`${API}/channels/voice-preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            voice_id: voice_id || null,
+            tts_model,
+            tts_pace,
+            language,
+          }),
+        });
+        if (!res.ok) {
+          const b = await res.json().catch(() => ({}));
+          throw new Error(b?.detail || `Voice test failed (${res.status})`);
+        }
+        const data = await res.json();
+        src = `data:${data.content_type || "audio/wav"};base64,${data.audio_base64}`;
+        bulkPreviewCacheRef.current.set(key, src);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Voice test failed");
+        return;
+      } finally {
+        setBulkPreviewing(false);
+      }
+    }
+    const audio = new Audio(src);
+    bulkPreviewAudioRef.current = audio;
+    audio.onended = () => {
+      bulkPreviewAudioRef.current = null;
+      setBulkPreviewPlaying(false);
+    };
+    setBulkPreviewPlaying(true);
+    audio.play().catch(() => {
+      bulkPreviewAudioRef.current = null;
+      setBulkPreviewPlaying(false);
+    });
   };
 
   const setSceneVoice = async (scene: Scene, encoded: string) => {
@@ -393,6 +461,12 @@ export default function VideoEditorPage() {
     }
   };
   const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
+  const [channelDefaults, setChannelDefaults] = useState<{
+    language?: string | null;
+    voice_id?: string | null;
+    tts_model?: string | null;
+    tts_pace?: number | null;
+  }>({});
   const [channelOverlay, setChannelOverlay] = useState<{
     type?: string | null; text?: string | null; image_url?: string | null; position?: string | null; playlist?: string | null;
   }>({});
@@ -1274,6 +1348,14 @@ export default function VideoEditorPage() {
                 </option>
               ))}
             </select>
+            <button
+              onClick={testBulkVoice}
+              disabled={bulkPreviewing}
+              title="Hear a short sample of the model/voice/pace selected above (channel defaults for fields left as 'Channel …')"
+              className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              {bulkPreviewing ? "Generating sample…" : bulkPreviewPlaying ? "⏹ Stop" : "🔊 Test voice"}
+            </button>
             <button
               onClick={applyVoicesToAll}
               className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
