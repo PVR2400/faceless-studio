@@ -25,9 +25,9 @@ class Settings(BaseSettings):
     STOCK_PROVIDER: str = Field(default="pixabay")  # pixabay | pexels | openverse
     PIXABAY_API_KEY: str = Field(default="")
     FAL_API_KEY: str = Field(default="")
-    FAL_IMAGE_MODEL: str = Field(default="fal-ai/flux/schnell")
+    FAL_IMAGE_MODEL: str = Field(default="fal-ai/flux/dev")  # higher quality than schnell (~$0.025/img vs ~$0.003)
     FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
-    IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations | openai
+    IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations | openai | auto (fal>openai>gemini>pollinations fallback chain)
     OPENAI_API_KEY: str = Field(default="")
     OPENAI_IMAGE_MODEL: str = Field(default="gpt-image-1-mini")  # or gpt-image-1 (ChatGPT quality)
     OPENAI_IMAGE_QUALITY: str = Field(default="medium")  # low | medium | high | auto

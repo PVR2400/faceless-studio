@@ -8,6 +8,7 @@ from the visual prompt.
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -120,7 +121,7 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                     failures.append(f"scene {scene.order}: no stock results for '{query}'")
                     continue
                 data, ext = got
-                key = f"videos/{video.id}/visuals/{scene.order:03d}{ext}"
+                key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
                 scene.visual_url = storage.put_bytes(key, data, "image/jpeg")
                 scene.visual_type = "image"
                 await session.commit()

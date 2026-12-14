@@ -742,33 +742,52 @@ export default function VideoEditorPage() {
           content_type: file.type || "application/octet-stream",
         }),
       });
+      const errDetail = async (r: Response, fb: string) => {
+        try {
+          const b = await r.json();
+          if (b?.detail) return String(b.detail);
+        } catch {}
+        return fb;
+      };
       if (!initRes.ok)
-        throw new Error(`Upload init failed (${initRes.status})`);
+        throw new Error(await errDetail(initRes, `Upload init failed (${initRes.status})`));
       const init = await initRes.json();
-      if (init.mode === "direct") {
-        const put = await fetch(init.upload_url, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        });
-        if (!put.ok)
-          throw new Error(
-            `R2 upload failed (${put.status}) — check the bucket CORS policy`
-          );
-        const conf = await fetch(`${API}/scenes/${scene.id}/visual-confirm`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ key: init.key }),
-        });
-        if (!conf.ok) throw new Error(`Confirm failed (${conf.status})`);
-      } else {
+      const multipartUpload = async () => {
         const fd = new FormData();
         fd.append("file", file);
         const up = await fetch(`${API}/scenes/${scene.id}/visual`, {
           method: "POST",
           body: fd,
         });
-        if (!up.ok) throw new Error(`Upload failed (${up.status})`);
+        if (!up.ok)
+          throw new Error(await errDetail(up, `Upload failed (${up.status})`));
+      };
+      if (init.mode === "direct") {
+        let directOk = false;
+        try {
+          const put = await fetch(init.upload_url, {
+            method: "PUT",
+            headers: { "Content-Type": file.type },
+            body: file,
+          });
+          directOk = put.ok;
+        } catch {
+          directOk = false; // e.g. R2 bucket CORS blocks direct PUT
+        }
+        if (directOk) {
+          const conf = await fetch(`${API}/scenes/${scene.id}/visual-confirm`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: init.key }),
+          });
+          if (!conf.ok)
+            throw new Error(await errDetail(conf, `Confirm failed (${conf.status})`));
+        } else {
+          // Direct-to-R2 failed (CORS/network) — upload through the API server instead.
+          await multipartUpload();
+        }
+      } else {
+        await multipartUpload();
       }
       await load();
     } catch (e) {

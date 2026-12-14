@@ -6,12 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from ..config import settings
 from ..render.assemble import _WATERMARK_FONT_CANDIDATES, _escape_drawtext
-from .fal_ai import generate_image as fal_generate_image
-from .gemini import generate_image as gemini_generate_image
-from .openai_images import generate_image as openai_generate_image
-from .pollinations import generate_image as pollinations_generate_image
+from .image_gen import generate_image_any
 
 _FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf",
@@ -21,15 +17,7 @@ _FONT_CANDIDATES = [
 
 async def generate_base_image(prompt: str) -> bytes:
     """Generate a thumbnail base image via the configured IMAGE_PROVIDER."""
-    provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
-    if provider == "gemini":
-        data, _ = await gemini_generate_image(prompt)
-    elif provider == "pollinations":
-        data, _ = await pollinations_generate_image(prompt)
-    elif provider == "openai":
-        data, _ = await openai_generate_image(prompt)
-    else:
-        data, _ = await fal_generate_image(prompt)
+    data, _ = await generate_image_any(prompt)
     return data
 
 

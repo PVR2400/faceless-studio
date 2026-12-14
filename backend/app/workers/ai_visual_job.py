@@ -20,11 +20,11 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
+import uuid
+
 from app.services.fal_ai import generate_image as fal_generate_image
 from app.services.fal_ai import generate_video as fal_generate_video
-from app.services.gemini import generate_image as gemini_generate_image
-from app.services.openai_images import generate_image as openai_generate_image
-from app.services.pollinations import generate_image as pollinations_generate_image
+from app.services.image_gen import generate_image_any, provider_label
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -79,25 +79,11 @@ async def _fail(session, job: Job, video: Video | None, error: str, retryable: b
 
 
 async def _gen_image(prompt: str) -> tuple[bytes, str]:
-    provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
-    if provider == "gemini":
-        return await gemini_generate_image(prompt)
-    if provider == "pollinations":
-        return await pollinations_generate_image(prompt)
-    if provider == "openai":
-        return await openai_generate_image(prompt)
-    return await fal_generate_image(prompt)
+    return await generate_image_any(prompt)
 
 
 def _provider_label() -> str:
-    provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
-    if provider == "openai":
-        return f"openai/{settings.OPENAI_IMAGE_MODEL}({settings.OPENAI_IMAGE_QUALITY})"
-    if provider == "gemini":
-        return f"gemini/{settings.GEMINI_IMAGE_MODEL}"
-    if provider == "pollinations":
-        return "pollinations/flux"
-    return f"fal/{settings.FAL_IMAGE_MODEL}"
+    return provider_label()
 
 
 def _image_to_gif(image_bytes: bytes, seconds: int = 3, fps: int = 15, size=(1280, 720)) -> bytes:
@@ -212,7 +198,9 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 else:
                     data, ext = await _gen_image(prompt)
                     vtype = "image"
-                key = f"videos/{video.id}/visuals/{scene.order:03d}{ext}"
+                # Unique key per write: reusing one deterministic URL makes
+                # browsers serve the cached old visual after a replace.
+                key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
                 scene.visual_url = storage.put_bytes(
                     key, data, _CONTENT_TYPES.get(ext, "application/octet-stream")
                 )

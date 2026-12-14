@@ -97,12 +97,16 @@ async def generate_image(
     key = api_key or settings.FAL_API_KEY
     if not key:
         raise RuntimeError("FAL_API_KEY is not set")
-    model = settings.FAL_IMAGE_MODEL or "fal-ai/flux/schnell"
+    model = settings.FAL_IMAGE_MODEL or "fal-ai/flux/dev"
+    payload: dict = {"prompt": prompt, "image_size": "landscape_16_9", "num_images": 1}
+    if "flux" in model:
+        # schnell is distilled for 4 steps; full dev/pro models need ~28 for detail.
+        payload["num_inference_steps"] = 4 if "schnell" in model else 28
     async with _client(key, _transport) as client:
         result = await _submit_and_poll(
             client,
             model,
-            {"prompt": prompt, "image_size": "landscape_16_9", "num_images": 1},
+            payload,
             timeout_s=300,
             poll_s=2,
         )

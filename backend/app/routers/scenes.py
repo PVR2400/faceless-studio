@@ -1,6 +1,7 @@
 """Scenes router."""
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -73,7 +74,8 @@ async def upload_visual(scene_id: int, file: UploadFile = File(...), db: AsyncSe
 
     storage = get_storage()
     ext = Path(file.filename).suffix.lower()
-    key = f"videos/{s.video_id}/visuals/{scene_id:03d}{ext}"
+    # Unique per upload: a reused URL would make browsers show the cached old visual.
+    key = f"videos/{s.video_id}/visuals/{s.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
     content = await file.read()
     url = storage.put_bytes(key, content, content_type=file.content_type)
 
@@ -138,7 +140,7 @@ async def visual_init(scene_id: int, payload: dict, db: AsyncSession = Depends(g
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_VISUAL_EXT:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext or '(none)'}")
-    key = f"videos/{s.video_id}/visuals/{s.order:03d}{ext}"
+    key = f"videos/{s.video_id}/visuals/{s.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
     storage = get_storage()
     if isinstance(storage, R2Storage):
         return {"mode": "direct", "key": key, "upload_url": storage.presign_put(key, content_type)}
