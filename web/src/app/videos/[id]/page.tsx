@@ -138,6 +138,21 @@ export default function VideoEditorPage() {
             image_url: ch?.overlay_image_url, position: ch?.overlay_position,
             playlist: ch?.overlay_playlist,
           });
+          if (ovInitForRef.current !== detail.video.id) {
+            ovInitForRef.current = detail.video.id;
+            const fromVideo = legacyToItems(detail.video);
+            setOvItems(
+              fromVideo.length
+                ? fromVideo
+                : legacyToItems({
+                    overlay_type: ch?.overlay_type,
+                    overlay_text: ch?.overlay_text,
+                    overlay_image_url: ch?.overlay_image_url,
+                    overlay_position: ch?.overlay_position,
+                    overlay_playlist: ch?.overlay_playlist,
+                  })
+            );
+          }
         })
         .catch(() => {});
       if (!scriptDirtyRef.current) {
@@ -458,10 +473,26 @@ export default function VideoEditorPage() {
 
   const [overlayBusy, setOverlayBusy] = useState(false);
 
+  const saveAdPlaylist = async (): Promise<boolean> => {
+    const res = await fetch(`${API}/videos/${videoId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        overlay_playlist: ovItems.length ? JSON.stringify(ovItems) : null,
+      }),
+    });
+    if (!res.ok) {
+      setError(`Save playlist failed (${res.status})`);
+      return false;
+    }
+    return true;
+  };
+
   const quickOverlay = async (action: "apply" | "remove") => {
     setError(null);
     setOverlayBusy(true);
     try {
+      if (action === "apply" && !(await saveAdPlaylist())) return;
       const res = await fetch(`${API}/videos/${videoId}/overlay-quick`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -528,6 +559,7 @@ export default function VideoEditorPage() {
 
   const [renderModalOpen, setRenderModalOpen] = useState(false);
   const [ovItems, setOvItems] = useState<OverlayItem[]>([]);
+  const ovInitForRef = useRef<number | null>(null);
   const [musicEnabled, setMusicEnabled] = useState(true);
 
   const openRenderModal = () => {
@@ -540,7 +572,6 @@ export default function VideoEditorPage() {
       overlay_position: channelOverlay.position,
       overlay_playlist: channelOverlay.playlist,
     });
-    setOvItems(fromVideo.length ? fromVideo : fromChannel);
     setMusicEnabled(
       data.video.music_enabled ?? Boolean(data.video.music_url || channelMusicUrl)
     );
@@ -568,7 +599,6 @@ export default function VideoEditorPage() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        overlay_playlist: ovItems.length ? JSON.stringify(ovItems) : null,
         music_enabled: musicEnabled,
         music_volume: (musicVolPct ?? 22) / 100,
       }),
@@ -749,6 +779,7 @@ export default function VideoEditorPage() {
     );
 
   const video = data.video;
+  const savedAdItems = legacyToItems(video);
 
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -964,8 +995,26 @@ export default function VideoEditorPage() {
               ➖ Remove advertisement
             </button>
             <span className="text-xs text-gray-400">
-              Edit the playlist via Render video dialog or channel settings. No full re-render.
+              Edit the playlist below, Save playlist, then Add advertisement.
             </span>
+          </div>
+          <div className="rounded-md border bg-gray-50 p-3">
+            <p className="mb-2 text-sm font-medium">📢 Advertisement playlist</p>
+            <OverlayPlaylistEditor
+              items={ovItems}
+              onChange={setOvItems}
+              onUploadImage={uploadOverlayImage}
+            />
+            <button
+              onClick={saveAdPlaylist}
+              className="mt-2 rounded-md border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100"
+            >
+              💾 Save playlist
+            </button>
+            <p className="mt-1 text-xs text-gray-400">
+              Saved playlist is used by ➕ Add advertisement (quick) and prefilled at render time.
+              Remove advertisement restores the clean master instantly.
+            </p>
           </div>
           <div className="rounded-md border bg-gray-50 p-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -1481,12 +1530,17 @@ export default function VideoEditorPage() {
               Build your ad rotation: each slot shows for its duration (multiples of 30s),
               then the next one — the whole list loops until the video ends. Empty list = no overlay.
             </p>
-            <div className="max-h-[50vh] overflow-y-auto pr-1">
-              <OverlayPlaylistEditor
-                items={ovItems}
-                onChange={setOvItems}
-                onUploadImage={uploadOverlayImage}
-              />
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-sm text-indigo-900">
+              <p className="font-bold">
+                📢 Ads:{" "}
+                {savedAdItems.length
+                  ? `${savedAdItems.length} slot(s) saved on this video — they will render into the video`
+                  : "none on this video yet"}
+              </p>
+              <p className="mt-1 text-xs text-indigo-700/80">
+                Manage ads in the Output tab (➕ Add advertisement / ➖ Remove advertisement) —
+                applies in seconds with no full re-render. This dialog only decides music for the render.
+              </p>
             </div>
 
             <div className="rounded-xl border border-gray-200 p-3">
@@ -1528,13 +1582,13 @@ export default function VideoEditorPage() {
 
             <div
               className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                ovItems.length || musicEnabled
+                savedAdItems.length || musicEnabled
                   ? "border-green-200 bg-green-50 text-green-800"
                   : "border-gray-200 bg-gray-50 text-gray-500"
               }`}
             >
-              {ovItems.length
-                ? `📢 Ads: ${ovItems.length} slot(s) rotating`
+              {savedAdItems.length
+                ? `📢 Ads: ${savedAdItems.length} slot(s) rotating`
                 : "📢 Ads: none"}
               {" \u00b7 "}
               {musicEnabled && (data.video.music_url || channelMusicUrl)
