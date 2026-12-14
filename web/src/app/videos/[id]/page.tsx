@@ -106,6 +106,13 @@ export default function VideoEditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"script" | "scenes" | "output">("script");
 
+  // Deep-link support (?tab=scenes from Manual create) — script is already
+  // ready there, so land on Scenes to generate voice + visuals next.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "scenes" || t === "output" || t === "script") setTab(t);
+  }, []);
+
   // Script-tab drafts
   const [dTitle, setDTitle] = useState("");
   const [dDescription, setDDescription] = useState("");

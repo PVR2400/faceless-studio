@@ -16,7 +16,7 @@ from ..services.claude_client import generate_seo_metadata
 from ..services.music_gen import generate_track
 from ..services.thumbnail import compose_thumbnail, generate_base_image
 from ..services.overlay import normalize_playlist_raw
-from ..services.script_import import parse_script_import
+from ..services.script_import import insert_channel_cta, parse_script_import
 from ..services.visual_prompt import build_visual_prompt
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
@@ -60,6 +60,11 @@ async def create_video_manual(payload: ManualVideoCreate, db: AsyncSession = Dep
     scenes_data = parse_script_import(script, payload.words_per_scene)
     if not scenes_data:
         raise HTTPException(status_code=400, detail="Could not find any scenes in that script")
+    # Channel-standard intro/subscribe notes are added by default (same as
+    # Automated script generation) so manual videos never miss them.
+    scenes_data = insert_channel_cta(
+        scenes_data, channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text
+    )
     v = Video(
         channel_id=payload.channel_id,
         topic=(payload.topic or "").strip() or title,
@@ -80,8 +85,8 @@ async def create_video_manual(payload: ManualVideoCreate, db: AsyncSession = Dep
                 order=i + 1,
                 narration=s["narration"],
                 visual_prompt=s["visual_prompt"],
-                image_keywords=s["image_keywords"],
-                motion=motions[i % len(motions)],
+                image_keywords=s.get("image_keywords"),
+                motion=s.get("motion") or motions[i % len(motions)],
             )
         )
     await db.commit()

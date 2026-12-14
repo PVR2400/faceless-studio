@@ -274,6 +274,31 @@ export default function ChannelsPage() {
     else setError(`Save failed (${res.status})`);
   };
 
+  const generateCta = async (ch: Channel) => {
+    setError(null);
+    setBusyKey(`cta-${ch.id}`);
+    try {
+      const res = await fetch(`${API}/channels/${ch.id}/generate-cta`, { method: "POST" });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.detail || `Generate failed (${res.status})`);
+      }
+      const d = await res.json();
+      setCtaDrafts((prev) => ({
+        ...prev,
+        [ch.id]: {
+          intro: d.intro_text || "",
+          mid: d.subscribe_mid_text || "",
+          end: d.subscribe_end_text || "",
+        },
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Generate failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const [ovDrafts, setOvDrafts] = useState<
     Record<number, { type: string; text: string; pos: string }>
   >({});
@@ -814,12 +839,25 @@ export default function ChannelsPage() {
                     />
                   </div>
                 ))}
-                <button
-                  onClick={() => saveCta(ch)}
-                  className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                >
-                  Save intro/subscribe notes
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => generateCta(ch)}
+                    disabled={busyKey === `cta-${ch.id}`}
+                    title="Draft intro + subscribe lines with Claude AI from this channel's name/style — review them here, then Save"
+                    className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    {busyKey === `cta-${ch.id}` ? "Generating with AI…" : "✨ Generate with AI"}
+                  </button>
+                  <button
+                    onClick={() => saveCta(ch)}
+                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    Save intro/subscribe notes
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    Auto-added to every new video on this channel (Automated + Manual).
+                  </span>
+                </div>
               </div>
 
               <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">

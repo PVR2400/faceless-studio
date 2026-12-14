@@ -136,3 +136,64 @@ def test_manual_video_create_via_api():
         json={"channel_id": 999999, "title": "T", "script": plain},
     )
     assert missing.status_code == 404
+
+
+def test_insert_channel_cta_positions():
+    from app.services.script_import import insert_channel_cta
+
+    body = [{"narration": f"body {i}", "visual_prompt": "p", "image_keywords": "k"} for i in range(4)]
+    out = insert_channel_cta(body, "INTRO LINE", "MID LINE", "END LINE")
+    assert out[0]["narration"] == "INTRO LINE"
+    assert out[-1]["narration"] == "END LINE"
+    assert out[2]["narration"] == "MID LINE"  # inserted at middle of post-intro list
+    assert len(out) == 7
+    # No CTA configured -> unchanged
+    assert insert_channel_cta(body, None, "", None) == body
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_manual_video_includes_channel_cta_by_default():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "CTA Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    ch_id = ch.json()["id"]
+    r = client.patch(
+        f"/channels/{ch_id}",
+        json={
+            "intro_text": "నమస్కారం, మీరు చూస్తున్నారు CTA Channel.",
+            "subscribe_mid_text": "ఇలాంటి కథలు నచ్చితే Subscribe చేయండి.",
+            "subscribe_end_text": "మళ్ళీ కలుద్దాం తదుపరి వీడియోలో.",
+        },
+    )
+    assert r.status_code == 200, r.text
+
+    plain = " ".join(f"This is sentence {i} of the body narration." for i in range(30))
+    v = client.post(
+        "/videos/manual",
+        json={"channel_id": ch_id, "title": "CTA Test", "script": plain, "words_per_scene": 40},
+    )
+    assert v.status_code == 201, v.text
+    detail = client.get(f"/videos/{v.json()['id']}").json()
+    narrations = [s["narration"] for s in detail["scenes"]]
+    assert narrations[0].startswith("నమస్కారం")
+    assert narrations[-1].startswith("మళ్ళీ కలుద్దాం")
+    assert any(n.startswith("ఇలాంటి కథలు") for n in narrations)
+    # body scenes are all present between intro and end
+    assert len(narrations) >= 5

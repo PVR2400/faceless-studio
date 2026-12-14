@@ -194,7 +194,8 @@ export default function NewVideoPage() {
         });
         if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
         const v = await res.json();
-        router.push(`/videos/${v.id}`);
+        // Script is already ready — land straight on Scenes to generate voice + visuals.
+        router.push(`/videos/${v.id}?tab=scenes`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create video");
@@ -401,6 +402,11 @@ export default function NewVideoPage() {
                 </p>
               )}
 
+              <p className="-mt-1 text-xs text-gray-400">
+                ℹ️ If this channel has intro/subscribe notes saved, they are added
+                automatically as the first, middle and last scenes — don&apos;t paste them yourself.
+                After creating, you&apos;ll land on the Scenes tab to generate voice + visuals.
+              </p>
               <label className="block text-sm font-medium">Words per scene (plain scripts only)</label>
               <select
                 className="w-full rounded-md border border-gray-300 p-2"

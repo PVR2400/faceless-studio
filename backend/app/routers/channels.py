@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Channel
 from ..schemas import ChannelCreate, ChannelOut
-from ..services.claude_client import analyze_style_image
+from ..services.claude_client import analyze_style_image, generate_cta_texts
 from ..services.clone_ref import analyze_youtube_url
 from ..services.sarvam_tts import synthesize
 from ..services.music_gen import generate_track
@@ -260,6 +260,25 @@ async def delete_style_image(channel_id: int, db: AsyncSession = Depends(get_db)
     await db.commit()
     await db.refresh(ch)
     return ch
+
+
+@router.post("/{channel_id}/generate-cta")
+async def generate_channel_cta(channel_id: int, db: AsyncSession = Depends(get_db)):
+    """AI-draft intro/subscribe notes for this channel (NOT saved — the UI
+    fills the editor fields so the user can review/edit, then Save)."""
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    try:
+        result = await generate_cta_texts(ch.name, ch.language, ch.style_prompt or "")
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e)[:300])
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not generate intro/subscribe notes ({str(e)[:200]})",
+        )
+    return result.model_dump()
 
 
 @router.post("/{channel_id}/style-transcript", response_model=ChannelOut)

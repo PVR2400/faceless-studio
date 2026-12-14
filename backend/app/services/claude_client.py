@@ -261,3 +261,58 @@ async def generate_script(
     if not result.scenes:
         raise ValueError("Claude returned no scenes")
     return result
+
+
+class CtaTexts(BaseModel):
+    intro_text: str
+    subscribe_mid_text: str
+    subscribe_end_text: str
+
+
+CTA_SYSTEM = """You write short spoken channel intro/subscribe lines for a faceless YouTube documentary channel. A voice actor reads them VERBATIM in every video, so they must work for any topic on the channel.
+
+Rules:
+- Write all three lines in {language} only (native script). Short, natural spoken style, 1-2 sentences each.
+- intro_text: warm welcome greeting that NAMES the channel and sets a documentary storytelling tone. No topic-specific claims (it is reused on every video).
+- subscribe_mid_text: a gentle mid-video reminder to subscribe for more stories like this one. Natural pause point, never begging or pushy.
+- subscribe_end_text: friendly closing — thank the viewer, invite them to the next video, and remind them to subscribe.
+- No hashtags, no markdown, no stage directions — just the spoken lines."""
+
+
+async def generate_cta_texts(channel_name: str, language: str = "te-IN", style_prompt: str = "") -> CtaTexts:
+    """Generate channel-standard intro/subscribe lines with Claude (for review before saving)."""
+    client = _make_client()
+    language_name = LANGUAGE_NAMES.get(language, language)
+    response = await client.messages.parse(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=1000,
+        system=CTA_SYSTEM.format(language=language_name),
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    f"Channel name: {channel_name or '(unknown)'}\n"
+                    f"Channel style guidance:\n{style_prompt or '(none)'}\n\n"
+                    "Write the intro, mid-video subscribe reminder, and closing subscribe note."
+                ),
+            }
+        ],
+        output_format=CtaTexts,
+    )
+    result = getattr(response, "parsed", None) or getattr(response, "parsed_output", None)
+    if result is None:
+        for block in getattr(response, "content", []):
+            val = getattr(block, "parsed_output", None) or getattr(block, "parsed", None)
+            if val is not None:
+                result = val
+                break
+    if result is None:
+        raise ValueError(f"Claude returned no CTA texts (stop_reason={response.stop_reason})")
+    if not isinstance(result, CtaTexts):
+        result = CtaTexts.model_validate(result)
+    result.intro_text = result.intro_text.strip()
+    result.subscribe_mid_text = result.subscribe_mid_text.strip()
+    result.subscribe_end_text = result.subscribe_end_text.strip()
+    if not result.intro_text:
+        raise ValueError("Claude returned an empty intro line")
+    return result

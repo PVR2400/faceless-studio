@@ -149,6 +149,63 @@ def _parse_plain(text: str, words_per_scene: int) -> list[dict]:
     return scenes
 
 
+def insert_channel_cta(
+    scenes: list[dict],
+    intro_text: str | None,
+    mid_text: str | None,
+    end_text: str | None,
+) -> list[dict]:
+    """Insert the channel's standard intro/subscribe scenes verbatim
+    (start / middle / end) — mirrors workers/script_job.py for Automated."""
+    out = list(scenes)
+    intro = (intro_text or "").strip()
+    mid = (mid_text or "").strip()
+    end = (end_text or "").strip()
+    if intro:
+        out.insert(
+            0,
+            {
+                "narration": intro,
+                "visual_prompt": (
+                    "Cinematic opening establishing shot, dramatic warm "
+                    "documentary light, channel intro moment, no text"
+                ),
+                "image_keywords": "cinematic opening documentary",
+                "motion": "zoom_in",
+                "words": len(intro.split()),
+            },
+        )
+    if mid:
+        at = max(1, len(out) // 2)
+        out.insert(
+            at,
+            {
+                "narration": mid,
+                "visual_prompt": (
+                    "Warm cinematic pause moment in a documentary, soft "
+                    "engaging light, viewer reminder beat, no text"
+                ),
+                "image_keywords": "documentary pause warm light",
+                "motion": "zoom_out",
+                "words": len(mid.split()),
+            },
+        )
+    if end:
+        out.append(
+            {
+                "narration": end,
+                "visual_prompt": (
+                    "Cinematic closing sunset over a city skyline, "
+                    "reflective documentary ending, no text"
+                ),
+                "image_keywords": "sunset skyline closing",
+                "motion": "zoom_out",
+                "words": len(end.split()),
+            }
+        )
+    return out
+
+
 def parse_script_import(text: str, words_per_scene: int = 40) -> list[dict]:
     """Return [{narration, visual_prompt, image_keywords}, ...] (maybe empty)."""
     text = (text or "").strip()
