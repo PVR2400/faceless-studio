@@ -226,16 +226,19 @@ OVERLAY_POSITIONS = {
 }
 
 
-def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
-    """Add ducked music, normalise loudness, optionally burn subtitles."""
+def finish(joined: Path, proj: Path, outdir: Path, args) -> tuple[Path, Path | None]:
+    """Mix audio (+subs/watermark), then burn ad playlist if any.
+
+    Returns (final_path, clean_path_or_None). When overlays are present the
+    clean (overlay-free) encode is saved first as final_clean.mp4 so the
+    quick overlay job can re-apply/remove ads from it without re-rendering.
+    """
     music = proj / "music.mp3"
     subs = proj / "subtitles.srt"
     final = outdir / "final.mp4"
     inputs = ["-i", str(joined)]
     if music.exists():
         inputs += ["-stream_loop", "-1", "-i", str(music)]
-        # Gentle ducking (ratio 4) + volume AFTER ducking so the slider
-        # directly controls audible music level under continuous narration.
         afg = ("[1:a]aformat=channel_layouts=stereo[m];"
                "[0:a]asplit=2[v1][v2];"
                "[m][v2]sidechaincompress=threshold=0.07:ratio=4:attack=20:release=400[duckraw];"
@@ -245,19 +248,27 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
     else:
         afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
 
+    def _encode(inputs_list, fg, vmap, vcodec, out_path):
+        run(["ffmpeg", "-y", *inputs_list, "-filter_complex", fg, "-map", vmap, "-map", "[a]",
+             *vcodec, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+             "-movflags", "+faststart", "-shortest", str(out_path)])
+        return out_path
+
+    reenc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
+
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
-    video_chain = []
+    base_chain = []
     if args.burn_subs and subs.exists():
         sub_path = subs.as_posix().replace(":", "\\:")
         style = (f"FontName={args.font},FontSize=15,PrimaryColour=&H00FFFFFF,"
                  "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,MarginV=40")
-        video_chain.append(f"subtitles='{sub_path}':force_style='{style}'")
+        base_chain.append(f"subtitles='{sub_path}':force_style='{style}'")
     if watermark_text:
-        video_chain.append(
+        base_chain.append(
             build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
         )
 
-    # Ad/promo playlist: items rotate in 30s-multiple slots, whole list loops.
+    # Ad/promo playlist resolution (legacy single-overlay fallback)
     overlay_items = list(getattr(args, "overlay_items", []) or [])
     if not overlay_items:
         _lt = (getattr(args, "overlay_type", "") or "").strip().lower()
@@ -270,65 +281,81 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
                 "position": getattr(args, "overlay_position", "bottom-right"),
                 "seconds": 10**9,
             }]
-    total_secs = sum(int(it.get("seconds") or 30) for it in overlay_items) or 1
-    starts, acc = [], 0
+    effective = []
     for it in overlay_items:
+        kind = str(it.get("kind") or "").strip().lower()
+        if kind in ("scroll", "text") and (it.get("text") or "").strip():
+            effective.append(it)
+        elif kind == "image" and it.get("image_path"):
+            effective.append(it)
+
+    if not effective:
+        if base_chain:
+            _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, final)
+        else:
+            _encode(inputs, afg, "0:v", ["-c:v", "copy"], final)
+        return final, None
+
+    # Pass 1: clean encode (no ads)
+    clean = outdir / "final_clean.mp4"
+    if base_chain:
+        _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, clean)
+    else:
+        _encode(inputs, afg, "0:v", ["-c:v", "copy"], clean)
+
+    # Pass 2: burn the rotating ad playlist onto the clean master
+    total_secs = sum(int(it.get("seconds") or 30) for it in effective) or 1
+    starts, acc = [], 0
+    for it in effective:
         starts.append(acc)
         acc += int(it.get("seconds") or 30)
 
     def _window(i: int, it: dict) -> str:
-        s = starts[i]
-        e = s + int(it.get("seconds") or 30)
-        return f"enable='between(mod(t,{total_secs}),{s},{e})'"
+        s0 = starts[i]
+        e0 = s0 + int(it.get("seconds") or 30)
+        return f"enable='between(mod(t,{total_secs}),{s0},{e0})'"
 
-    for i, it in enumerate(overlay_items):
+    inputs2 = ["-i", str(clean)]
+    filters: list[str] = []
+    cur = "0:v"
+    step = 0
+    next_idx = 1
+    for i, it in enumerate(effective):
         kind = str(it.get("kind") or "").strip().lower()
-        _pos = "top" if str(it.get("position") or "bottom").strip().lower().startswith("top") else "bottom"
-        if kind == "scroll" and (it.get("text") or "").strip():
-            video_chain.append(f"{build_ticker_filter(it['text'], _pos)}:{_window(i, it)}")
-        elif kind == "text" and (it.get("text") or "").strip():
+        nxt = f"v{step}"
+        _pos = "top" if str(it.get("position") or "").startswith("top") else "bottom"
+        if kind == "scroll":
+            filters.append(f"[{cur}]{build_ticker_filter(it['text'], _pos)}:{_window(i, it)}[{nxt}]")
+        elif kind == "text":
             if str(it.get("style") or "banner").strip().lower() == "scorebug":
-                video_chain.append(f"{build_scorebug_filter(it['text'], it.get('position') or 'top-left')}:{_window(i, it)}")
+                filters.append(f"[{cur}]{build_scorebug_filter(it['text'], it.get('position') or 'top-left')}:{_window(i, it)}[{nxt}]")
             else:
-                video_chain.append(f"{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}")
-
-    image_items = [
-        (i, it) for i, it in enumerate(overlay_items)
-        if str(it.get("kind") or "").lower() == "image" and it.get("image_path")
-    ]
-    if video_chain or image_items:
-        cur_label = "vbase" if image_items else "v"
-        chain_str = ",".join(video_chain) if video_chain else "null"
-        fg = f"{afg};[0:v]{chain_str}[{cur_label}]"
-        next_idx = 2 if music.exists() else 1
-        for n, (i, it) in enumerate(image_items):
-            inputs += ["-loop", "1", "-i", str(it["image_path"])]
+                filters.append(f"[{cur}]{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}[{nxt}]")
+        elif kind == "image":
+            inputs2 += ["-loop", "1", "-i", str(it["image_path"])]
+            _scale = "-1:72" if str(it.get("style") or "banner").strip().lower() == "scorebug" else "320:-1"
             pos = OVERLAY_POSITIONS.get(
                 str(it.get("position") or "bottom-right").strip().lower(),
                 OVERLAY_POSITIONS["bottom-right"],
             )
-            nxt = "v" if n == len(image_items) - 1 else f"vo{n + 1}"
-            _scale = "-1:72" if str(it.get("style") or "banner").strip().lower() == "scorebug" else "320:-1"
-            fg += (
-                f";[{next_idx}:v]scale={_scale}[ov{n}];"
-                f"[{cur_label}][ov{n}]overlay={pos}:enable='between(mod(t,{total_secs}),{starts[i]},{starts[i] + int(it.get('seconds') or 30)})':format=auto[{nxt}]"
-            )
-            cur_label = nxt
+            filters.append(f"[{next_idx}:v]scale={_scale}[ov{i}]")
+            filters.append(f"[{cur}][ov{i}]overlay={pos}:{_window(i, it)}:format=auto[{nxt}]")
             next_idx += 1
-        vmap, vcodec = "[v]", ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
-    else:
-        fg = afg
-        vmap, vcodec = "0:v", ["-c:v", "copy"]
-
-    run(["ffmpeg", "-y", *inputs, "-filter_complex", fg, "-map", vmap, "-map", "[a]",
-         *vcodec, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        else:
+            continue
+        cur = nxt
+        step += 1
+    filters.append(f"[{cur}]null[v]" if step else "[0:v]null[v]")
+    run(["ffmpeg", "-y", *inputs2, "-filter_complex", ";".join(filters),
+         "-map", "[v]", "-map", "0:a",
+         *reenc, "-c:a", "copy",
          "-movflags", "+faststart", "-shortest", str(final)])
-    return final
+    return final, clean
 
 
-def make_short(final: Path, outdir: Path, seconds: float, crf: int) -> Path:
+def make_short(final: Path, outdir: Path, seconds: float, crf: int, out_name: str = "short.mp4") -> Path:
     """Centre-crop a 9:16 vertical cut from the start of the video for Shorts."""
-    out = outdir / "short.mp4"
+    out = outdir / out_name
     run(["ffmpeg", "-y", "-i", str(final), "-t", str(seconds),
          "-vf", "crop=ih*9/16:ih,scale=1080:1920,format=yuv420p",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf),
@@ -408,10 +435,12 @@ def assemble(
     args.overlay_position = overlay_position
     args.overlay_items = overlay_items or []
 
-    final = finish(joined, proj, outdir, args)
+    final, clean_path = finish(joined, proj, outdir, args)
     print(f"Done: {final}  ({total/60:.1f} min)")
 
     result = {"final": str(final)}
+    if clean_path is not None:
+        result["clean"] = str(clean_path)
     if short_seconds:
         print(f"Cutting {short_seconds:.0f}s vertical Short...")
         short = make_short(final, outdir, short_seconds, crf)

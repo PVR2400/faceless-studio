@@ -192,6 +192,8 @@ def test_quick_overlay_apply_and_remove(monkeypatch):
     assert client.post(f"/videos/{v['id']}/overlay-quick", json={"action": "apply"}).status_code == 409
 
     storage.put_bytes(f"videos/{v['id']}/final.mp4", b"CLEANVIDEO", "video/mp4")
+    # Simulate a post-fix full render: trustworthy clean master exists
+    storage.put_bytes(f"videos/{v['id']}/final_clean.mp4", b"CLEANVIDEO", "video/mp4")
     client.patch(f"/videos/{v['id']}", json={})  # no-op keep session warm
     import asyncio as _a
 
@@ -279,3 +281,63 @@ def test_render_skips_music_when_disabled(monkeypatch):
     assert r.status_code == 202, r.text
     rj.run_render_job(r.json()["job_id"])
     assert seen["has_music_file"] is False
+
+
+def test_finish_returns_clean_master_with_overlays(tmp_path):
+    """Real assemble: with overlay items, a clean master file is also produced."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    from app.render.assemble import _WATERMARK_FONT_CANDIDATES, assemble
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg not available")
+    if not any(Path(c).exists() for c in _WATERMARK_FONT_CANDIDATES):
+        pytest.skip("no bold font found for drawtext on this system")
+
+    proj = tmp_path / "proj"
+    (proj / "visuals").mkdir(parents=True)
+    (proj / "audio").mkdir(parents=True)
+
+    def _png(w=320, h=180):
+        import struct
+        import zlib
+
+        def chunk(tp, d):
+            return struct.pack(">I", len(d)) + tp + d + struct.pack(">I", zlib.crc32(tp + d) & 0xFFFFFFFF)
+
+        raw = b"".join(b"\x00" + bytes((180, 90, 40)) * w for _ in range(h))
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+    (proj / "visuals" / "001.png").write_bytes(_png())
+    (proj / "audio" / "001.wav").write_bytes(make_wav_bytes())
+    (proj / "scenes.json").write_text(json.dumps(
+        [{"id": 1, "visual": "visuals/001.png", "audio": "audio/001.wav", "motion": "zoom_in"}]
+    ))
+    result = assemble(
+        project_dir=str(proj),
+        overlay_items=[{"kind": "scroll", "text": "Subscribe now", "seconds": 30}],
+    )
+    assert Path(result["final"]).stat().st_size > 1000
+    assert result.get("clean") and Path(result["clean"]).exists()
+    assert Path(result["clean"]).stat().st_size > 1000
+
+
+def make_wav_bytes():
+    import io
+    import math
+    import struct
+    import wave as wav_mod
+
+    buf = io.BytesIO()
+    frames = b"".join(
+        struct.pack("<h", int(9000 * math.sin(2 * math.pi * 440 * i / 22050)))
+        for i in range(int(1.5 * 22050))
+    )
+    with wav_mod.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(frames)
+    return buf.getvalue()

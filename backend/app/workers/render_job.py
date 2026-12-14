@@ -22,6 +22,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
 from app.render.assemble import assemble as assemble_project
+from app.render.assemble import make_short
 from app.services.overlay import effective_items
 from app.storage import LocalStorage, get_storage
 
@@ -210,12 +211,24 @@ async def _run_render_job(job_id: int) -> None:
                         f"videos/{video.id}/short.mp4", f, "video/mp4"
                     )
 
-            # Fresh full render supersedes any quick-overlay clean masters
-            for _ck in (f"videos/{video.id}/final_clean.mp4", f"videos/{video.id}/short_clean.mp4"):
-                try:
-                    storage.delete(_ck)
-                except Exception:
-                    pass
+            # Clean masters: from this render's clean pass when ads were
+            # burned in, otherwise the render itself is clean (flag only).
+            if outputs.get("clean"):
+                with open(outputs["clean"], "rb") as fh:
+                    storage.put_file(f"videos/{video.id}/final_clean.mp4", fh, "video/mp4")
+                _cs_dir = tmpdir / "cleanshort"
+                _cs_dir.mkdir(parents=True, exist_ok=True)
+                _cs = make_short(Path(outputs["clean"]), _cs_dir, 55, 21)
+                with open(_cs, "rb") as fh:
+                    storage.put_file(f"videos/{video.id}/short_clean.mp4", fh, "video/mp4")
+                video.clean_master_ready = True
+            else:
+                for _ck in (f"videos/{video.id}/final_clean.mp4", f"videos/{video.id}/short_clean.mp4"):
+                    try:
+                        storage.delete(_ck)
+                    except Exception:
+                        pass
+                video.clean_master_ready = True  # this render has no burned ads
             video.status = "rendered"
             job.status = "done"
             job.finished_at = datetime.now(timezone.utc)

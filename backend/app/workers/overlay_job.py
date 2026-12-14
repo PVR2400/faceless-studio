@@ -189,22 +189,33 @@ async def _run_overlay_job(job_id: int, mode: str) -> None:
                     if not current_url:
                         continue
                     clean_key = f"videos/{video.id}/{kind}_clean.mp4"
-                    src = tmpdir / f"{kind}_in.mp4"
-                    _localize(storage, current_url, src)
-                    if not storage.exists(clean_key):
-                        with open(src, "rb") as fh:
-                            storage.put_file(clean_key, fh, "video/mp4")
-                        await _log(session, job, f"Saved clean master: {clean_key}")
-                        clean_src = src
-                    else:
+                    if storage.exists(clean_key):
                         clean_src = tmpdir / f"{kind}_clean.mp4"
                         _localize(storage, f"/files/{clean_key}", clean_src)
+                    elif video.clean_master_ready:
+                        # Current final is known-clean (full render without ads):
+                        # back it up as the clean master, then apply from it.
+                        clean_src = tmpdir / f"{kind}_in.mp4"
+                        _localize(storage, current_url, clean_src)
+                        with open(clean_src, "rb") as fh:
+                            storage.put_file(clean_key, fh, "video/mp4")
+                        await _log(session, job, f"Saved clean master: {clean_key}")
+                    else:
+                        await _fail(
+                            session, job,
+                            "No clean master yet — this video was rendered with earlier code/ads baked in. "
+                            "Do one full Render (new code saves a clean master), then quick-apply ads safely.",
+                            mode, retryable=False,
+                        )
+                        return
                     out = tmpdir / f"{kind}_out.mp4"
                     _apply_overlays(clean_src, out, items)
                     with open(out, "rb") as fh:
                         setattr(video, f"{kind}_url", storage.put_file(f"videos/{video.id}/{kind}.mp4", fh, "video/mp4"))
                     await _log(session, job, f"{kind}.mp4 ads applied")
 
+            if mode == "apply":
+                video.clean_master_ready = True
             job.status = "done"
             job.finished_at = datetime.now(timezone.utc)
             await _log(session, job, f"Done — ads {mode}ed quickly (no full re-render)")

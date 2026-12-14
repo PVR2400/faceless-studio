@@ -976,28 +976,6 @@ export default function VideoEditorPage() {
               Bold title text over the base image, 1280×720 — ready for YouTube.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-gray-50 p-3">
-            <span className="text-sm font-medium">📢 Ads overlay:</span>
-            <button
-              onClick={() => quickOverlay("apply")}
-              disabled={overlayBusy || !video.final_url}
-              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-              title="Burns your saved ad playlist (Render dialog / channel defaults) onto the finished videos — one encode pass, audio untouched"
-            >
-              {overlayBusy ? "Working…" : "➕ Add advertisement"}
-            </button>
-            <button
-              onClick={() => quickOverlay("remove")}
-              disabled={overlayBusy || !video.final_url}
-              className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-              title="Restores the clean masters instantly (kept from the first quick apply)"
-            >
-              ➖ Remove advertisement
-            </button>
-            <span className="text-xs text-gray-400">
-              Edit the playlist below, Save playlist, then Add advertisement.
-            </span>
-          </div>
           <div className="rounded-md border bg-gray-50 p-3">
             <p className="mb-2 text-sm font-medium">📢 Advertisement playlist</p>
             <OverlayPlaylistEditor
@@ -1010,7 +988,7 @@ export default function VideoEditorPage() {
                 onClick={saveAdPlaylist}
                 className="rounded-md border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100"
               >
-                💾 Save playlist
+                💾 Save
               </button>
               <button
                 onClick={() => quickOverlay("apply")}
@@ -1018,11 +996,16 @@ export default function VideoEditorPage() {
                 className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
                 title="Saves the playlist, then burns it onto the finished videos in seconds — no full re-render"
               >
-                {overlayBusy ? "Working…" : "➕ Add Advertisement to video"}
+                {overlayBusy ? "Working…" : "➕ Add to video"}
               </button>
-              <span className="text-xs text-gray-400">
-                Like Add music (quick): saves first, then applies in seconds.
-              </span>
+              <button
+                onClick={() => quickOverlay("remove")}
+                disabled={overlayBusy || !video.final_url}
+                className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                title="Restores the clean master instantly"
+              >
+                ➖ Remove from video
+              </button>
             </div>
             <p className="mt-1 text-xs text-gray-400">
               Saved playlist is used by ➕ Add advertisement (quick) and prefilled at render time.
@@ -1551,7 +1534,7 @@ export default function VideoEditorPage() {
                   : "none on this video yet"}
               </p>
               <p className="mt-1 text-xs text-indigo-700/80">
-                Manage ads in the Output tab (➕ Add advertisement / ➖ Remove advertisement) —
+                Manage ads in the Output tab → Advertisement playlist (Save · Add to video · Remove from video) —
                 applies in seconds with no full re-render. This dialog only decides music for the render.
               </p>
             </div>

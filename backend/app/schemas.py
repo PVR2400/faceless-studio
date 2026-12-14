@@ -65,6 +65,7 @@ class VideoOut(BaseModel):
     overlay_image_url: Optional[str] = None
     overlay_position: Optional[str] = None
     overlay_playlist: Optional[str] = None
+    clean_master_ready: Optional[bool] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
