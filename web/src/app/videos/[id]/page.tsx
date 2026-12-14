@@ -1005,12 +1005,25 @@ export default function VideoEditorPage() {
               onChange={setOvItems}
               onUploadImage={uploadOverlayImage}
             />
-            <button
-              onClick={saveAdPlaylist}
-              className="mt-2 rounded-md border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100"
-            >
-              💾 Save playlist
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                onClick={saveAdPlaylist}
+                className="rounded-md border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100"
+              >
+                💾 Save playlist
+              </button>
+              <button
+                onClick={() => quickOverlay("apply")}
+                disabled={overlayBusy || !video.final_url}
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                title="Saves the playlist, then burns it onto the finished videos in seconds — no full re-render"
+              >
+                {overlayBusy ? "Working…" : "➕ Add Advertisement to video"}
+              </button>
+              <span className="text-xs text-gray-400">
+                Like Add music (quick): saves first, then applies in seconds.
+              </span>
+            </div>
             <p className="mt-1 text-xs text-gray-400">
               Saved playlist is used by ➕ Add advertisement (quick) and prefilled at render time.
               Remove advertisement restores the clean master instantly.
