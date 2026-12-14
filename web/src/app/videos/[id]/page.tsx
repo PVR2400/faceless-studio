@@ -528,6 +528,7 @@ export default function VideoEditorPage() {
 
   const [renderModalOpen, setRenderModalOpen] = useState(false);
   const [ovItems, setOvItems] = useState<OverlayItem[]>([]);
+  const [musicEnabled, setMusicEnabled] = useState(true);
 
   const openRenderModal = () => {
     if (!data) return;
@@ -540,6 +541,12 @@ export default function VideoEditorPage() {
       overlay_playlist: channelOverlay.playlist,
     });
     setOvItems(fromVideo.length ? fromVideo : fromChannel);
+    setMusicEnabled(
+      data.video.music_enabled ?? Boolean(data.video.music_url || channelMusicUrl)
+    );
+    setMusicVolPct(
+      (prev) => prev ?? Math.round((data.video.music_volume ?? 0.22) * 100)
+    );
     setRenderModalOpen(true);
   };
 
@@ -562,6 +569,8 @@ export default function VideoEditorPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         overlay_playlist: ovItems.length ? JSON.stringify(ovItems) : null,
+        music_enabled: musicEnabled,
+        music_volume: (musicVolPct ?? 22) / 100,
       }),
     });
     if (!patchRes.ok) {
@@ -944,7 +953,7 @@ export default function VideoEditorPage() {
               className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
               title="Burns your saved ad playlist (Render dialog / channel defaults) onto the finished videos — one encode pass, audio untouched"
             >
-              {overlayBusy ? "Working…" : "Apply ads (quick)"}
+              {overlayBusy ? "Working…" : "➕ Add advertisement"}
             </button>
             <button
               onClick={() => quickOverlay("remove")}
@@ -952,7 +961,7 @@ export default function VideoEditorPage() {
               className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
               title="Restores the clean masters instantly (kept from the first quick apply)"
             >
-              Remove ads (quick)
+              ➖ Remove advertisement
             </button>
             <span className="text-xs text-gray-400">
               Edit the playlist via Render video dialog or channel settings. No full re-render.
@@ -1463,7 +1472,8 @@ export default function VideoEditorPage() {
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">🎬 Render video</h2>
               <p className="text-sm text-gray-500">
-                Optional on-screen ad/promo for this render — defaults come from your channel settings.
+                Choose ads and music for this render — untick either to skip it this time.
+                Defaults come from your channel settings.
               </p>
             </div>
 
@@ -1477,6 +1487,59 @@ export default function VideoEditorPage() {
                 onChange={setOvItems}
                 onUploadImage={uploadOverlayImage}
               />
+            </div>
+
+            <div className="rounded-xl border border-gray-200 p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={musicEnabled}
+                  onChange={(e) => setMusicEnabled(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                🎵 Background music {musicEnabled ? "ON" : "OFF"}
+              </label>
+              {musicEnabled &&
+                (data.video.music_url || channelMusicUrl ? (
+                  <div className="mt-2 space-y-2">
+                    <audio
+                      controls
+                      src={absUrl(data.video.music_url || channelMusicUrl)}
+                      className="h-8 max-w-xs"
+                    />
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-500">Volume:</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={musicVolPct ?? 22}
+                        onChange={(e) => setMusicVolPct(Number(e.target.value))}
+                      />
+                      <span className="text-sm">{musicVolPct ?? 22}%</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-amber-600">
+                    No track set yet — pick one in the Output tab music section first.
+                  </p>
+                ))}
+            </div>
+
+            <div
+              className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                ovItems.length || musicEnabled
+                  ? "border-green-200 bg-green-50 text-green-800"
+                  : "border-gray-200 bg-gray-50 text-gray-500"
+              }`}
+            >
+              {ovItems.length
+                ? `📢 Ads: ${ovItems.length} slot(s) rotating`
+                : "📢 Ads: none"}
+              {" \u00b7 "}
+              {musicEnabled && (data.video.music_url || channelMusicUrl)
+                ? `🎵 Music: ON (${musicVolPct ?? 22}%)`
+                : "🎵 Music: off"}
             </div>
 
             <div className="flex justify-end gap-2 pt-1">

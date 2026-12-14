@@ -145,6 +145,8 @@ async def _run_remix_job(job_id: int, mode: str) -> None:
 
         channel = await session.get(Channel, video.channel_id)
         music_url = video.music_url or (channel.music_url if channel else None)
+        if video.music_enabled is False:
+            music_url = None
         if mode == "add" and not music_url:
             await _fail(session, job, "No music track set on this video or channel", mode, retryable=False)
             return

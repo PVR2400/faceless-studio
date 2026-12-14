@@ -83,7 +83,7 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)[:300])
-    for field in ("script", "title", "description", "tags", "music_volume", "overlay_type", "overlay_text", "overlay_position", "overlay_playlist"):
+    for field in ("script", "title", "description", "tags", "music_volume", "music_enabled", "overlay_type", "overlay_text", "overlay_position", "overlay_playlist"):
         if field in payload:
             new_val = payload[field]
             # Guard: never overwrite a non-empty stored value with a blank
@@ -351,6 +351,8 @@ async def remix_music(video_id: int, payload: dict, db: AsyncSession = Depends(g
     if action not in ("add", "remove"):
         raise HTTPException(status_code=400, detail="action must be 'add' or 'remove'")
     if action == "add":
+        if v.music_enabled is False:
+            raise HTTPException(status_code=400, detail="Music is turned off for this video — enable it in the Render dialog or Output tab first")
         channel = await db.get(Channel, v.channel_id)
         if not v.music_url and not (channel and channel.music_url):
             raise HTTPException(

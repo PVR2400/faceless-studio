@@ -59,6 +59,7 @@ class VideoOut(BaseModel):
     short_url: Optional[str] = None
     music_url: Optional[str] = None
     music_volume: Optional[float] = None
+    music_enabled: Optional[bool] = None
     overlay_type: Optional[str] = None
     overlay_text: Optional[str] = None
     overlay_image_url: Optional[str] = None

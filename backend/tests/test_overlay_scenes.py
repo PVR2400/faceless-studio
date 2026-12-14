@@ -217,3 +217,65 @@ def test_quick_overlay_apply_and_remove(monkeypatch):
     assert r.status_code == 202, r.text
     ov_job.run_overlay_job(r.json()["job_id"], "remove")
     assert storage.read_bytes(f"videos/{v['id']}/final.mp4") == b"CLEANVIDEO"
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_render_skips_music_when_disabled(monkeypatch):
+    import asyncio
+    import io
+    import wave as wav_mod
+    from pathlib import Path
+
+    import app.workers.render_job as rj
+    from app.db import AsyncSessionLocal
+    from app.models import Scene
+    from app.storage import get_storage
+
+    def make_wav():
+        buf = io.BytesIO()
+        with wav_mod.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(22050)
+            w.writeframes(b"\x00\x00" * 2205)
+        return buf.getvalue()
+
+    ch = client.post(
+        "/channels",
+        json={"name": "MusicOffCh", "language": "te-IN", "tts_provider": "sarvam", "style_prompt": ""},
+    ).json()
+    storage = get_storage()
+    storage.put_bytes(f"channels/{ch['id']}/music.mp3", b"CHANMUSIC", "audio/mpeg")
+    client.patch(f"/channels/{ch['id']}", json={"music_url": f"/files/channels/{ch['id']}/music.mp3"})
+
+    v = client.post("/videos", json={"channel_id": ch["id"], "topic": "Music off render"}).json()
+    r = client.patch(f"/videos/{v['id']}", json={"music_enabled": False})
+    assert r.status_code == 200 and r.json()["music_enabled"] is False, r.text
+
+    async def setup():
+        async with AsyncSessionLocal() as s:
+            storage.put_bytes(f"videos/{v['id']}/audio/001.wav", make_wav(), "audio/wav")
+            storage.put_bytes(f"videos/{v['id']}/visuals/001.jpg", b"IMG", "image/jpeg")
+            s.add(Scene(video_id=v["id"], order=1, narration="n", visual_prompt="p",
+                        audio_url=f"/files/videos/{v['id']}/audio/001.wav",
+                        visual_url=f"/files/videos/{v['id']}/visuals/001.jpg"))
+            await s.commit()
+
+    asyncio.run(setup())
+    seen = {}
+
+    def fake_assemble(project_dir, **kw):
+        seen["has_music_file"] = (Path(project_dir) / "music.mp3").exists()
+        out = Path(project_dir) / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "final.mp4").write_bytes(b"FINAL" * 50)
+        return {"final": str(out / "final.mp4")}
+
+    monkeypatch.setattr(rj, "assemble_project", fake_assemble)
+    r = client.post(f"/videos/{v['id']}/render")
+    assert r.status_code == 202, r.text
+    rj.run_render_job(r.json()["job_id"])
+    assert seen["has_music_file"] is False

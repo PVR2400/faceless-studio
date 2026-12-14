@@ -142,6 +142,8 @@ async def _run_render_job(job_id: int) -> None:
             # assemble.py loops music.mp3 under the voice with sidechain ducking.
             channel = await session.get(Channel, video.channel_id)
             music_url = video.music_url or (channel.music_url if channel else None)
+            if video.music_enabled is False:
+                music_url = None
             music_volume = video.music_volume if video.music_volume is not None else 0.22
             if music_url:
                 _localize(storage, music_url, tmpdir / "music.mp3")
