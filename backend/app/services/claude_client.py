@@ -225,7 +225,7 @@ async def generate_script(
                     f"Topic: {topic}\n\n"
                     f"Channel style guidance:\n{style_prompt or '(none)'}\n"
                     + (
-                        "\nReference IMAGE style — match this look in every visual prompt:\n"
+                        "\nReference IMAGE style — copy ONLY its colour palette, lighting, mood and medium into your visual prompts. Do NOT copy its people, objects, props or composition (they belong to that reference's topic, not this video):\n"
                         f"{style_image_desc[:2000]}\n"
                         if style_image_desc.strip()
                         else ""

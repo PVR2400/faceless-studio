@@ -42,9 +42,23 @@ def test_channel_style_takes_precedence_over_image_desc():
     assert "REFERENCE_DESC_SHOULD_NOT_APPEAR" not in out
 
 
-def test_image_desc_used_when_no_channel_style():
-    out = build_visual_prompt("base", style_image_desc="warm vintage tones from reference")
-    assert "warm vintage tones from reference" in out
+def test_image_desc_never_leaked_into_generation_prompt():
+    # Regression: a cloned finance channel's thumbnail description (stern
+    # banker + golden chess king + crash graph) was appended to every prompt
+    # and painted those subjects into an unrelated temple video.
+    out = build_visual_prompt(
+        "granite gopuram of Vontimitta temple at dawn",
+        topic_anchor="Kodandarama Temple history",
+        style_image_desc=(
+            "A stern elderly man with walrus mustache in Victorian suit fills the "
+            "left third. A glowing golden chess king stands on the right with a "
+            "red crashing stock graph behind him."
+        ),
+    )
+    for leaked in ("mustache", "chess", "crashing stock", "Victorian", "stern elderly"):
+        assert leaked not in out
+    assert "granite gopuram" in out
+    assert "no unrelated people" in out  # anti-leak clause in default suffix
 
 
 def test_defaults_without_anchor_or_style():

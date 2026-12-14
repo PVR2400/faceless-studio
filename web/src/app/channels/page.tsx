@@ -886,7 +886,7 @@ export default function ChannelsPage() {
                 <p className="text-sm font-medium">
                   🎨 Style reference{" "}
                   <span className="font-normal text-gray-400">
-                    (new scripts + image prompts will match this style)
+                    (new scripts will match this look — for generated images, set the Visual style lock below)
                   </span>
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -945,7 +945,7 @@ export default function ChannelsPage() {
                 <textarea
                   className="w-full rounded-lg border border-gray-300 p-2 text-sm"
                   rows={3}
-                  placeholder="e.g. sepia-toned photorealistic historical reenactment, muted earthy palette, soft dawn light, 35mm film grain — leave empty to use your style-reference description or the documentary default"
+                  placeholder="Grade/mood ONLY, never people or objects — e.g. sepia-toned photorealistic historical reenactment, muted earthy palette, soft dawn light, 35mm film grain. Leave empty for the clean documentary default."
                   value={visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? ""}
                   onChange={(e) =>
                     setVisualStyleDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
