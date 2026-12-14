@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
-from ..models import Job
+from ..models import Job, Video
 from ..schemas import JobOut
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -28,8 +28,18 @@ async def stop_job(job_id: int, db: AsyncSession = Depends(get_db)):
         j.finished_at = datetime.now(timezone.utc)
         ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
         j.log = ((j.log or "") + f"\n[{ts}] Stop requested by user").strip()
-        await db.commit()
-        await db.refresh(j)
+    # Reset the video's transitional status so the UI doesn't keep showing
+    # "generating/scripting" forever after a mid-flight stop (the worker may
+    # be dead/hung and never reset it itself). Also runs when the job was
+    # already cancelled earlier but the video status went stale.
+    video = await db.get(Video, j.video_id) if j.video_id else None
+    if video is not None:
+        if j.type == "render" and video.status == "rendering":
+            video.status = "visuals_ready"
+        elif j.type == "script" and video.status == "scripting":
+            video.status = "draft"
+    await db.commit()
+    await db.refresh(j)
     return j
 
 

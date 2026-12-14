@@ -86,6 +86,13 @@ async def _run_render_job(job_id: int) -> None:
         job = await session.get(Job, job_id)
         if not job:
             return
+        if job.status == "cancelled":
+            # Stopped before the worker picked it up: reset stale status, don't render.
+            video = await session.get(Video, job.video_id)
+            if video is not None and video.status == "rendering":
+                video.status = "visuals_ready"
+                await session.commit()
+            return
         job.status = "running"
         job.attempts += 1
         await session.commit()

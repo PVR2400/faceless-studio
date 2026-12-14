@@ -197,3 +197,61 @@ def test_manual_video_includes_channel_cta_by_default():
     assert any(n.startswith("ఇలాంటి కథలు") for n in narrations)
     # body scenes are all present between intro and end
     assert len(narrations) >= 5
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_stop_render_job_resets_video_status():
+    """Regression: cancelling a running render left video.status='rendering'
+    forever (UI stuck on 'Generating')."""
+    import asyncio as _asyncio
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Stop Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch.json()["id"],
+            "title": "Stop Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    vid = v.json()["id"]
+
+    from app.db import AsyncSessionLocal
+    from app.models import Job, Video
+
+    async def seed_running_render():
+        async with AsyncSessionLocal() as s:
+            video = await s.get(Video, vid)
+            video.status = "rendering"
+            job = Job(video_id=vid, type="render", status="running", attempts=1)
+            s.add(job)
+            await s.commit()
+            await s.refresh(job)
+            return job.id
+
+    job_id = _asyncio.run(seed_running_render())
+    r = client.post(f"/jobs/{job_id}/stop")
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelled"
+    detail = client.get(f"/videos/{vid}").json()
+    assert detail["video"]["status"] == "visuals_ready"
