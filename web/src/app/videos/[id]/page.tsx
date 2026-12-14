@@ -920,14 +920,20 @@ export default function VideoEditorPage() {
   // Planning is free — no images are generated until Generate/Fetch.
   const splitAllBeats = async () => {
     if (!data) return;
-    const targets = data.scenes.filter((s) => estSceneVisuals(s) > 1 && !parseSavedBeats(s));
-    const skippedSaved = data.scenes.filter((s) => parseSavedBeats(s)).length;
+    const targets = data.scenes.filter((s) => estSceneVisuals(s) > 1);
+    const savedCount = data.scenes.filter((s) => parseSavedBeats(s)).length;
     if (!targets.length) {
-      setBulkMsg(
-        skippedSaved
-          ? `All scenes already have saved visual beats (${skippedSaved}). Edit them per scene card if needed.`
-          : "No scenes need splitting — every scene is shorter than one visual beat."
-      );
+      setBulkMsg("No scenes need splitting — every scene is shorter than one visual beat.");
+      return;
+    }
+    const resplit = savedCount > 0;
+    if (
+      resplit &&
+      !confirm(
+        `${savedCount} scene(s) already have saved visual beats. Re-split ALL ${targets.length} scene(s) and overwrite the saved beats? Your per-beat edits will be replaced by the auto-split.`
+      )
+    ) {
+      setBulkMsg("Kept your existing saved beats — nothing changed.");
       return;
     }
     setSplittingAll(true);
@@ -951,7 +957,7 @@ export default function VideoEditorPage() {
     setSplittingAll(false);
     setBulkMsg(
       `✓ Saved visual beats for ${done} scene(s)` +
-        (skippedSaved ? ` · kept your existing beats on ${skippedSaved} scene(s)` : "") +
+        (resplit ? " (re-split all)" : "") +
         " — now Generate AI / Fetch all visuals to create the images."
     );
     await load();
@@ -1420,7 +1426,7 @@ export default function VideoEditorPage() {
               <button
                 onClick={splitAllBeats}
                 disabled={splittingAll}
-                title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). Scenes with beats you already saved are kept."
+                title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). If beats are already saved, you'll be asked before overwriting them."
                 className="rounded-md border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
               >
                 {splittingAll ? "Splitting…" : "▦ Split all scenes into visual beats"}
