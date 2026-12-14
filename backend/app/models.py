@@ -106,7 +106,7 @@ class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    video_id: Mapped[int] = mapped_column(Integer, ForeignKey("videos.id"), nullable=False)
+    video_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("videos.id"), nullable=True)  # null for standalone jobs (shots)
     type: Mapped[str] = mapped_column(String(20), nullable=False)  # script|voice|render
     status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|done|failed
     attempts: Mapped[int] = mapped_column(Integer, default=0)
