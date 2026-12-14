@@ -128,3 +128,63 @@ def test_channel_visual_style_patch_persists():
     # Visual segment seconds persists too
     r3 = client.patch(f"/channels/{cid}", json={"visual_segment_seconds": 4})
     assert r3.status_code == 200 and r3.json()["visual_segment_seconds"] == 4
+
+
+def test_saved_beats_parsing():
+    import json as _json
+
+    from app.services.visual_prompt import saved_beats
+
+    raw = _json.dumps([
+        {"prompt": "wide shot of temple", "narration": "a b c", "words": 3, "shot": "wide", "enabled": True},
+        {"prompt": "close-up of gopuram", "narration": "d e", "words": 2, "shot": "close-up", "enabled": False},
+        {"prompt": "", "narration": "x", "enabled": True},
+        {"prompt": "dramatic view of river", "narration": "f g h i"},
+    ])
+    out = saved_beats(raw)
+    assert [b["prompt"] for b in out] == ["wide shot of temple", "dramatic view of river"]
+    assert out[1]["words"] == 4  # derived from narration when missing
+    assert saved_beats(None) is None
+    assert saved_beats("not json") is None
+    assert saved_beats("[]") is None
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_scene_visual_beats_patch_persists():
+    import json as _json
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Beats Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch.json()["id"],
+            "title": "Beats Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    detail = client.get(f"/videos/{v.json()['id']}").json()
+    scene_id = detail["scenes"][0]["id"]
+    beats = _json.dumps([{"prompt": "wide shot of temple", "narration": "a b c", "words": 3, "shot": "wide", "enabled": True}])
+    r = client.patch(f"/scenes/{scene_id}", json={"visual_beats": beats})
+    assert r.status_code == 200, r.text
+    assert r.json()["visual_beats"] == beats

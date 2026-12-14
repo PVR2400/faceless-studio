@@ -100,6 +100,7 @@ class SceneOut(BaseModel):
     visual_type: Optional[str] = None
     visual_kind: Optional[str] = None
     sub_visuals: Optional[str] = None
+    visual_beats: Optional[str] = None
     voice_id: Optional[str] = None
     tts_model: Optional[str] = None
     tts_pace: Optional[float] = None

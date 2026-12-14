@@ -19,7 +19,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
 from app.services.stock import derive_query, fetch_photo_bytes, query_variants
-from app.services.visual_prompt import estimate_duration_seconds, plan_sub_visuals
+from app.services.visual_prompt import estimate_duration_seconds, plan_sub_visuals, saved_beats
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -123,11 +123,15 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 # One stock photo per ~segment_seconds beat (query variants
                 # give different first results per beat).
                 duration = estimate_duration_seconds(scene.narration or "", scene.audio_duration)
-                plans = plan_sub_visuals(query, scene.narration or "", duration, seg)
+                _saved = saved_beats(getattr(scene, "visual_beats", None))
+                plans = _saved or plan_sub_visuals(query, scene.narration or "", duration, seg)
                 variants = query_variants(query)
                 subs: list[dict] = []
                 for bi, plan in enumerate(plans):
-                    beat_query = variants[bi % len(variants)] if variants else query
+                    if _saved:
+                        beat_query = derive_query(plan["prompt"]) or query
+                    else:
+                        beat_query = variants[bi % len(variants)] if variants else query
                     got = await fetch_photo_bytes(beat_query)
                     if got is None:
                         if bi == 0:

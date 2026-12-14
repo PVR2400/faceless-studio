@@ -28,6 +28,7 @@ def _cap(text: str, limit: int) -> str:
     return text[:limit].rsplit(" ", 1)[0].strip()
 
 
+import json
 import math
 
 # Rotating shot types for sub-visuals within one scene: same subject/style,
@@ -93,6 +94,40 @@ def plan_sub_visuals(
             }
         )
     return plans
+
+
+def saved_beats(raw: str | None) -> list[dict] | None:
+    """Parse user-saved visual beats (scenes.visual_beats JSON). Returns the
+    enabled, non-empty beats as generation plans, or None to auto-plan."""
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(parsed, list):
+        return None
+    out: list[dict] = []
+    for b in parsed:
+        if not isinstance(b, dict) or b.get("enabled", True) is False:
+            continue
+        prompt = str(b.get("prompt") or "").strip()
+        if not prompt:
+            continue
+        narration = str(b.get("narration") or "")
+        try:
+            words = int(b.get("words") or len(narration.split()))
+        except (TypeError, ValueError):
+            words = len(narration.split())
+        out.append(
+            {
+                "prompt": prompt,
+                "narration": narration,
+                "words": words,
+                "shot": str(b.get("shot") or ""),
+            }
+        )
+    return out or None
 
 
 def build_visual_prompt(

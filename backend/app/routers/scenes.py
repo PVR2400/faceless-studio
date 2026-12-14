@@ -33,7 +33,10 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
             raise HTTPException(status_code=400, detail="tts_pace must be a number")
     if "voice_id" in payload and payload["voice_id"]:
         payload["voice_id"] = str(payload["voice_id"]).strip().lower() or None
-    for field in ("narration", "visual_prompt", "motion", "visual_kind", "voice_id", "tts_model", "tts_pace"):
+    if "visual_beats" in payload and payload["visual_beats"] is not None:
+        if not isinstance(payload["visual_beats"], str) or len(payload["visual_beats"]) > 20000:
+            raise HTTPException(status_code=400, detail="visual_beats must be a JSON string (max 20000 chars)")
+    for field in ("narration", "visual_prompt", "motion", "visual_kind", "voice_id", "tts_model", "tts_pace", "visual_beats"):
         if field in payload:
             setattr(s, field, payload[field])
     await db.commit()

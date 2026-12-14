@@ -49,6 +49,7 @@ type Scene = {
   visual_type?: string | null;
   visual_kind?: string | null;
   sub_visuals?: string | null;
+  visual_beats?: string | null;
   voice_id?: string | null;
   tts_model?: string | null;
   tts_pace?: number | null;
@@ -825,6 +826,94 @@ export default function VideoEditorPage() {
     ? data.scenes.filter((s) => !s.visual_url).reduce((acc, s) => acc + estSceneVisuals(s), 0)
     : 0;
 
+  // --- Visual beats: per-scene split prompts the user can review/edit ---
+  const SHOT_MODIFIERS = [
+    "wide establishing shot",
+    "medium shot",
+    "close-up detail shot",
+    "alternate cinematic angle",
+    "dramatic view",
+    "intimate detail shot",
+    "overhead-style view",
+    "ground-level immersive view",
+  ];
+  type VisualBeat = {
+    prompt: string;
+    narration: string;
+    words: number;
+    shot: string;
+    enabled: boolean;
+  };
+  const [beatsDrafts, setBeatsDrafts] = useState<Record<number, VisualBeat[]>>({});
+  const [beatsOpen, setBeatsOpen] = useState<Record<number, boolean>>({});
+  const fmtT = (sec: number) =>
+    `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+
+  const planBeatsFE = (scene: Scene): VisualBeat[] => {
+    const base =
+      draftOf(scene).visual_prompt.trim() ||
+      scene.visual_prompt ||
+      scene.image_keywords ||
+      "";
+    const dur =
+      scene.audio_duration ||
+      (scene.narration ? scene.narration.trim().split(/\s+/).length / 2.17 : 0);
+    const n = Math.max(1, Math.min(8, Math.ceil(dur / segSeconds) || 1));
+    const words = (scene.narration || "").trim().split(/\s+/).filter(Boolean);
+    const size = Math.max(1, Math.ceil(words.length / n));
+    const chunks: string[] = [];
+    for (let i = 0; i < words.length && chunks.length < n; i += size)
+      chunks.push(words.slice(i, i + size).join(" "));
+    while (chunks.length < n) chunks.push("");
+    return chunks.map((chunk, i) => {
+      const modifier = n > 1 ? SHOT_MODIFIERS[i % SHOT_MODIFIERS.length] : "";
+      let prompt = `${modifier ? modifier + ", " : ""}${base}`.trim();
+      if (chunk) prompt += ` — moment being narrated: "${chunk.slice(0, 180)}"`;
+      return {
+        prompt,
+        narration: chunk,
+        words: chunk ? chunk.split(/\s+/).length : 0,
+        shot: modifier,
+        enabled: true,
+      };
+    });
+  };
+
+  const parseSavedBeats = (scene: Scene): VisualBeat[] | null => {
+    try {
+      const a = JSON.parse(scene.visual_beats || "null");
+      if (!Array.isArray(a) || !a.length) return null;
+      return a.map((b: Record<string, unknown>) => ({
+        prompt: String(b.prompt || ""),
+        narration: String(b.narration || ""),
+        words: Number(b.words || 0),
+        shot: String(b.shot || ""),
+        enabled: b.enabled !== false,
+      }));
+    } catch {
+      return null;
+    }
+  };
+
+  const openBeats = (scene: Scene) => {
+    setBeatsDrafts((prev) => ({
+      ...prev,
+      [scene.id]: prev[scene.id] ?? parseSavedBeats(scene) ?? planBeatsFE(scene),
+    }));
+    setBeatsOpen((prev) => ({ ...prev, [scene.id]: true }));
+  };
+
+  const saveBeats = async (scene: Scene) => {
+    setError(null);
+    const res = await fetch(`${API}/scenes/${scene.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visual_beats: JSON.stringify(beatsDrafts[scene.id] || []) }),
+    });
+    if (res.ok) await load();
+    else setError(`Save beats failed (${res.status})`);
+  };
+
   const generateAllVisuals = async () => {
     if (
       estBulkImages > 30 &&
@@ -1583,6 +1672,125 @@ export default function VideoEditorPage() {
                       setDraft(scene, { visual_prompt: e.target.value })
                     }
                   />
+                  {estSceneVisuals(scene) > 1 && (
+                    <div className="mt-2">
+                      {!beatsOpen[scene.id] ? (
+                        <button
+                          onClick={() => openBeats(scene)}
+                          className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          {parseSavedBeats(scene)
+                            ? `▦ ${parseSavedBeats(scene)!.length} saved visual beats — view / edit`
+                            : `▦ Split into visual beats (~${segSeconds}s each, ${estSceneVisuals(scene)} images)`}
+                        </button>
+                      ) : (
+                        <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
+                          <p className="text-sm font-bold text-indigo-900">
+                            ▦ Visual beats for this scene{" "}
+                            <span className="font-normal text-gray-500">
+                              (one image/GIF per beat — uncheck a beat to skip it)
+                            </span>
+                          </p>
+                          {(beatsDrafts[scene.id] || []).map((b, bi) => {
+                            const beats = beatsDrafts[scene.id] || [];
+                            const wOf = (x: VisualBeat) =>
+                              x.words ||
+                              (x.narration ? x.narration.trim().split(/\s+/).length : 0);
+                            const totalW = beats.reduce((a, x) => a + wOf(x), 0) || 1;
+                            const durEst =
+                              scene.audio_duration ||
+                              (scene.narration
+                                ? scene.narration.trim().split(/\s+/).length / 2.17
+                                : 0);
+                            const before = beats
+                              .slice(0, bi)
+                              .reduce((a, x) => a + wOf(x), 0);
+                            const t0 = (durEst * before) / totalW;
+                            const t1 = t0 + (durEst * wOf(b)) / totalW;
+                            return (
+                              <div
+                                key={bi}
+                                className={`rounded-md border bg-white p-2 ${b.enabled ? "" : "opacity-50"}`}
+                              >
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-600">
+                                  <label className="flex items-center gap-1">
+                                    <input
+                                      type="checkbox"
+                                      checked={b.enabled}
+                                      onChange={(e) =>
+                                        setBeatsDrafts((prev) => ({
+                                          ...prev,
+                                          [scene.id]: (prev[scene.id] || []).map((x, xi) =>
+                                            xi === bi ? { ...x, enabled: e.target.checked } : x
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                    Beat {bi + 1}
+                                  </label>
+                                  {b.shot && <span>{b.shot}</span>}
+                                  <span>
+                                    {fmtT(t0)}–{fmtT(t1)}
+                                  </span>
+                                </div>
+                                <textarea
+                                  className="mt-1 w-full rounded-md border border-gray-300 p-1.5 text-sm"
+                                  rows={2}
+                                  value={b.prompt}
+                                  onChange={(e) =>
+                                    setBeatsDrafts((prev) => ({
+                                      ...prev,
+                                      [scene.id]: (prev[scene.id] || []).map((x, xi) =>
+                                        xi === bi ? { ...x, prompt: e.target.value } : x
+                                      ),
+                                    }))
+                                  }
+                                />
+                                {b.narration && (
+                                  <p className="mt-0.5 text-xs italic text-gray-400">
+                                    “{b.narration}”
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              onClick={() => saveBeats(scene)}
+                              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+                            >
+                              💾 Save beats
+                            </button>
+                            <button
+                              onClick={() =>
+                                setBeatsDrafts((prev) => ({
+                                  ...prev,
+                                  [scene.id]: planBeatsFE(scene),
+                                }))
+                              }
+                              className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                            >
+                              ↺ Auto-split again
+                            </button>
+                            <button
+                              onClick={() =>
+                                setBeatsOpen((prev) => ({ ...prev, [scene.id]: false }))
+                              }
+                              className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                            >
+                              Hide
+                            </button>
+                          </div>
+                          <p className="text-xs text-gray-400">
+                            Generate AI / Fetch photo on this scene will use these beats
+                            (final prompt also gets the title anchor + channel style). If you
+                            edit the scene&apos;s main visual prompt above, press ↺ Auto-split
+                            again to refresh the beats from it.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-3 flex items-center gap-3">
                     <label className="text-sm font-medium">Motion</label>
                     <select

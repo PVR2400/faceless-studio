@@ -30,6 +30,7 @@ from app.services.visual_prompt import (
     build_visual_prompt,
     estimate_duration_seconds,
     plan_sub_visuals,
+    saved_beats,
 )
 from app.storage import get_storage
 
@@ -228,7 +229,9 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 # 16s scene cuts every ~5s instead of holding one still frame.
                 seg = float(getattr(channel, "visual_segment_seconds", None) or 5.0)
                 duration = estimate_duration_seconds(scene.narration or "", scene.audio_duration)
-                plans = plan_sub_visuals(base_prompt, scene.narration or "", duration, seg)
+                # User-reviewed beats (if saved on the scene card) win over auto-plan.
+                _saved = saved_beats(getattr(scene, "visual_beats", None))
+                plans = _saved or plan_sub_visuals(base_prompt, scene.narration or "", duration, seg)
                 if len(plans) > 1:
                     await _log(
                         session, job,

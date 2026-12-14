@@ -92,6 +92,7 @@ class Scene(Base):
     visual_type: Mapped[str] = mapped_column(String(20), nullable=True)  # image | video
     visual_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)  # preferred generation kind: image | video
     sub_visuals: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of extra visuals so a long scene cuts every few seconds
+    visual_beats: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of user-reviewed/edited split prompts for generation
     # Per-scene voice override (multi-speaker); nulls inherit the channel voice.
     voice_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tts_model: Mapped[str | None] = mapped_column(String(30), nullable=True)
