@@ -96,3 +96,28 @@ def test_single_visual_scene_still_works(tmp_path: Path):
     outputs = assemble(str(proj))
     assert Path(outputs["final"]).exists()
     assert 1.2 < _duration(Path(outputs["final"])) < 2.2
+
+
+def test_multi_visual_with_gif_subs_completes(tmp_path: Path):
+    """Regression: GIF subclips through the xfade path must terminate quickly
+    (a production render hung >1h with no ffmpeg timeout)."""
+    proj = tmp_path / "proj"
+    (proj / "visuals").mkdir(parents=True)
+    (proj / "audio").mkdir(parents=True)
+    visuals = []
+    for j, color in enumerate(("red", "blue")):
+        name = f"001_s{j}.gif"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c={color}:s=64x64:d=1.5:r=10", str(proj / "visuals" / name)],
+            capture_output=True, check=True, timeout=60,
+        )
+        visuals.append({"path": f"visuals/{name}", "weight": 10})
+    (proj / "audio" / "001.wav").write_bytes(make_wav(seconds=2.4))
+    (proj / "scenes.json").write_text(
+        json.dumps([{"id": 1, "visual": "visuals/001_s0.gif",
+                     "audio": "audio/001.wav", "visuals": visuals}])
+    )
+    outputs = assemble(str(proj))
+    final = Path(outputs["final"])
+    assert final.exists()
+    assert 2.3 < _duration(final) < 3.4

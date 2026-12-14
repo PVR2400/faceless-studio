@@ -259,6 +259,10 @@ async def _run_render_job(job_id: int) -> None:
             job.finished_at = datetime.now(timezone.utc)
             await _log(session, job, "Done — final.mp4 (+ short.mp4) uploaded")
             await session.commit()
+        except SystemExit as e:
+            # assemble() sys.exits on ffmpeg failure/timeout — catch it here so
+            # the DB job gets a real failed/retry status instead of going stale.
+            await _fail(session, job, video, f"Render aborted: {e}")
         except Exception as e:
             await _fail(session, job, video, str(e))
         finally:

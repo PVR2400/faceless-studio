@@ -64,9 +64,24 @@ VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".gif"}
 MOTIONS = ["zoom_in", "pan_right", "zoom_out", "pan_left"]
 
 
-def run(cmd: list) -> str:
-    print("  $", " ".join(str(c) for c in cmd[:6]), "...")
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+def run(cmd: list, timeout: int = 1800) -> str:
+    """Run a command with a hard timeout and detached stdin.
+
+    Without this, a stalled ffmpeg (e.g. waiting on stdin or on frames that
+    never arrive for an xfade) blocks the render job forever — observed in
+    production as a >1h 'running' job with no log progress.
+    """
+    print("  $", " ".join(str(c) for c in cmd[:6]), "...", flush=True)
+    try:
+        r = subprocess.run(
+            [str(c) for c in cmd],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        sys.exit(f"\nffmpeg TIMED OUT after {timeout}s: {' '.join(str(c) for c in cmd[:8])} ...")
     if r.returncode != 0:
         sys.exit(f"\nffmpeg failed:\n{r.stderr[-2500:]}")
     return r.stdout
@@ -155,6 +170,12 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
             motion = v.get("motion") or MOTIONS[(idx + j) % len(MOTIONS)]
             clip = tmp / f"scene_{idx:03d}_sub{j}.mp4"
             _render_visual_clip(vpath, secs[j], motion, clip, crf, crop_bottom_pct)
+            actual = duration(clip)
+            if actual < secs[j] * 0.85:
+                sys.exit(
+                    f"subclip too short for scene {scene.get('id', idx)} sub {j}: "
+                    f"got {actual:.2f}s, expected ~{secs[j]:.2f}s ({vpath})"
+                )
             clips.append(clip)
         if n == 1:
             joined = clips[0]
@@ -162,13 +183,15 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
                    "-map", "0:v:0", "-map", "1:a:0", *afilter,
                    "-t", f"{dur:.3f}", *enc, str(out)]
         else:
-            fc = []
+            # Normalize every input to the same timebase/framerate first:
+            # xfade stalls forever when input timebases disagree.
+            fc = [f"[{j}:v]settb=AVTB,fps={FPS}[n{j}]" for j in range(n)]
             offset = 0.0
-            prev = "0:v"
+            prev = "n0"
             for j in range(1, n):
                 offset += secs[j - 1] - XFADE
                 label = f"v{j}" if j < n - 1 else "vout"
-                fc.append(f"[{prev}][{j}:v]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[{label}]")
+                fc.append(f"[{prev}][n{j}]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[{label}]")
                 prev = label
             inputs: list[str] = []
             for c in clips:
