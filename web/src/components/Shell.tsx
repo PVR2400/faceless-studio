@@ -57,12 +57,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               )}
             </Link>
           ))}
-          <Link
-            href="/videos/new"
-            className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:from-indigo-400 hover:to-violet-400"
-          >
-            ➕ New Video
-          </Link>
         </nav>
 
         <div className="p-4">
