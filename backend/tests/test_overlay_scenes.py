@@ -151,3 +151,69 @@ def test_playlist_parse_and_normalize():
                              "overlay_text": None, "overlay_image_url": None,
                              "overlay_position": None})()
     assert effective_items(v_like, ch_like)[0]["text"] == "Chan"
+
+
+def test_scorebug_filter():
+    from app.render.assemble import build_scorebug_filter
+
+    s = build_scorebug_filter("LIVE 7 PM", "top-left")
+    assert "fontsize=30" in s and "box=1" in s
+    assert "x='24'" in s and "y='24'" in s
+    s2 = build_scorebug_filter("LIVE", "bottom-right")
+    assert "w-tw-24" in s2 and "h-th-24" in s2
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_quick_overlay_apply_and_remove(monkeypatch):
+    import app.workers.overlay_job as ov_job
+    from app.storage import get_storage
+
+    def fake_apply(video_in, out, items):
+        assert items and items[0]["kind"] == "text"
+        out.write_bytes(b"WITHADS" * 100)
+
+    monkeypatch.setattr(ov_job, "_apply_overlays", fake_apply)
+    storage = get_storage()
+
+    ch = client.post(
+        "/channels",
+        json={"name": "QuickAdCh", "language": "te-IN", "tts_provider": "sarvam", "style_prompt": ""},
+    ).json()
+    client.patch(
+        f"/channels/{ch['id']}",
+        json={"overlay_playlist": '[{"kind":"text","text":"Score bug ad","style":"scorebug","position":"top-left","seconds":30}]'},
+    )
+    v = client.post("/videos", json={"channel_id": ch["id"], "topic": "Quick ad topic"}).json()
+
+    # no final yet -> 409
+    assert client.post(f"/videos/{v['id']}/overlay-quick", json={"action": "apply"}).status_code == 409
+
+    storage.put_bytes(f"videos/{v['id']}/final.mp4", b"CLEANVIDEO", "video/mp4")
+    client.patch(f"/videos/{v['id']}", json={})  # no-op keep session warm
+    import asyncio as _a
+
+    async def set_final():
+        from app.db import AsyncSessionLocal
+        from app.models import Video
+
+        async with AsyncSessionLocal() as s:
+            vid = await s.get(Video, v["id"])
+            vid.final_url = f"/files/videos/{v['id']}/final.mp4"
+            await s.commit()
+
+    _a.run(set_final())
+
+    r = client.post(f"/videos/{v['id']}/overlay-quick", json={"action": "apply"})
+    assert r.status_code == 202, r.text
+    ov_job.run_overlay_job(r.json()["job_id"], "apply")
+    # clean master saved + final replaced
+    assert storage.read_bytes(f"videos/{v['id']}/final_clean.mp4") == b"CLEANVIDEO"
+    assert storage.read_bytes(f"videos/{v['id']}/final.mp4").startswith(b"WITHADS")
+
+    r = client.post(f"/videos/{v['id']}/overlay-quick", json={"action": "remove"})
+    assert r.status_code == 202, r.text
+    ov_job.run_overlay_job(r.json()["job_id"], "remove")
+    assert storage.read_bytes(f"videos/{v['id']}/final.mp4") == b"CLEANVIDEO"

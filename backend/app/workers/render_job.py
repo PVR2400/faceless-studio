@@ -208,6 +208,12 @@ async def _run_render_job(job_id: int) -> None:
                         f"videos/{video.id}/short.mp4", f, "video/mp4"
                     )
 
+            # Fresh full render supersedes any quick-overlay clean masters
+            for _ck in (f"videos/{video.id}/final_clean.mp4", f"videos/{video.id}/short_clean.mp4"):
+                try:
+                    storage.delete(_ck)
+                except Exception:
+                    pass
             video.status = "rendered"
             job.status = "done"
             job.finished_at = datetime.now(timezone.utc)

@@ -7,6 +7,7 @@ export type OverlayItem = {
   text: string;
   image_url: string;
   position: string;
+  style: string; // "banner" | "scorebug" (image/text kinds)
   seconds: number;
 };
 
@@ -24,6 +25,7 @@ export function parseOverlayItems(raw?: string | null): OverlayItem[] {
         text: it.text || "",
         image_url: it.image_url || "",
         position: it.position || "bottom-right",
+        style: it.style === "scorebug" ? "scorebug" : "banner",
         seconds: Math.max(30, Math.round((Number(it.seconds) || 30) / 30) * 30),
       }));
   } catch {
@@ -44,13 +46,13 @@ export function legacyToItems(owner?: {
   if (owner.overlay_type === "scroll" && owner.overlay_text) {
     return [{
       kind: "scroll", text: owner.overlay_text, image_url: "",
-      position: owner.overlay_position || "bottom-right", seconds: 30,
+      position: owner.overlay_position || "bottom-right", style: "banner", seconds: 30,
     }];
   }
   if (owner.overlay_type === "static" && owner.overlay_image_url) {
     return [{
       kind: "image", text: "", image_url: owner.overlay_image_url,
-      position: owner.overlay_position || "bottom-right", seconds: 30,
+      position: owner.overlay_position || "bottom-right", style: "banner", seconds: 30,
     }];
   }
   return [];
@@ -149,6 +151,20 @@ export default function OverlayPlaylistEditor({
               </label>
               <select
                 className="rounded-md border border-gray-300 p-1.5 text-sm"
+                value={it.style}
+                onChange={(e) =>
+                  update(i, {
+                    style: e.target.value,
+                    position: e.target.value === "scorebug" ? "top-left" : "bottom-right",
+                  })
+                }
+                title="Banner (large) or score bug (compact corner)"
+              >
+                <option value="banner">Banner</option>
+                <option value="scorebug">🏏 Score bug</option>
+              </select>
+              <select
+                className="rounded-md border border-gray-300 p-1.5 text-sm"
                 value={it.position}
                 onChange={(e) => update(i, { position: e.target.value })}
               >
@@ -174,13 +190,40 @@ export default function OverlayPlaylistEditor({
               />
               <select
                 className="rounded-md border border-gray-300 p-1.5 text-sm"
-                value={it.position?.startsWith("top") ? "top" : "bottom"}
-                onChange={(e) => update(i, { position: e.target.value })}
-                title="Where the text appears (bottom sits above the player controls)"
+                value={it.style}
+                onChange={(e) =>
+                  update(i, {
+                    style: e.target.value,
+                    position: e.target.value === "scorebug" ? "top-left" : "bottom",
+                  })
+                }
+                title="Banner (big bottom/top line) or score bug (compact corner box)"
               >
-                <option value="bottom">⬇ Bottom</option>
-                <option value="top">⬆ Top</option>
+                <option value="banner">Banner</option>
+                <option value="scorebug">🏏 Score bug</option>
               </select>
+              {it.style === "scorebug" ? (
+                <select
+                  className="rounded-md border border-gray-300 p-1.5 text-sm"
+                  value={it.position}
+                  onChange={(e) => update(i, { position: e.target.value })}
+                >
+                  <option value="top-left">Top left</option>
+                  <option value="top-right">Top right</option>
+                  <option value="bottom-left">Bottom left</option>
+                  <option value="bottom-right">Bottom right</option>
+                </select>
+              ) : (
+                <select
+                  className="rounded-md border border-gray-300 p-1.5 text-sm"
+                  value={it.position?.startsWith("top") ? "top" : "bottom"}
+                  onChange={(e) => update(i, { position: e.target.value })}
+                  title="Where the text appears (bottom sits above the player controls)"
+                >
+                  <option value="bottom">⬇ Bottom</option>
+                  <option value="top">⬆ Top</option>
+                </select>
+              )}
             </div>
           )}
         </div>
@@ -191,7 +234,7 @@ export default function OverlayPlaylistEditor({
           onClick={() =>
             onChange([
               ...items,
-              { kind: "scroll", text: "", image_url: "", position: "bottom-right", seconds: 30 },
+              { kind: "scroll", text: "", image_url: "", position: "bottom-right", style: "banner", seconds: 30 },
             ])
           }
           className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"

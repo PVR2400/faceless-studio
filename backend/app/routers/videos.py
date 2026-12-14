@@ -305,6 +305,36 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
     return v
 
 
+@router.post("/{video_id}/overlay-quick", status_code=202)
+async def overlay_quick(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Apply/remove the ad playlist on rendered MP4s — no full re-render.
+
+    action=apply burns the effective playlist (video > channel) onto final+short
+    in one encode pass (audio copied); first apply keeps clean masters.
+    action=remove restores clean masters instantly (409 if none saved yet —
+    ads burned during a full render need a re-render with overlay off).
+    """
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    if not v.final_url:
+        raise HTTPException(status_code=409, detail="Render the video first, then apply ads quickly")
+    action = str(payload.get("action") or payload.get("mode") or "apply").strip().lower()
+    if action not in ("apply", "remove"):
+        raise HTTPException(status_code=400, detail="action must be 'apply' or 'remove'")
+    if action == "apply":
+        from ..services.overlay import effective_items
+
+        channel = await db.get(Channel, v.channel_id)
+        if not effective_items(v, channel):
+            raise HTTPException(
+                status_code=400,
+                detail="No ads configured — set an overlay playlist first (Render dialog or channel settings)",
+            )
+    job_id = await enqueue_job(video_id, "overlay", arg=action)
+    return {"job_id": job_id, "status": "queued", "action": action}
+
+
 @router.post("/{video_id}/remix-music", status_code=202)
 async def remix_music(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
     """Quick soundtrack swap on the rendered MP4s — no full re-render.

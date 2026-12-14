@@ -43,8 +43,20 @@ def parse_playlist(raw: str | None) -> list[dict]:
         if kind not in KINDS:
             continue
         raw_pos = str(it.get("position") or "bottom-right").strip().lower()
-        if kind in ("scroll", "text"):
+        style = str(it.get("style") or "banner").strip().lower()
+        if style not in ("banner", "scorebug"):
+            style = "banner"
+        if kind in ("scroll", "text") and style != "scorebug":
             position = "top" if raw_pos.startswith("top") else "bottom"
+        elif kind == "text" and style == "scorebug":
+            if raw_pos in POSITIONS:
+                position = raw_pos
+            elif raw_pos.startswith("top"):
+                position = "top-right" if "right" in raw_pos else "top-left"
+            elif raw_pos.startswith("bottom"):
+                position = "bottom-right" if "left" not in raw_pos else "bottom-left"
+            else:
+                position = "top-left"
         else:
             position = raw_pos if raw_pos in POSITIONS else "bottom-right"
         out.append(
@@ -53,6 +65,7 @@ def parse_playlist(raw: str | None) -> list[dict]:
                 "text": str(it.get("text") or ""),
                 "image_url": str(it.get("image_url") or ""),
                 "position": position,
+                "style": style,
                 "seconds": _norm_seconds(it.get("seconds")),
             }
         )
@@ -129,8 +142,20 @@ def normalize_playlist_raw(raw) -> str | None:
         if kind not in KINDS:
             raise ValueError("overlay item kind must be 'image', 'scroll' or 'text'")
         raw_pos = str(it.get("position") or "bottom-right").strip().lower()
-        if kind in ("scroll", "text"):
+        style = str(it.get("style") or "banner").strip().lower()
+        if style not in ("banner", "scorebug"):
+            style = "banner"
+        if kind in ("scroll", "text") and style != "scorebug":
             position = "top" if raw_pos.startswith("top") else "bottom"
+        elif kind == "text" and style == "scorebug":
+            if raw_pos in POSITIONS:
+                position = raw_pos
+            elif raw_pos.startswith("top"):
+                position = "top-right" if "right" in raw_pos else "top-left"
+            elif raw_pos.startswith("bottom"):
+                position = "bottom-right" if "left" not in raw_pos else "bottom-left"
+            else:
+                position = "top-left"
         else:
             position = raw_pos if raw_pos in POSITIONS else "bottom-right"
         out.append(
@@ -139,6 +164,7 @@ def normalize_playlist_raw(raw) -> str | None:
                 "text": str(it.get("text") or ""),
                 "image_url": str(it.get("image_url") or ""),
                 "position": position,
+                "style": style,
                 "seconds": _norm_seconds(it.get("seconds")),
             }
         )

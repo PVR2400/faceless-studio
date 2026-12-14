@@ -201,6 +201,23 @@ def build_static_text_filter(text: str, position: str = "bottom") -> str:
     )
 
 
+def build_scorebug_filter(text: str, position: str = "top-left") -> str:
+    """Compact cricket-score style bug: small bold text in a padded dark box at a corner."""
+    font_part = ""
+    for cand in _WATERMARK_FONT_CANDIDATES:
+        if Path(cand).exists():
+            font_part = f"fontfile={cand}:"
+            break
+    pos = (position or "top-left").strip().lower()
+    x_expr = "24" if pos.endswith("left") else "w-tw-24"
+    y_expr = "24" if pos.startswith("top") else "h-th-24"
+    return (
+        f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=30:"
+        f"fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=10:alpha=0.95:"
+        f"x='{x_expr}':y='{y_expr}'"
+    )
+
+
 OVERLAY_POSITIONS = {
     "bottom-right": "W-w-24:H-h-24",
     "bottom-left": "24:H-h-24",
@@ -270,7 +287,10 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
         if kind == "scroll" and (it.get("text") or "").strip():
             video_chain.append(f"{build_ticker_filter(it['text'], _pos)}:{_window(i, it)}")
         elif kind == "text" and (it.get("text") or "").strip():
-            video_chain.append(f"{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}")
+            if str(it.get("style") or "banner").strip().lower() == "scorebug":
+                video_chain.append(f"{build_scorebug_filter(it['text'], it.get('position') or 'top-left')}:{_window(i, it)}")
+            else:
+                video_chain.append(f"{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}")
 
     image_items = [
         (i, it) for i, it in enumerate(overlay_items)
@@ -288,8 +308,9 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
                 OVERLAY_POSITIONS["bottom-right"],
             )
             nxt = "v" if n == len(image_items) - 1 else f"vo{n + 1}"
+            _scale = "-1:72" if str(it.get("style") or "banner").strip().lower() == "scorebug" else "320:-1"
             fg += (
-                f";[{next_idx}:v]scale=320:-1[ov{n}];"
+                f";[{next_idx}:v]scale={_scale}[ov{n}];"
                 f"[{cur_label}][ov{n}]overlay={pos}:enable='between(mod(t,{total_secs}),{starts[i]},{starts[i] + int(it.get('seconds') or 30)})':format=auto[{nxt}]"
             )
             cur_label = nxt
