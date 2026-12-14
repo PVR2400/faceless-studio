@@ -217,9 +217,12 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> Path:
     inputs = ["-i", str(joined)]
     if music.exists():
         inputs += ["-stream_loop", "-1", "-i", str(music)]
-        afg = (f"[1:a]volume={args.music_volume},aformat=channel_layouts=stereo[m];"
+        # Gentle ducking (ratio 4) + volume AFTER ducking so the slider
+        # directly controls audible music level under continuous narration.
+        afg = ("[1:a]aformat=channel_layouts=stereo[m];"
                "[0:a]asplit=2[v1][v2];"
-               "[m][v2]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck];"
+               "[m][v2]sidechaincompress=threshold=0.07:ratio=4:attack=20:release=400[duckraw];"
+               f"[duckraw]volume={args.music_volume}[duck];"
                "[v1][duck]amix=inputs=2:duration=first:normalize=0,"
                "loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     else:

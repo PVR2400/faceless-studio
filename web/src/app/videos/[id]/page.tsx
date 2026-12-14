@@ -460,6 +460,15 @@ export default function VideoEditorPage() {
     setError(null);
     setRemixing(true);
     try {
+      // Auto-save the current slider value first so Add uses what you see.
+      if (action === "add" && musicVolPct !== null) {
+        const vRes = await fetch(`${API}/videos/${videoId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ music_volume: musicVolPct / 100 }),
+        });
+        if (!vRes.ok) throw new Error(`Volume save failed (${vRes.status})`);
+      }
       const res = await fetch(`${API}/videos/${videoId}/remix-music`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -949,7 +958,7 @@ export default function VideoEditorPage() {
               <input
                 type="range"
                 min={0}
-                max={50}
+                max={100}
                 value={musicVolPct ?? 22}
                 onChange={(e) => setMusicVolPct(Number(e.target.value))}
               />
@@ -963,7 +972,7 @@ export default function VideoEditorPage() {
             </div>
             {(musicVolPct ?? 22) < 10 && (
               <p className="mt-1 text-xs font-semibold text-amber-600">
-                ⚠️ Volume is very low ({musicVolPct ?? 22}%) — music will be nearly inaudible under the voice. Recommended: 15–30%.
+                ⚠️ Volume is very low ({musicVolPct ?? 22}%) — music will be nearly inaudible under the voice. Recommended: 20–40%.
               </p>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2">

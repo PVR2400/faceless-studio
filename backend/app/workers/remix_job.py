@@ -92,13 +92,12 @@ def _mux(
     parts.append("".join(labels) + f"concat=n={len(scene_files)}:v=0:a=1[voice]")
 
     if music_file:
-        parts.append(
-            f"[{music_idx}:a]volume={music_volume},aformat=channel_layouts=stereo[m]"
-        )
+        parts.append(f"[{music_idx}:a]aformat=channel_layouts=stereo[m]")
         parts.append("[voice]asplit=2[vkey][vmain]")
         parts.append(
-            "[m][vkey]sidechaincompress=threshold=0.04:ratio=10:attack=15:release=350[duck]"
+            "[m][vkey]sidechaincompress=threshold=0.07:ratio=4:attack=20:release=400[duckraw]"
         )
+        parts.append(f"[duckraw]volume={music_volume}[duck]")
         chain = "[vmain][duck]amix=inputs=2:duration=first:normalize=0"
     else:
         chain = "[voice]"
