@@ -483,7 +483,7 @@ export default function VideoEditorPage() {
     type?: string | null; text?: string | null; image_url?: string | null; position?: string | null; playlist?: string | null;
   }>({});
   const [musicVolPct, setMusicVolPct] = useState<number | null>(null);
-  const [lightbox, setLightbox] = useState<{ src: string; kind: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; kind: string; caption?: string } | null>(null);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -808,14 +808,26 @@ export default function VideoEditorPage() {
     else setError(`Generate failed (${res.status})`);
   };
 
-  const subCount = (s: Scene) => {
+  const parseSubs = (s: Scene) => {
     try {
-      const arr = JSON.parse(s.sub_visuals || "[]");
-      return Array.isArray(arr) ? arr.length : 0;
+      const a = JSON.parse(s.sub_visuals || "[]");
+      return Array.isArray(a)
+        ? a
+            .filter((x) => x && x.url)
+            .map((x) => ({
+              url: String(x.url),
+              type: String(x.type || "image"),
+              prompt: String(x.prompt || ""),
+              narration: String(x.narration || ""),
+              words: Number(x.words || 0),
+              shot: String(x.shot || ""),
+            }))
+        : [];
     } catch {
-      return 0;
+      return [];
     }
   };
+  const subCount = (s: Scene) => parseSubs(s).length;
 
   const segSeconds = channelDefaults.visual_segment_seconds || 5;
   const estSceneVisuals = (s: Scene) => {
@@ -1616,6 +1628,68 @@ export default function VideoEditorPage() {
                       </a>
                     </div>
                   )}
+                  {subCount(scene) > 1 && (
+                    <div className="mb-3">
+                      <p className="mb-1 text-xs font-semibold text-gray-500">
+                        All {subCount(scene)} visuals in this scene — click any to zoom:
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {parseSubs(scene).map((sub, i) => {
+                          const subs = parseSubs(scene);
+                          const wOf = (x: (typeof subs)[number]) =>
+                            x.words ||
+                            (x.narration ? x.narration.trim().split(/\s+/).length : 0);
+                          const totalW = subs.reduce((a, x) => a + wOf(x), 0) || 1;
+                          const durEst =
+                            scene.audio_duration ||
+                            (scene.narration
+                              ? scene.narration.trim().split(/\s+/).length / 2.17
+                              : 0);
+                          const before = subs
+                            .slice(0, i)
+                            .reduce((a, x) => a + wOf(x), 0);
+                          const t0 = (durEst * before) / totalW;
+                          const t1 = t0 + (durEst * wOf(sub)) / totalW;
+                          const caption =
+                            `Beat ${i + 1} of ${subs.length} · ${fmtT(t0)}–${fmtT(t1)}` +
+                            (sub.prompt ? `\n${sub.prompt}` : "");
+                          return (
+                            <button
+                              key={i}
+                              onClick={() =>
+                                setLightbox({
+                                  src: absUrl(sub.url) || "",
+                                  kind: sub.type === "video" ? "video" : "image",
+                                  caption,
+                                })
+                              }
+                              className="text-left"
+                              title={caption}
+                            >
+                              {sub.type === "video" ? (
+                                <video
+                                  muted
+                                  preload="metadata"
+                                  src={absUrl(sub.url)}
+                                  className={`h-16 w-28 rounded object-cover ${i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300"}`}
+                                />
+                              ) : (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={absUrl(sub.url)}
+                                  alt=""
+                                  className={`h-16 w-28 rounded object-cover ${i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300"}`}
+                                />
+                              )}
+                              <span className="mt-0.5 block text-[10px] font-semibold text-gray-500">
+                                Beat {i + 1} · {fmtT(t0)}–{fmtT(t1)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <label className="block text-sm font-medium">Narration</label>
                   <textarea
                     className="w-full rounded-md border border-gray-300 p-2"
@@ -2011,23 +2085,31 @@ export default function VideoEditorPage() {
           >
             ✕ Close (Esc)
           </button>
-          {lightbox.kind === "video" ? (
-            <video
-              controls
-              autoPlay
-              src={lightbox.src}
-              className="max-h-[90vh] w-auto max-w-full rounded"
-              onClick={(e) => e.stopPropagation()}
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={lightbox.src}
-              alt=""
-              className="max-h-[90vh] w-auto max-w-full rounded"
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
+          <div
+            className="flex max-h-[92vh] flex-col items-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {lightbox.kind === "video" ? (
+              <video
+                controls
+                autoPlay
+                src={lightbox.src}
+                className="max-h-[82vh] w-auto max-w-full rounded"
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={lightbox.src}
+                alt=""
+                className="max-h-[82vh] w-auto max-w-full rounded"
+              />
+            )}
+            {lightbox.caption && (
+              <p className="mt-3 max-w-3xl whitespace-pre-line text-center text-sm text-white/90">
+                {lightbox.caption}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
