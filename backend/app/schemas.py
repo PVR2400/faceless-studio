@@ -44,6 +44,18 @@ class VideoCreate(BaseModel):
     target_words: int = 1500
 
 
+class ManualVideoCreate(BaseModel):
+    """User-supplied script (no Claude API): parsed into scenes locally."""
+
+    channel_id: int
+    title: str
+    topic: Optional[str] = None
+    description: Optional[str] = None
+    tags: Optional[list[str]] = None
+    script: str
+    words_per_scene: int = 40
+
+
 class VideoOut(BaseModel):
     id: int
     channel_id: int

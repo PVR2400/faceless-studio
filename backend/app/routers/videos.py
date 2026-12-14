@@ -10,12 +10,13 @@ from sqlalchemy.orm import selectinload
 
 from ..db import get_db
 from ..models import Channel, Job, Scene, Video
-from ..schemas import JobOut, SceneOut, VideoCreate, VideoOut
+from ..schemas import JobOut, ManualVideoCreate, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
 from ..services.claude_client import generate_seo_metadata
 from ..services.music_gen import generate_track
 from ..services.thumbnail import compose_thumbnail, generate_base_image
 from ..services.overlay import normalize_playlist_raw
+from ..services.script_import import parse_script_import
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
 
@@ -36,6 +37,54 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
     await db.refresh(v)
     # Queue script job
     await enqueue_job(v.id, "script")
+    return v
+
+
+@router.post("/manual", response_model=VideoOut, status_code=201)
+async def create_video_manual(payload: ManualVideoCreate, db: AsyncSession = Depends(get_db)):
+    """Create a video from a user-pasted script — scenes split locally, no API call."""
+    channel = await db.get(Channel, payload.channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    title = (payload.title or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Title is required for a manual video")
+    script = (payload.script or "").strip()
+    word_count = len(script.split())
+    if word_count < 20:
+        raise HTTPException(
+            status_code=400,
+            detail="Script too short — paste at least about 20 words of narration",
+        )
+    scenes_data = parse_script_import(script, payload.words_per_scene)
+    if not scenes_data:
+        raise HTTPException(status_code=400, detail="Could not find any scenes in that script")
+    v = Video(
+        channel_id=payload.channel_id,
+        topic=(payload.topic or "").strip() or title,
+        title=title,
+        description=(payload.description or "").strip() or None,
+        tags=[t.strip() for t in (payload.tags or []) if t and t.strip()] or None,
+        script="\n\n".join(s["narration"] for s in scenes_data),
+        target_words=word_count,
+        status="scripted",
+    )
+    db.add(v)
+    await db.flush()
+    motions = ["zoom_in", "zoom_out", "pan_left", "pan_right"]
+    for i, s in enumerate(scenes_data):
+        db.add(
+            Scene(
+                video_id=v.id,
+                order=i + 1,
+                narration=s["narration"],
+                visual_prompt=s["visual_prompt"],
+                image_keywords=s["image_keywords"],
+                motion=motions[i % len(motions)],
+            )
+        )
+    await db.commit()
+    await db.refresh(v)
     return v
 
 
