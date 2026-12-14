@@ -33,6 +33,7 @@ class Channel(Base):
     style_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     style_image_desc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    visual_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)  # consistency lock appended to every AI image prompt
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 

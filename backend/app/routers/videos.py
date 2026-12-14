@@ -17,6 +17,7 @@ from ..services.music_gen import generate_track
 from ..services.thumbnail import compose_thumbnail, generate_base_image
 from ..services.overlay import normalize_playlist_raw
 from ..services.script_import import parse_script_import
+from ..services.visual_prompt import build_visual_prompt
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
 
@@ -324,7 +325,14 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
     prompt = str(payload.get("prompt") or "").strip()
     try:
         if prompt:
-            base = await generate_base_image(prompt)
+            ch = await db.get(Channel, v.channel_id)
+            enriched = build_visual_prompt(
+                prompt,
+                topic_anchor=v.title or v.topic or "",
+                channel_style=(getattr(ch, "visual_style_prompt", None) or ""),
+                style_image_desc=(getattr(ch, "style_image_desc", None) or ""),
+            )
+            base = await generate_base_image(enriched)
         else:
             result = await db.execute(
                 select(Scene)

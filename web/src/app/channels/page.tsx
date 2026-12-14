@@ -41,6 +41,7 @@ type Channel = {
   style_transcript?: string | null;
   style_image_url?: string | null;
   style_image_desc?: string | null;
+  visual_style_prompt?: string | null;
   style_prompt: string;
 };
 
@@ -110,6 +111,7 @@ export default function ChannelsPage() {
     Record<number, { text: string; type: string; strip: string }>
   >({});
   const [transcriptDrafts, setTranscriptDrafts] = useState<Record<number, string>>({});
+  const [visualStyleDrafts, setVisualStyleDrafts] = useState<Record<number, string>>({});
   const [ytUrlDrafts, setYtUrlDrafts] = useState<Record<number, string>>({});
   const [musicQueryDrafts, setMusicQueryDrafts] = useState<Record<number, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -404,6 +406,18 @@ export default function ChannelsPage() {
       body: JSON.stringify({
         transcript: transcriptDrafts[ch.id] ?? ch.style_transcript ?? "",
       }),
+    });
+    if (res.ok) await load();
+    else setError(`Save failed (${res.status})`);
+  };
+
+  const saveVisualStyle = async (ch: Channel) => {
+    setError(null);
+    const value = (visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? "").trim();
+    const res = await fetch(`${API}/channels/${ch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visual_style_prompt: value || null }),
     });
     if (res.ok) await load();
     else setError(`Save failed (${res.status})`);
@@ -878,6 +892,32 @@ export default function ChannelsPage() {
                     setTranscriptDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
                   }
                 />
+                <p className="text-sm font-medium">
+                  🎬 Visual style lock{" "}
+                  <span className="font-normal text-gray-400">
+                    (appended to EVERY AI image prompt on this channel — same look in all scenes)
+                  </span>
+                </p>
+                <textarea
+                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                  rows={3}
+                  placeholder="e.g. sepia-toned photorealistic historical reenactment, muted earthy palette, soft dawn light, 35mm film grain — leave empty to use your style-reference description or the documentary default"
+                  value={visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? ""}
+                  onChange={(e) =>
+                    setVisualStyleDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                  }
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => saveVisualStyle(ch)}
+                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                  >
+                    Save visual style
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    Every prompt also carries the video title as a topic anchor, so each scene stays strictly tied to the subject.
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => saveTranscript(ch)}

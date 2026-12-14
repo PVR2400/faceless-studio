@@ -19,12 +19,13 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db import AsyncSessionLocal
-from app.models import Job, Video
+from app.models import Channel, Job, Video
 import uuid
 
 from app.services.fal_ai import generate_image as fal_generate_image
 from app.services.fal_ai import generate_video as fal_generate_video
 from app.services.image_gen import generate_image_any, provider_label
+from app.services.visual_prompt import build_visual_prompt
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -136,6 +137,7 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
         if not video:
             await _fail(session, job, None, "Video not found", retryable=False)
             return
+        channel = await session.get(Channel, video.channel_id)
 
         targets = [
             s
@@ -144,7 +146,7 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
         ]
         provider = (settings.IMAGE_PROVIDER or "fal").strip().lower()
         needs_fal = any(_kind_of(s) == "video" for s in targets) or (
-            provider not in ("gemini", "pollinations", "openai") and bool(targets)
+            provider not in ("gemini", "pollinations", "openai", "auto") and bool(targets)
         )
         needs_gemini = provider == "gemini" and any(
             _kind_of(s) in ("image", "gif") for s in targets
@@ -179,14 +181,22 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
                     job.finished_at = datetime.now(timezone.utc)
                     await session.commit()
                     return
-                prompt = (
+                base_prompt = (
                     scene.visual_prompt or scene.image_keywords or video.topic or ""
                 ).strip()
-                if not prompt:
+                if not base_prompt:
                     failures.append(f"scene {scene.order}: no visual prompt")
                     continue
+                # Topic anchor + channel style lock: every scene prompt in this
+                # video shares the same subject anchor and style recipe.
+                prompt = build_visual_prompt(
+                    base_prompt,
+                    topic_anchor=video.title or video.topic or "",
+                    channel_style=(getattr(channel, "visual_style_prompt", None) or ""),
+                    style_image_desc=(getattr(channel, "style_image_desc", None) or ""),
+                )
                 kind = _kind_of(scene)
-                await _log(session, job, f"Scene {scene.order}: generating {kind}…")
+                await _log(session, job, f"Scene {scene.order}: generating {kind} — '{prompt[:110]}…'")
                 if kind == "video":
                     data, ext = await fal_generate_video(prompt)
                     vtype = "video"

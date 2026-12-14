@@ -27,6 +27,7 @@ class ChannelCreate(BaseModel):
     style_transcript: Optional[str] = None
     style_image_url: Optional[str] = None
     style_image_desc: Optional[str] = None
+    visual_style_prompt: Optional[str] = None
     style_prompt: str = ""
 
 
