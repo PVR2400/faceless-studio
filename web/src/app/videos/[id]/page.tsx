@@ -846,6 +846,8 @@ export default function VideoEditorPage() {
   };
   const [beatsDrafts, setBeatsDrafts] = useState<Record<number, VisualBeat[]>>({});
   const [beatsOpen, setBeatsOpen] = useState<Record<number, boolean>>({});
+  const [splittingAll, setSplittingAll] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
   const fmtT = (sec: number) =>
     `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 
@@ -912,6 +914,47 @@ export default function VideoEditorPage() {
     });
     if (res.ok) await load();
     else setError(`Save beats failed (${res.status})`);
+  };
+
+  // Bulk: auto-split every scene (that has no saved beats yet) in one go.
+  // Planning is free — no images are generated until Generate/Fetch.
+  const splitAllBeats = async () => {
+    if (!data) return;
+    const targets = data.scenes.filter((s) => estSceneVisuals(s) > 1 && !parseSavedBeats(s));
+    const skippedSaved = data.scenes.filter((s) => parseSavedBeats(s)).length;
+    if (!targets.length) {
+      setBulkMsg(
+        skippedSaved
+          ? `All scenes already have saved visual beats (${skippedSaved}). Edit them per scene card if needed.`
+          : "No scenes need splitting — every scene is shorter than one visual beat."
+      );
+      return;
+    }
+    setSplittingAll(true);
+    setError(null);
+    let done = 0;
+    for (const s of targets) {
+      const res = await fetch(`${API}/scenes/${s.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visual_beats: JSON.stringify(planBeatsFE(s)) }),
+      });
+      if (!res.ok) {
+        setBulkMsg(`✗ Split failed at Scene ${s.order} (${res.status}) — ${done}/${targets.length} saved`);
+        setSplittingAll(false);
+        await load();
+        return;
+      }
+      done++;
+      setBulkMsg(`Splitting scenes into visual beats… ${done}/${targets.length}`);
+    }
+    setSplittingAll(false);
+    setBulkMsg(
+      `✓ Saved visual beats for ${done} scene(s)` +
+        (skippedSaved ? ` · kept your existing beats on ${skippedSaved} scene(s)` : "") +
+        " — now Generate AI / Fetch all visuals to create the images."
+    );
+    await load();
   };
 
   const generateAllVisuals = async () => {
@@ -1373,7 +1416,15 @@ export default function VideoEditorPage() {
                 </span>
               )}
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                onClick={splitAllBeats}
+                disabled={splittingAll}
+                title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). Scenes with beats you already saved are kept."
+                className="rounded-md border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {splittingAll ? "Splitting…" : "▦ Split all scenes into visual beats"}
+              </button>
               <button
                 onClick={fetchAllVisuals}
                 className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
@@ -1395,6 +1446,9 @@ export default function VideoEditorPage() {
               </button>
             </div>
           </div>
+          {bulkMsg && (
+            <p className="text-xs font-semibold text-indigo-700">{bulkMsg}</p>
+          )}
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
             <label className="text-sm font-medium">Visual type for all scenes:</label>
             <select
