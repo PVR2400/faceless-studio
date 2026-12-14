@@ -7,7 +7,13 @@ import { Button, Input } from "../../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-type Channel = { id: number; name: string; language: string };
+type Channel = {
+  id: number;
+  name: string;
+  language: string;
+  visual_style_prompt?: string | null;
+  style_image_desc?: string | null;
+};
 
 const LANGUAGE_NAMES: Record<string, string> = {
   "te-IN": "Telugu",
@@ -17,16 +23,39 @@ const LANGUAGE_NAMES: Record<string, string> = {
   te: "Telugu",
 };
 
-function claudePrompt(languageName: string, minutes: number = 10) {
+function claudePrompt(
+  languageName: string,
+  minutes: number = 10,
+  channelStyle: string = "",
+  styleImageDesc: string = ""
+) {
   const totalWords = Math.round((Number(minutes) || 10) * 130);
+  const rules = [
+    `- Write the narration in ${languageName}. Write the visual prompts in English.`,
+    `- Total length: about ${totalWords} words of narration in total (roughly ${minutes} minutes when spoken).`,
+    `- Split it into scenes of about 35-45 narration words each (roughly 20 seconds per scene).`,
+    `- Start with a strong hook in Scene 1. Short, clear sentences. Documentary tone.`,
+    `- Visual consistency (VERY IMPORTANT — every scene must look like frames from ONE film):`,
+    `  * First choose ONE shared style recipe for the whole video (era + colour palette + lighting + medium, e.g. "sepia-toned photorealistic historical reenactment, soft morning light, muted earthy palette, 35mm film grain") and repeat those EXACT style words at the end of EVERY visual prompt.`,
+    `  * Repeat the key subjects, place names and people VERBATIM in every visual prompt they appear in (identical wording each time, never synonyms) so they stay consistent across scenes.`,
+    `  * Each visual prompt = ONE concrete moment: specific subject + action + setting + era + lighting detail. Photorealistic, cinematic, historically accurate, no text, no watermarks.`,
+  ];
+  const lock = (channelStyle || "").trim();
+  const desc = (styleImageDesc || "").trim();
+  if (lock) {
+    rules.push(
+      `  * Use this channel visual style in EVERY visual prompt, word for word: "${lock}"`
+    );
+  } else if (desc) {
+    rules.push(
+      `  * Match this reference look in EVERY visual prompt: ${desc.slice(0, 600)}`
+    );
+  }
+  rules.push(`- No financial or medical advice.`);
   return `Write a YouTube documentary narration script about: <paste your topic here>
 
 Rules:
-- Write the narration in ${languageName}. Write the visual prompts in English.
-- Total length: about ${totalWords} words of narration in total (roughly ${minutes} minutes when spoken).
-- Split it into scenes of about 35-45 narration words each (roughly 20 seconds per scene).
-- Start with a strong hook in Scene 1. Short, clear sentences. Documentary tone.
-- No financial or medical advice.
+${rules.join("\n")}
 
 Reply in EXACTLY this format and nothing else:
 
@@ -101,7 +130,12 @@ export default function NewVideoPage() {
   const manualTargetWords = Math.round((Number(mMinutes) || 10) * 130);
 
   const copyClaudePrompt = async () => {
-    const text = claudePrompt(languageName, Number(mMinutes) || 10);
+    const text = claudePrompt(
+      languageName,
+      Number(mMinutes) || 10,
+      selectedChannel?.visual_style_prompt || "",
+      selectedChannel?.style_image_desc || ""
+    );
     try {
       await navigator.clipboard.writeText(text);
     } catch {
