@@ -23,6 +23,84 @@ MAX_CHARS = 2500
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 
+# ---- Telugu number localization -------------------------------------------------
+# Sarvam expands digit strings as cardinal counts, so the year 1983 comes out
+# "oka veyyi thommidi vandala..." instead of the year style "panthommidi
+# vandala...". Rewrite standalone numbers in Telugu narration as Telugu words
+# BEFORE synthesis (stored script text is untouched): years 1000-1999 use the
+# "<19> hundred <83>" style, everything else uses cardinal words (Indian
+# numbering: వేయి/లక్ష/కోటి). Decimals and leading-zero codes are left alone.
+_ONES_TE = {0: "సున్నా", 1: "ఒక", 2: "రెండు", 3: "మూడు", 4: "నాలుగు",
+            5: "ఐదు", 6: "ఆరు", 7: "ఏడు", 8: "ఎనిమిది", 9: "తొమ్మిది"}
+_TEEN_TE = {10: "పది", 11: "పదకొండు", 12: "పన్నెండు", 13: "పదమూడు", 14: "పద్నాలుగు",
+            15: "పదిహేను", 16: "పదహారు", 17: "పదిహేడు", 18: "పద్దెనిమిది", 19: "పంతొమ్మిది"}
+_TENS_TE = {2: "ఇరవై", 3: "ముప్పై", 4: "నలభై", 5: "యాభై", 6: "అరవై",
+            7: "డెబ్బై", 8: "ఎనభై", 9: "తొంభై"}
+_NUMBER_RE = re.compile(r"(?<!\d)(?<!\.)(\d{1,3}(?:,\d{2,3})+|\d+)(?!\d)(?!\.\d)(\s*%)?")
+
+
+def _telugu_under_100(n: int) -> str:
+    if n < 10:
+        return _ONES_TE[n]
+    if n < 20:
+        return _TEEN_TE[n]
+    tens, rem = divmod(n, 10)
+    return _TENS_TE[tens] + (f" {_ONES_TE[rem]}" if rem else "")
+
+
+def telugu_number_words(n: int) -> str:
+    """Cardinal words, Indian grouping. n must be < 10^9."""
+    if n == 0:
+        return _ONES_TE[0]
+    parts: list[str] = []
+    crore, rem = divmod(n, 10**7)
+    lakh, rem = divmod(rem, 10**5)
+    thou, rem = divmod(rem, 10**3)
+    hund, last = divmod(rem, 100)
+    if crore:
+        parts.append(_telugu_under_100(crore) + (" కోటి" if crore == 1 else " కోట్లు"))
+    if lakh:
+        parts.append(_telugu_under_100(lakh) + (" లక్ష" if lakh == 1 else " లక్షల"))
+    if thou:
+        parts.append(_telugu_under_100(thou) + (" వేయి" if thou == 1 else " వేలు"))
+    if hund:
+        parts.append("వంద" if hund == 1 else f"{_ONES_TE[hund]} వందల")
+    if last:
+        parts.append(_telugu_under_100(last))
+    return " ".join(parts)
+
+
+def _telugu_year_words(n: int) -> str:
+    """Year style for 1000-1999: 1983 -> 'panthommidi vandala yanabhai moodu'."""
+    hi, lo = divmod(n, 100)
+    out = f"{_telugu_under_100(hi)} వందల"
+    return f"{out} {_telugu_under_100(lo)}" if lo else out
+
+
+def localize_numbers(text: str, language: str = "te-IN") -> str:
+    """Rewrite standalone numbers as Telugu words (te-* languages only)."""
+    if not text or not (language or "").lower().startswith("te"):
+        return text
+
+    def repl(m: re.Match) -> str:
+        raw = m.group(1)
+        digits = raw.replace(",", "")
+        if len(digits) > 1 and digits.startswith("0"):
+            return m.group(0)  # codes / leading zeros: leave digits alone
+        try:
+            n = int(digits)
+        except ValueError:
+            return m.group(0)
+        if n >= 10**9:
+            return m.group(0)
+        if 1000 <= n <= 1999 and "," not in raw:
+            words = _telugu_year_words(n)
+        else:
+            words = telugu_number_words(n)
+        return words + (" శాతం" if m.group(2) else "")
+
+    return _NUMBER_RE.sub(repl, text)
+
 
 def split_text(text: str, max_chars: int = MAX_CHARS) -> list[str]:
     """Split narration into <=max_chars chunks on sentence boundaries.
@@ -118,7 +196,7 @@ async def synthesize(
     if not key:
         raise RuntimeError("SARVAM_API_KEY is not set")
 
-    chunks = split_text(text)
+    chunks = split_text(localize_numbers(text, language))
     if not chunks:
         raise ValueError("Nothing to synthesize (empty narration)")
 

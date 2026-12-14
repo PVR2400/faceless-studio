@@ -4,7 +4,13 @@ import math
 import struct
 import wave
 
-from app.services.sarvam_tts import concat_wavs, split_text, wav_duration
+from app.services.sarvam_tts import (
+    concat_wavs,
+    localize_numbers,
+    split_text,
+    telugu_number_words,
+    wav_duration,
+)
 
 
 def make_wav(seconds: float = 0.6, rate: int = 22050) -> bytes:
@@ -89,3 +95,31 @@ def test_concat_and_duration():
     assert abs(wav_duration(joined) - 0.5) < 0.02
     single = make_wav(0.2)
     assert concat_wavs([single]) == single
+
+
+def test_telugu_year_style():
+    # The reported bug: 1983 must read as a year, not a cardinal count.
+    assert "పంతొమ్మిది వందల ఎనభై మూడు" in localize_numbers("ఈ ఘటన 1983 లో జరిగింది.", "te-IN")
+    assert "పద్దెనిమిది వందల యాభై" in localize_numbers("in 1850 నాటి", "te-IN")
+    assert localize_numbers("1900 లో", "te-IN") == "పంతొమ్మిది వందల లో"
+
+
+def test_telugu_cardinal_numbers():
+    assert telugu_number_words(0) == "సున్నా"
+    assert telugu_number_words(42) == "నలభై రెండు"
+    assert telugu_number_words(100) == "వంద"
+    assert telugu_number_words(115) == "వంద పదిహేను"
+    assert telugu_number_words(2008) == "రెండు వేలు ఎనిమిది"
+    assert telugu_number_words(100000) == "ఒక లక్ష"
+    assert telugu_number_words(1234567) == "పన్నెండు లక్షల ముప్పై నాలుగు వేలు ఐదు వందల అరవై ఏడు"
+
+
+def test_localize_commas_percent_and_guards():
+    assert localize_numbers("జనాభా 1,00,000 ఉంది", "te-IN") == "జనాభా ఒక లక్ష ఉంది"
+    assert localize_numbers("వడ్డీ 50% పెరిగింది", "te-IN") == "వడ్డీ యాభై శాతం పెరిగింది"
+    # decimals untouched, leading-zero codes untouched, English untouched
+    assert localize_numbers("విలువ 3.14 ఉంది", "te-IN") == "విలువ 3.14 ఉంది"
+    assert localize_numbers("కోడ్ 007 ఉంది", "te-IN") == "కోడ్ 007 ఉంది"
+    assert localize_numbers("In 1983 it happened", "en-IN") == "In 1983 it happened"
+    # comma after a year (sentence punctuation) still converts the year
+    assert "పంతొమ్మిది వందల ఎనభై మూడు," in localize_numbers("1983, ఆ సంవత్సరం...", "te-IN")

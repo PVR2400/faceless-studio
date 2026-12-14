@@ -44,6 +44,7 @@ Hard rules:
 - Hook: the first 15 seconds must open with a strong hook — a surprising fact, question, or bold claim. No greetings, no channel intro.
 - Give one original angle or analysis. Do not merely recap well-known facts.
 - Length: aim for approximately {target_words} words of narration in total.
+- Numbers in narration: write them as WORDS in the narration language, never digits — especially years. Telugu year style: 1983 = పంతొమ్మిది వందల ఎనభై మూడు (never digits, never ఒక వేయి తొమ్మిది వందల ఎనభై మూడు). Percentages and counts likewise in words.
 - Scenes: one scene = roughly 7-12 seconds of narration (about 15-25 words), one clear visual beat per scene. Write the narration ONLY inside the scenes — do not repeat the full script anywhere else.
 - Visual prompts (CONSISTENCY LOCK — all scenes must look like frames from ONE film):
   * First invent ONE shared style recipe for the whole video (era + palette + lighting + medium, e.g. "sepia-toned photorealistic historical reenactment, soft morning light, muted earthy palette, 35mm film grain") and repeat those EXACT style words at the end of EVERY visual prompt.
