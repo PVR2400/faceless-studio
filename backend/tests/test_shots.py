@@ -117,3 +117,15 @@ def test_split_upload_end_to_end_and_assign():
     assert len(filled) == 3
     assert filled[0]["visual_url"].endswith("part-01.mp4")
     assert filled[0]["visual_type"] == "video"
+
+
+def test_yt_download_strategies_fallback_chain():
+    from app.workers.shot_job import yt_download_strategies
+
+    plain = yt_download_strategies()
+    assert plain[0] == []  # default web client first
+    assert any("player_client=ios" in " ".join(s) for s in plain)
+    assert any("player_client=android" in " ".join(s) for s in plain)
+    with_cookies = yt_download_strategies("/tmp/cookies.txt")
+    assert all("--cookies" in s for s in with_cookies)
+    assert all("/tmp/cookies.txt" in s for s in with_cookies)

@@ -79,6 +79,22 @@ def plan_parts(total_seconds: float, count: int) -> list[tuple[float, float]]:
     return out
 
 
+def yt_download_strategies(cookies_path: str | None = None) -> list[list[str]]:
+    """yt-dlp argument variants to try, in order. YouTube bot-checks datacenter
+    IPs on the web client ('Sign in to confirm you're not a bot'); the iOS/
+    Android player clients frequently pass where web fails. If an exported
+    cookies.txt exists in storage (secrets/yt_cookies.txt), it is passed on
+    every attempt — that is the reliable path."""
+    strategies: list[list[str]] = []
+    cookie_args = ["--cookies", cookies_path] if cookies_path else []
+    for client in (None, "ios", "android", "web_safari"):
+        args: list[str] = []
+        if client:
+            args += ["--extractor-args", f"youtube:player_client={client}"]
+        strategies.append(args + cookie_args)
+    return strategies
+
+
 def _probe_duration(path: Path) -> float:
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -128,16 +144,40 @@ async def _run_shot_job(job_id: int, arg: str | None = None) -> None:
                 source_label = url
                 await _log(session, job, f"Downloading: {url}")
                 await _set_progress(session, job, 10)
-                dl = subprocess.run(
-                    [sys.executable, "-m", "yt_dlp", "--no-playlist",
-                     "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
-                     "--merge-output-format", "mp4",
-                     "-o", str(tmpdir / "src.%(ext)s"), url],
-                    capture_output=True, text=True,
-                    stdin=subprocess.DEVNULL, timeout=1800,
-                )
-                if dl.returncode != 0:
-                    await _fail(session, job, f"YouTube download failed: {dl.stderr[-400:]}", retryable=False)
+                # Optional exported YouTube cookies (most reliable vs bot-check)
+                cookies_path: str | None = None
+                try:
+                    if storage.exists("secrets/yt_cookies.txt"):
+                        cp = tmpdir / "cookies.txt"
+                        cp.write_bytes(storage.read_bytes("secrets/yt_cookies.txt"))
+                        cookies_path = str(cp)
+                        await _log(session, job, "Using saved YouTube cookies")
+                except Exception:
+                    cookies_path = None
+                dl = None
+                for extra in yt_download_strategies(cookies_path):
+                    # clean partials from a failed attempt
+                    for stale in tmpdir.glob("src.*"):
+                        stale.unlink(missing_ok=True)
+                    dl = subprocess.run(
+                        [sys.executable, "-m", "yt_dlp", "--no-playlist",
+                         "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
+                         "--merge-output-format", "mp4",
+                         "-o", str(tmpdir / "src.%(ext)s"), *extra, url],
+                        capture_output=True, text=True,
+                        stdin=subprocess.DEVNULL, timeout=1800,
+                    )
+                    if dl.returncode == 0 and list(tmpdir.glob("src.*")):
+                        break
+                if dl is None or dl.returncode != 0:
+                    tail = (dl.stderr[-300:] if dl else "no attempt ran")
+                    await _fail(
+                        session, job,
+                        "YouTube blocked the server download (bot check). "
+                        "Either download the video on your device and use the "
+                        f"Upload tab, or ask the admin to add YouTube cookies. Details: {tail}",
+                        retryable=False,
+                    )
                     return
                 candidates = [p for p in tmpdir.glob("src.*") if p.suffix.lower() != ".part"]
                 if not candidates:

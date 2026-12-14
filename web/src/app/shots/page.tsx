@@ -195,6 +195,10 @@ export default function ShotsPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
+            <p className="-mt-1 text-xs text-gray-400">
+              If YouTube blocks the server download (bot check), download the video on your
+              device and use the Upload tab instead — same result.
+            </p>
           </>
         ) : (
           <>
