@@ -318,7 +318,7 @@ async def overlay_quick(video_id: int, payload: dict, db: AsyncSession = Depends
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     if not v.final_url:
-        raise HTTPException(status_code=409, detail="Render the video first, then apply ads quickly")
+        raise HTTPException(status_code=409, detail="Generate the video first, then apply ads quickly")
     action = str(payload.get("action") or payload.get("mode") or "apply").strip().lower()
     if action not in ("apply", "remove"):
         raise HTTPException(status_code=400, detail="action must be 'apply' or 'remove'")
@@ -329,7 +329,7 @@ async def overlay_quick(video_id: int, payload: dict, db: AsyncSession = Depends
         if not effective_items(v, channel):
             raise HTTPException(
                 status_code=400,
-                detail="No ads configured — set an overlay playlist first (Render dialog or channel settings)",
+                detail="No ads configured — set an overlay playlist first (Output tab or channel settings)",
             )
     job_id = await enqueue_job(video_id, "overlay", arg=action)
     return {"job_id": job_id, "status": "queued", "action": action}
@@ -346,13 +346,13 @@ async def remix_music(video_id: int, payload: dict, db: AsyncSession = Depends(g
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     if not v.final_url:
-        raise HTTPException(status_code=409, detail="Render the video first, then remix its music")
+        raise HTTPException(status_code=409, detail="Generate the video first, then remix its music")
     action = str(payload.get("action") or payload.get("mode") or "add").strip().lower()
     if action not in ("add", "remove"):
         raise HTTPException(status_code=400, detail="action must be 'add' or 'remove'")
     if action == "add":
         if v.music_enabled is False:
-            raise HTTPException(status_code=400, detail="Music is turned off for this video — enable it in the Render dialog or Output tab first")
+            raise HTTPException(status_code=400, detail="Music is turned off for this video — enable it in the Generate Video dialog or Output tab first")
         channel = await db.get(Channel, v.channel_id)
         if not v.music_url and not (channel and channel.music_url):
             raise HTTPException(

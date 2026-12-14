@@ -25,6 +25,12 @@ const STATUS_STYLES: Record<string, string> = {
   failed: "bg-red-100 text-red-800",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  rendering: "Generating",
+  rendered: "Generated",
+  visuals_ready: "Visuals ready",
+};
+
 export default function VideosPage() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,7 +118,7 @@ export default function VideosPage() {
                     STATUS_STYLES[v.status] || "bg-gray-100 text-gray-700"
                   }`}
                 >
-                  {v.status}
+                  {STATUS_LABELS[v.status] || v.status}
                 </span>
               </Link>
               <button

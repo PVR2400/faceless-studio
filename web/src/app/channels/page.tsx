@@ -636,7 +636,7 @@ export default function ChannelsPage() {
                     <audio controls src={absUrl(ch.music_url)} className="h-8 max-w-xs" />
                   ) : (
                     <span className="text-sm text-gray-500">
-                      none (videos render voice-only)
+                      none (videos generated voice-only)
                     </span>
                   )}
                   <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
@@ -662,7 +662,7 @@ export default function ChannelsPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-gray-400">
-                  Looped + ducked under narration in every render of this channel.
+                  Looped + ducked under narration in every generated video of this channel.
                   One short tune is enough — it repeats automatically.
                 </p>
               </div>
@@ -735,7 +735,7 @@ export default function ChannelsPage() {
                         [ch.id]: { ...wmOf(ch), strip: e.target.value },
                       }))
                     }
-                    title="Crop this much off the bottom of every visual at render to strip provider watermarks"
+                    title="Crop this much off the bottom of every visual when generating to strip provider watermarks"
                   >
                     <option value="">No stripping</option>
                     <option value="0.08">Strip bottom 8%</option>
@@ -750,9 +750,9 @@ export default function ChannelsPage() {
                   </button>
                 </div>
                 <p className="mt-1 text-xs text-gray-400">
-                  White bold text at the bottom of every render — recognizable, hard to crop out.
+                  White bold text at the bottom of every generated video — recognizable, hard to crop out.
                   Pick ONE style: fixed, or drifting along the bottom edge.
-                  Stripping crops the bottom of source visuals at render (removes provider watermarks there).
+                  Stripping crops the bottom of source visuals when generating (removes provider watermarks there).
                 </p>
               </div>
 

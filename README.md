@@ -160,7 +160,7 @@ REDIS_URL=redis://localhost:6380/0 FS_RUN_DB_TESTS=1 \
    narration/prompts, set Image/GIF/Video per scene (or bulk-apply on top)
 4. **Generate voice** (all missing scenes) or per-scene **Re-voice**
 5. **Visuals**: Fetch photo (stock) · Generate AI (image/GIF/video) · Upload/drag-drop
-6. **Output tab** — music override + volume, **Render video**, then play/download
+6. **Output tab** — music override + volume, **Generate Video**, then play/download
    `final.mp4` and `short.mp4`
 
 ## Troubleshooting

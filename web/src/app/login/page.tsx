@@ -38,7 +38,7 @@ export default function LoginPage() {
           Faceless Studio
         </h1>
         <p className="mt-1 text-center text-sm text-gray-500">
-          Turn topics into finished YouTube videos — script, voice, visuals, render.
+          Turn topics into finished YouTube videos — script, voice, visuals, generated.
         </p>
         {error && (
           <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-600">

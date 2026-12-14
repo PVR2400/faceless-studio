@@ -140,7 +140,7 @@ async def _run_remix_job(job_id: int, mode: str) -> None:
         )
         video = result.scalar_one_or_none()
         if not video or not video.final_url:
-            await _fail(session, job, "Rendered final.mp4 not found — render first", mode, retryable=False)
+            await _fail(session, job, "Generated final.mp4 not found — click Generate Video first", mode, retryable=False)
             return
 
         channel = await session.get(Channel, video.channel_id)
@@ -193,7 +193,7 @@ async def _run_remix_job(job_id: int, mode: str) -> None:
 
             job.status = "done"
             job.finished_at = datetime.now(timezone.utc)
-            await _log(session, job, f"Done — music {'added' if mode == 'add' else 'removed'} without re-rendering video")
+            await _log(session, job, f"Done — music {'added' if mode == 'add' else 'removed'} without regenerating the whole video")
             await session.commit()
         except Exception as e:
             await _fail(session, job, str(e), mode)

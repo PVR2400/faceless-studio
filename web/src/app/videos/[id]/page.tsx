@@ -82,6 +82,16 @@ const STATUS_STYLES: Record<string, string> = {
   failed: "bg-red-100 text-red-800",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  rendering: "Generating",
+  rendered: "Generated",
+  visuals_ready: "Visuals ready",
+};
+
+const JOB_TYPE_LABELS: Record<string, string> = {
+  render: "Generate Video",
+};
+
 const BUSY_STATUSES = ["scripting", "voicing", "rendering"];
 const MOTION_OPTIONS = ["", "zoom_in", "zoom_out", "pan_left", "pan_right"];
 
@@ -638,7 +648,7 @@ export default function VideoEditorPage() {
       await load();
       return;
     }
-    let msg = `Render failed (${res.status})`;
+    let msg = `Generate failed (${res.status})`;
     try {
       const b = await res.json();
       if (b?.detail) msg = String(b.detail);
@@ -810,7 +820,7 @@ export default function VideoEditorPage() {
             onClick={openRenderModal}
             className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
           >
-            Render video
+            🎬 Generate Video
           </button>
         </div>
       </div>
@@ -822,7 +832,7 @@ export default function VideoEditorPage() {
             STATUS_STYLES[video.status] || "bg-gray-100 text-gray-700"
           }`}
         >
-          {video.status}
+          {STATUS_LABELS[video.status] || video.status}
         </span>
       </div>
       <p className="mb-6 text-gray-500">Topic: {video.topic}</p>
@@ -994,7 +1004,7 @@ export default function VideoEditorPage() {
                 onClick={() => quickOverlay("apply")}
                 disabled={overlayBusy || !video.final_url}
                 className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-                title="Saves the playlist, then burns it onto the finished videos in seconds — no full re-render"
+                title="Saves the playlist, then burns it onto the finished videos in seconds — without regenerating the whole video"
               >
                 {overlayBusy ? "Working…" : "➕ Add to video"}
               </button>
@@ -1008,7 +1018,7 @@ export default function VideoEditorPage() {
               </button>
             </div>
             <p className="mt-1 text-xs text-gray-400">
-              Saved playlist is used by ➕ Add advertisement (quick) and prefilled at render time.
+              Saved playlist is used by ➕ Add to video (quick) and when you click Generate Video.
               Remove advertisement restores the clean master instantly.
             </p>
           </div>
@@ -1027,7 +1037,7 @@ export default function VideoEditorPage() {
                 </>
               ) : (
                 <span className="text-sm text-gray-500">
-                  none — renders voice-only. Upload a short tune; it loops under the voice.
+                  none — generated voice-only. Upload a short tune; it loops under the voice.
                 </span>
               )}
               <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
@@ -1079,7 +1089,7 @@ export default function VideoEditorPage() {
                 onClick={() => quickRemix("add")}
                 disabled={remixing || !video.final_url}
                 className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-                title="Rebuilds only the soundtrack from existing scene voices — seconds, no full re-render"
+                title="Rebuilds only the soundtrack from existing scene voices — seconds, without regenerating the whole video"
               >
                 {remixing ? "Remixing…" : "🎵 Add music (quick)"}
               </button>
@@ -1087,12 +1097,12 @@ export default function VideoEditorPage() {
                 onClick={() => quickRemix("remove")}
                 disabled={remixing || !video.final_url}
                 className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                title="Rebuilds a voice-only soundtrack — seconds, no full re-render"
+                title="Rebuilds a voice-only soundtrack — seconds, without regenerating the whole video"
               >
                 🔇 Remove music (quick)
               </button>
               <span className="text-xs text-gray-400">
-                Applies the track/volume above to the rendered videos in seconds.
+                Applies the track/volume above to the generated videos in seconds.
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1123,7 +1133,7 @@ export default function VideoEditorPage() {
               />
             )}
             <p className="mt-1 text-xs text-gray-400">
-              Music loops automatically and ducks under narration. Re-render to hear changes.
+              Music loops automatically and ducks under narration. Click Generate Video again to hear changes.
             </p>
           </div>
           {video.final_url ? (
@@ -1166,8 +1176,8 @@ export default function VideoEditorPage() {
           ) : (
             <p className="text-gray-500">
               {busy
-                ? "Rendering… this tab updates automatically."
-                : "No render yet. Every scene needs voice + visual, then click Render video."}
+                ? "Generating… this tab updates automatically."
+                : "No video generated yet. Every scene needs voice + visual, then click Generate Video."}
             </p>
           )}
         </div>
@@ -1515,9 +1525,9 @@ export default function VideoEditorPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">🎬 Render video</h2>
+              <h2 className="text-lg font-extrabold text-slate-900">🎬 Generate Video</h2>
               <p className="text-sm text-gray-500">
-                Choose ads and music for this render — untick either to skip it this time.
+                Choose ads and music for this generation — untick either to skip it this time.
                 Defaults come from your channel settings.
               </p>
             </div>
@@ -1530,12 +1540,12 @@ export default function VideoEditorPage() {
               <p className="font-bold">
                 📢 Ads:{" "}
                 {savedAdItems.length
-                  ? `${savedAdItems.length} slot(s) saved on this video — they will render into the video`
+                  ? `${savedAdItems.length} slot(s) saved on this video — they will be added to the generated video`
                   : "none on this video yet"}
               </p>
               <p className="mt-1 text-xs text-indigo-700/80">
                 Manage ads in the Output tab → Advertisement playlist (Save · Add to video · Remove from video) —
-                applies in seconds with no full re-render. This dialog only decides music for the render.
+                applies in seconds without regenerating the whole video. This dialog only decides music for Generate Video.
               </p>
             </div>
 
@@ -1603,7 +1613,7 @@ export default function VideoEditorPage() {
                 onClick={confirmRender}
                 className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
               >
-                🎬 Render with overlay
+                🎬 Generate Video
               </button>
             </div>
           </div>
@@ -1647,7 +1657,7 @@ export default function VideoEditorPage() {
           {data.jobs.map((j) => (
             <div key={j.id} className="flex items-center gap-2 text-sm text-gray-600">
               <span>
-                #{j.id} {j.type} — {j.status} (attempt {j.attempts})
+                #{j.id} {JOB_TYPE_LABELS[j.type] || j.type} — {j.status} (attempt {j.attempts})
                 {j.error ? ` · ${j.error}` : ""}
               </span>
               {(j.status === "queued" || j.status === "running") && (

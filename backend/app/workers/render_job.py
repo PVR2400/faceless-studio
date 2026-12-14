@@ -89,7 +89,7 @@ async def _run_render_job(job_id: int) -> None:
         job.status = "running"
         job.attempts += 1
         await session.commit()
-        await _log(session, job, f"Render job started (attempt {job.attempts})")
+        await _log(session, job, f"Generate Video job started (attempt {job.attempts})")
 
         result = await session.execute(
             select(Video).where(Video.id == job.video_id).options(selectinload(Video.scenes))

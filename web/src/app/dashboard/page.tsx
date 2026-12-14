@@ -101,7 +101,7 @@ export default function DashboardPage() {
     }
   };
 
-  const rendered = videos.filter((v) => v.status === "rendered").length;
+  const generated = videos.filter((v) => v.status === "rendered").length;
   const inProgress = videos.filter((v) =>
     ["scripting", "voicing", "rendering"].includes(v.status)
   ).length;
@@ -109,7 +109,7 @@ export default function DashboardPage() {
   const stats = [
     { label: "Channels", value: channels.length, icon: "📺" },
     { label: "Videos", value: videos.length, icon: "🎬" },
-    { label: "Rendered", value: rendered, icon: "✅" },
+    { label: "Generated", value: generated, icon: "✅" },
     { label: "In progress", value: inProgress, icon: "⚙️" },
   ];
 
@@ -133,7 +133,7 @@ export default function DashboardPage() {
               Turn one topic into a finished YouTube video — automatically.
             </h1>
             <p className="mt-1 text-xs text-indigo-100/90 sm:text-sm">
-              Script → voice → visuals → render, in minutes.
+              Script → voice → visuals → generated video, in minutes.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">

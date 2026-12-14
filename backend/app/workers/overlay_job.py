@@ -146,7 +146,7 @@ async def _run_overlay_job(job_id: int, mode: str) -> None:
         )
         video = result.scalar_one_or_none()
         if not video or not video.final_url:
-            await _fail(session, job, "Rendered final.mp4 not found — render first", mode, retryable=False)
+            await _fail(session, job, "Generated final.mp4 not found — click Generate Video first", mode, retryable=False)
             return
         channel = await session.get(Channel, video.channel_id)
         storage = get_storage()
@@ -166,7 +166,7 @@ async def _run_overlay_job(job_id: int, mode: str) -> None:
                             setattr(video, f"{kind}_url", storage.put_file(f"videos/{video.id}/{kind}.mp4", fh, "video/mp4"))
                         restored += 1
                 if not restored:
-                    await _fail(session, job, "No clean master found — ads were burned in during the full render; re-render with overlay off to remove them", mode, retryable=False)
+                    await _fail(session, job, "No clean master found — ads were burned in during the full generation; click Generate Video again with overlay off to remove them", mode, retryable=False)
                     return
                 await _log(session, job, f"Restored clean master for {restored} file(s)")
             else:  # apply
@@ -203,8 +203,8 @@ async def _run_overlay_job(job_id: int, mode: str) -> None:
                     else:
                         await _fail(
                             session, job,
-                            "No clean master yet — this video was rendered with earlier code/ads baked in. "
-                            "Do one full Render (new code saves a clean master), then quick-apply ads safely.",
+                            "No clean master yet — this video was generated with earlier code/ads baked in. "
+                            "Do one full Generate Video (this saves a clean master), then quick-apply ads safely.",
                             mode, retryable=False,
                         )
                         return
@@ -218,7 +218,7 @@ async def _run_overlay_job(job_id: int, mode: str) -> None:
                 video.clean_master_ready = True
             job.status = "done"
             job.finished_at = datetime.now(timezone.utc)
-            await _log(session, job, f"Done — ads {mode}ed quickly (no full re-render)")
+            await _log(session, job, f"Done — ads {mode}ed quickly (without regenerating the whole video)")
             await session.commit()
         except Exception as e:
             await _fail(session, job, str(e), mode)
