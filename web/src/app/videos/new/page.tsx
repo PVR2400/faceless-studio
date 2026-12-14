@@ -17,11 +17,13 @@ const LANGUAGE_NAMES: Record<string, string> = {
   te: "Telugu",
 };
 
-function claudePrompt(languageName: string) {
+function claudePrompt(languageName: string, minutes: number = 10) {
+  const totalWords = Math.round((Number(minutes) || 10) * 130);
   return `Write a YouTube documentary narration script about: <paste your topic here>
 
 Rules:
 - Write the narration in ${languageName}. Write the visual prompts in English.
+- Total length: about ${totalWords} words of narration in total (roughly ${minutes} minutes when spoken).
 - Split it into scenes of about 35-45 narration words each (roughly 20 seconds per scene).
 - Start with a strong hook in Scene 1. Short, clear sentences. Documentary tone.
 - No financial or medical advice.
@@ -44,9 +46,10 @@ export default function NewVideoPage() {
   const [channelId, setChannelId] = useState("");
   const [mode, setMode] = useState<"auto" | "manual">("auto");
   const [topic, setTopic] = useState("");
-  const [targetWords, setTargetWords] = useState(1500);
+  const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
   const [mTitle, setMTitle] = useState("");
+  const [mMinutes, setMMinutes] = useState(10);
   const [mScript, setMScript] = useState("");
   const [mDescription, setMDescription] = useState("");
   const [mTags, setMTags] = useState("");
@@ -93,8 +96,12 @@ export default function NewVideoPage() {
     return { wordCount: words.length, isSceneFormat, scenes, duration };
   }, [mScript, wordsPerScene]);
 
+  // ~130 spoken words per minute at pace 1.0 (documentary narration pace).
+  const autoWords = Math.round((Number(targetMinutes) || 12) * 130);
+  const manualTargetWords = Math.round((Number(mMinutes) || 10) * 130);
+
   const copyClaudePrompt = async () => {
-    const text = claudePrompt(languageName);
+    const text = claudePrompt(languageName, Number(mMinutes) || 10);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -129,7 +136,7 @@ export default function NewVideoPage() {
           body: JSON.stringify({
             channel_id: Number(channelId),
             topic,
-            target_words: Number(targetWords),
+            target_words: Math.round((Number(targetMinutes) || 12) * 130),
           }),
         });
         if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
@@ -248,15 +255,35 @@ export default function NewVideoPage() {
                 onChange={(e) => setTopic(e.target.value)}
                 required
               />
-              <label className="block text-sm font-medium">Target words</label>
+              <label className="block text-sm font-medium">Target duration (minutes)</label>
               <Input
                 type="number"
-                min={200}
-                max={6000}
-                step={100}
-                value={targetWords}
-                onChange={(e) => setTargetWords(Number(e.target.value))}
+                min={1}
+                max={30}
+                step={0.5}
+                value={targetMinutes}
+                onChange={(e) => setTargetMinutes(Number(e.target.value))}
               />
+              <div className="flex flex-wrap gap-1.5">
+                {[5, 8, 10, 12, 15, 20].map((m) => (
+                  <button
+                    type="button"
+                    key={m}
+                    onClick={() => setTargetMinutes(m)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                      Number(targetMinutes) === m
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                        : "border-gray-300 hover:border-indigo-300"
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
+              </div>
+              <p className="-mt-1 text-xs text-gray-400">
+                ≈ {autoWords} words of narration · ≈ {Math.round(autoWords / 20)} scenes
+                (converted internally at ~130 words per spoken minute)
+              </p>
             </>
           ) : (
             <>
@@ -266,6 +293,19 @@ export default function NewVideoPage() {
                 value={mTitle}
                 onChange={(e) => setMTitle(e.target.value)}
               />
+              <label className="block text-sm font-medium">Target duration (minutes)</label>
+              <Input
+                type="number"
+                min={1}
+                max={30}
+                step={1}
+                value={mMinutes}
+                onChange={(e) => setMMinutes(Number(e.target.value))}
+              />
+              <p className="-mt-2 text-xs text-gray-400">
+                Goes into the copied Claude prompt below (“about {manualTargetWords} words
+                total”), and your pasted script is compared against it as you type.
+              </p>
 
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-sm text-indigo-900">
                 <p className="font-bold">💡 How to get a script (free — no API)</p>
@@ -299,7 +339,18 @@ export default function NewVideoPage() {
               {preview.wordCount > 0 ? (
                 <p className="text-xs font-semibold text-gray-600">
                   ≈ {preview.scenes} scene{preview.scenes === 1 ? "" : "s"} · {preview.wordCount} words · ≈{" "}
-                  {preview.duration} video
+                  {preview.duration} video · target {Number(mMinutes) || 10}:00
+                  {preview.wordCount < manualTargetWords * 0.85 ? (
+                    <span className="ml-1 text-amber-600">
+                      (short — aim for ≈{manualTargetWords} words)
+                    </span>
+                  ) : preview.wordCount > manualTargetWords * 1.15 ? (
+                    <span className="ml-1 text-amber-600">
+                      (long — aim for ≈{manualTargetWords} words)
+                    </span>
+                  ) : (
+                    <span className="ml-1 text-green-600">✓ on target</span>
+                  )}
                   {preview.isSceneFormat ? (
                     <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-green-800">
                       Scene format detected — used as-is
