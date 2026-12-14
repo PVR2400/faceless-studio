@@ -28,6 +28,73 @@ def _cap(text: str, limit: int) -> str:
     return text[:limit].rsplit(" ", 1)[0].strip()
 
 
+import math
+
+# Rotating shot types for sub-visuals within one scene: same subject/style,
+# different camera — the montage feel of a real documentary edit.
+SHOT_MODIFIERS = [
+    "wide establishing shot",
+    "medium shot",
+    "close-up detail shot",
+    "alternate cinematic angle",
+    "dramatic view",
+    "intimate detail shot",
+    "overhead-style view",
+    "ground-level immersive view",
+]
+
+WORDS_PER_SECOND = 2.17  # ~130 wpm documentary narration pace
+
+
+def estimate_duration_seconds(narration: str, audio_duration: float | None) -> float:
+    if audio_duration and audio_duration > 0:
+        return float(audio_duration)
+    words = len((narration or "").split())
+    return words / WORDS_PER_SECOND if words else 0.0
+
+
+def narration_chunks(narration: str, n: int) -> list[str]:
+    """Split narration into n word-balanced chunks, one per sub-visual beat."""
+    words = (narration or "").split()
+    if n <= 1 or not words:
+        return [narration.strip()] if narration else []
+    size = math.ceil(len(words) / n)
+    return [" ".join(words[i : i + size]) for i in range(0, len(words), size)][:n]
+
+
+def plan_sub_visuals(
+    base_prompt: str,
+    narration: str,
+    duration_seconds: float,
+    segment_seconds: float = 5.0,
+    max_shots: int = 8,
+) -> list[dict]:
+    """Plan the visual beats for one scene: a new image roughly every
+    segment_seconds. Each beat prompt = shot modifier + base prompt +
+    the narration slice spoken over it (keeps images tied to the words)."""
+    seg = segment_seconds if segment_seconds and segment_seconds >= 2 else 5.0
+    n = int(math.ceil(duration_seconds / seg)) if duration_seconds > 0 else 1
+    n = max(1, min(n, max_shots))
+    chunks = narration_chunks(narration, n)
+    while len(chunks) < n:
+        chunks.append("")
+    plans: list[dict] = []
+    for i in range(n):
+        modifier = SHOT_MODIFIERS[i % len(SHOT_MODIFIERS)] if n > 1 else ""
+        prompt = " ".join(p for p in [modifier + (", " if modifier else ""), base_prompt.strip()] if p).strip()
+        if chunks[i]:
+            prompt = f"{prompt} — moment being narrated: \"{chunks[i][:180]}\""
+        plans.append(
+            {
+                "prompt": prompt,
+                "narration": chunks[i],
+                "words": len(chunks[i].split()),
+                "shot": modifier,
+            }
+        )
+    return plans
+
+
 def build_visual_prompt(
     base_prompt: str,
     *,

@@ -101,18 +101,89 @@ def motion_filter(motion: str, frames: int, crop_bottom_pct: float = 0.0) -> str
     return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p"
 
 
+def _concat_files(files: list, out: Path) -> Path:
+    listfile = out.parent / (out.stem + "_list.txt")
+    listfile.write_text("".join(f"file '{p.as_posix()}'\n" for p in files), encoding="utf-8")
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listfile), "-c", "copy", str(out)])
+    return out
+
+
+def _render_visual_clip(visual: Path, seconds: float, motion: str, out: Path, crf: int, crop_bottom_pct: float = 0.0):
+    """Render one visual (still Ken Burns or looping clip) to a video-only segment."""
+    frames = max(1, int(round(seconds * FPS)))
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-r", str(FPS)]
+    if visual.suffix.lower() in VIDEO_EXT:
+        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+              f"fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p")
+        cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual),
+               "-vf", vf, "-t", f"{seconds:.3f}", *enc, str(out)]
+    else:
+        vf = motion_filter(motion, frames, crop_bottom_pct)
+        cmd = ["ffmpeg", "-y", "-i", str(visual),
+               "-vf", vf, "-t", f"{seconds:.3f}", *enc, str(out)]
+    run(cmd)
+    return out
+
+
+XFADE = 0.4  # seconds of crossfade overlap between sub-visuals in one scene
+
+
 def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bottom_pct: float = 0.0):
-    visual = proj / scene["visual"]
     audio = proj / scene["audio"]
-    for f in (visual, audio):
-        if not f.exists():
-            sys.exit(f"Missing file for scene {scene.get('id', idx)}: {f}")
+    if not audio.exists():
+        sys.exit(f"Missing file for scene {scene.get('id', idx)}: {audio}")
     dur = duration(audio) + TAIL
-    frames = int(round(dur * FPS))
     out = tmp / f"scene_{idx:03d}.mp4"
     enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-r", str(FPS),
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
     afilter = ["-af", f"apad=pad_dur={TAIL}"]
+
+    visuals = scene.get("visuals") or []
+    if visuals:
+        # Multi-visual scene: cut to a new image every few seconds (weighted
+        # by narration chunk), crossfaded, instead of holding one still.
+        n = len(visuals)
+        weights = [float(v.get("seconds") or v.get("weight") or 1) for v in visuals]
+        total_w = sum(weights) or 1.0
+        input_total = dur + (n - 1) * XFADE  # xfades overlap, add back
+        secs = [input_total * w / total_w for w in weights]
+        clips = []
+        for j, v in enumerate(visuals):
+            vpath = proj / v["path"]
+            if not vpath.exists():
+                sys.exit(f"Missing file for scene {scene.get('id', idx)} sub {j}: {vpath}")
+            motion = v.get("motion") or MOTIONS[(idx + j) % len(MOTIONS)]
+            clip = tmp / f"scene_{idx:03d}_sub{j}.mp4"
+            _render_visual_clip(vpath, secs[j], motion, clip, crf, crop_bottom_pct)
+            clips.append(clip)
+        if n == 1:
+            joined = clips[0]
+            cmd = ["ffmpeg", "-y", "-i", str(joined), "-i", str(audio),
+                   "-map", "0:v:0", "-map", "1:a:0", *afilter,
+                   "-t", f"{dur:.3f}", *enc, str(out)]
+        else:
+            fc = []
+            offset = 0.0
+            prev = "0:v"
+            for j in range(1, n):
+                offset += secs[j - 1] - XFADE
+                label = f"v{j}" if j < n - 1 else "vout"
+                fc.append(f"[{prev}][{j}:v]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[{label}]")
+                prev = label
+            inputs: list[str] = []
+            for c in clips:
+                inputs += ["-i", str(c)]
+            cmd = ["ffmpeg", "-y", *inputs, "-i", str(audio),
+                   "-filter_complex", ";".join(fc),
+                   "-map", "[vout]", "-map", f"{n}:a:0", *afilter,
+                   "-t", f"{dur:.3f}", *enc, str(out)]
+        run(cmd)
+        return out, dur
+
+    visual = proj / scene["visual"]
+    if not visual.exists():
+        sys.exit(f"Missing file for scene {scene.get('id', idx)}: {visual}")
+    frames = int(round(dur * FPS))
 
     if visual.suffix.lower() in VIDEO_EXT:
         vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"

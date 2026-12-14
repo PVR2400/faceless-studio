@@ -48,6 +48,7 @@ type Scene = {
   visual_url?: string | null;
   visual_type?: string | null;
   visual_kind?: string | null;
+  sub_visuals?: string | null;
   voice_id?: string | null;
   tts_model?: string | null;
   tts_pace?: number | null;
@@ -140,6 +141,7 @@ export default function VideoEditorPage() {
               id: number; music_url?: string | null;
               language?: string | null; voice_id?: string | null;
               tts_model?: string | null; tts_pace?: number | null;
+              visual_segment_seconds?: number | null;
               overlay_type?: string | null; overlay_text?: string | null;
               overlay_image_url?: string | null; overlay_position?: string | null;
             }>
@@ -148,6 +150,7 @@ export default function VideoEditorPage() {
           setChannelDefaults({
             language: ch?.language, voice_id: ch?.voice_id,
             tts_model: ch?.tts_model, tts_pace: ch?.tts_pace,
+            visual_segment_seconds: ch?.visual_segment_seconds,
           });
           setChannelOverlay({
             type: ch?.overlay_type, text: ch?.overlay_text,
@@ -466,6 +469,7 @@ export default function VideoEditorPage() {
     voice_id?: string | null;
     tts_model?: string | null;
     tts_pace?: number | null;
+    visual_segment_seconds?: number | null;
   }>({});
   const [channelOverlay, setChannelOverlay] = useState<{
     type?: string | null; text?: string | null; image_url?: string | null; position?: string | null; playlist?: string | null;
@@ -796,7 +800,32 @@ export default function VideoEditorPage() {
     else setError(`Generate failed (${res.status})`);
   };
 
+  const subCount = (s: Scene) => {
+    try {
+      const arr = JSON.parse(s.sub_visuals || "[]");
+      return Array.isArray(arr) ? arr.length : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const segSeconds = channelDefaults.visual_segment_seconds || 5;
+  const estSceneVisuals = (s: Scene) => {
+    const dur = s.audio_duration || (s.narration ? s.narration.trim().split(/\s+/).length / 2.17 : 0);
+    return Math.max(1, Math.min(8, Math.ceil(dur / segSeconds)));
+  };
+  const estBulkImages = data
+    ? data.scenes.filter((s) => !s.visual_url).reduce((acc, s) => acc + estSceneVisuals(s), 0)
+    : 0;
+
   const generateAllVisuals = async () => {
+    if (
+      estBulkImages > 30 &&
+      !confirm(
+        `This will generate about ${estBulkImages} AI images (a new visual every ~${segSeconds}s of narration). With a paid provider like Gemini that costs roughly ₹${Math.round(estBulkImages * 3.3)}. Continue?`
+      )
+    )
+      return;
     setError(null);
     const res = await fetch(`${API}/videos/${videoId}/generate-visuals`, {
       method: "POST",
@@ -1242,6 +1271,11 @@ export default function VideoEditorPage() {
             <p className="text-sm text-gray-500">
               {data.scenes.filter((s) => s.visual_url).length}/
               {data.scenes.length} visuals ready
+              {estBulkImages > 0 && (
+                <span className="ml-2 text-xs font-semibold text-indigo-600">
+                  Generate all ≈ {estBulkImages} images (new visual every ~{segSeconds}s)
+                </span>
+              )}
             </p>
             <div className="flex gap-2">
               <button
@@ -1395,7 +1429,15 @@ export default function VideoEditorPage() {
                       />
                     ))}
                   {scene.visual_url && (
-                    <div className="mb-3 flex gap-2">
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      {subCount(scene) > 1 && (
+                        <span
+                          className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800"
+                          title="This scene cuts between multiple visuals while the narration plays"
+                        >
+                          ▦ {subCount(scene)} visuals in this scene (~{segSeconds}s each)
+                        </span>
+                      )}
                       <button
                         onClick={() =>
                           setLightbox({

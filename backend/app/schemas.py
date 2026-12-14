@@ -28,6 +28,7 @@ class ChannelCreate(BaseModel):
     style_image_url: Optional[str] = None
     style_image_desc: Optional[str] = None
     visual_style_prompt: Optional[str] = None
+    visual_segment_seconds: Optional[float] = None
     style_prompt: str = ""
 
 
@@ -98,6 +99,7 @@ class SceneOut(BaseModel):
     visual_url: Optional[str] = None
     visual_type: Optional[str] = None
     visual_kind: Optional[str] = None
+    sub_visuals: Optional[str] = None
     voice_id: Optional[str] = None
     tts_model: Optional[str] = None
     tts_pace: Optional[float] = None

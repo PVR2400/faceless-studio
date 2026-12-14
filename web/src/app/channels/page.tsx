@@ -42,6 +42,7 @@ type Channel = {
   style_image_url?: string | null;
   style_image_desc?: string | null;
   visual_style_prompt?: string | null;
+  visual_segment_seconds?: number | null;
   style_prompt: string;
 };
 
@@ -112,6 +113,7 @@ export default function ChannelsPage() {
   >({});
   const [transcriptDrafts, setTranscriptDrafts] = useState<Record<number, string>>({});
   const [visualStyleDrafts, setVisualStyleDrafts] = useState<Record<number, string>>({});
+  const [visualSegDrafts, setVisualSegDrafts] = useState<Record<number, number>>({});
   const [ytUrlDrafts, setYtUrlDrafts] = useState<Record<number, string>>({});
   const [musicQueryDrafts, setMusicQueryDrafts] = useState<Record<number, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -417,7 +419,11 @@ export default function ChannelsPage() {
     const res = await fetch(`${API}/channels/${ch.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visual_style_prompt: value || null }),
+      body: JSON.stringify({
+        visual_style_prompt: value || null,
+        visual_segment_seconds:
+          visualSegDrafts[ch.id] ?? ch.visual_segment_seconds ?? 5,
+      }),
     });
     if (res.ok) await load();
     else setError(`Save failed (${res.status})`);
@@ -914,6 +920,22 @@ export default function ChannelsPage() {
                   >
                     Save visual style
                   </button>
+                  <label className="text-sm text-gray-500">New visual every:</label>
+                  <select
+                    className="rounded-md border border-gray-300 p-1.5 text-sm"
+                    value={String(visualSegDrafts[ch.id] ?? ch.visual_segment_seconds ?? 5)}
+                    onChange={(e) =>
+                      setVisualSegDrafts((prev) => ({ ...prev, [ch.id]: Number(e.target.value) }))
+                    }
+                    title="Long scenes get multiple images, cut every few seconds. More images = more AI cost (Gemini ≈ ₹3.3/image)."
+                  >
+                    <option value={3}>3 sec (fast cuts, highest cost)</option>
+                    <option value={4}>4 sec</option>
+                    <option value={5}>5 sec (recommended)</option>
+                    <option value={6}>6 sec</option>
+                    <option value={8}>8 sec (cheaper)</option>
+                    <option value={10}>10 sec (cheapest)</option>
+                  </select>
                   <span className="text-xs text-gray-400">
                     Every prompt also carries the video title as a topic anchor, so each scene stays strictly tied to the subject.
                   </span>

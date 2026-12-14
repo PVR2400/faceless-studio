@@ -9,6 +9,7 @@ Stock fetching remains the free path (visual_job).
 from __future__ import annotations
 
 import asyncio
+import json
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -25,7 +26,11 @@ import uuid
 from app.services.fal_ai import generate_image as fal_generate_image
 from app.services.fal_ai import generate_video as fal_generate_video
 from app.services.image_gen import generate_image_any, provider_label
-from app.services.visual_prompt import build_visual_prompt
+from app.services.visual_prompt import (
+    build_visual_prompt,
+    estimate_duration_seconds,
+    plan_sub_visuals,
+)
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -187,37 +192,86 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 if not base_prompt:
                     failures.append(f"scene {scene.order}: no visual prompt")
                     continue
-                # Topic anchor + channel style lock: every scene prompt in this
-                # video shares the same subject anchor and style recipe.
-                prompt = build_visual_prompt(
-                    base_prompt,
-                    topic_anchor=video.title or video.topic or "",
-                    channel_style=(getattr(channel, "visual_style_prompt", None) or ""),
-                    style_image_desc=(getattr(channel, "style_image_desc", None) or ""),
-                )
                 kind = _kind_of(scene)
-                await _log(session, job, f"Scene {scene.order}: generating {kind} — '{prompt[:110]}…'")
+
+                # Topic anchor + channel style lock: every prompt in this video
+                # shares the same subject anchor and style recipe.
+                def _final(base: str) -> str:
+                    return build_visual_prompt(
+                        base,
+                        topic_anchor=video.title or video.topic or "",
+                        channel_style=(getattr(channel, "visual_style_prompt", None) or ""),
+                        style_image_desc=(getattr(channel, "style_image_desc", None) or ""),
+                    )
+
+                def _store(data: bytes, ext: str) -> str:
+                    # Unique key per write: reusing one deterministic URL makes
+                    # browsers serve the cached old visual after a replace.
+                    key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
+                    return storage.put_bytes(
+                        key, data, _CONTENT_TYPES.get(ext, "application/octet-stream")
+                    )
+
                 if kind == "video":
+                    prompt = _final(base_prompt)
+                    await _log(session, job, f"Scene {scene.order}: generating video — '{prompt[:110]}…'")
                     data, ext = await fal_generate_video(prompt)
-                    vtype = "video"
-                elif kind == "gif":
-                    img, _ext = await _gen_image(prompt)
-                    data = _image_to_gif(img)
-                    ext = ".gif"
-                    vtype = "gif"
-                else:
-                    data, ext = await _gen_image(prompt)
-                    vtype = "image"
-                # Unique key per write: reusing one deterministic URL makes
-                # browsers serve the cached old visual after a replace.
-                key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
-                scene.visual_url = storage.put_bytes(
-                    key, data, _CONTENT_TYPES.get(ext, "application/octet-stream")
-                )
-                scene.visual_type = vtype
-                await session.commit()
-                generated += 1
-                await _log(session, job, f"Scene {scene.order}: saved {key}")
+                    scene.visual_url = _store(data, ext)
+                    scene.visual_type = "video"
+                    scene.sub_visuals = None
+                    await session.commit()
+                    generated += 1
+                    await _log(session, job, f"Scene {scene.order}: saved video visual")
+                    continue
+
+                # Image/GIF: one visual per ~segment_seconds of narration, so a
+                # 16s scene cuts every ~5s instead of holding one still frame.
+                seg = float(getattr(channel, "visual_segment_seconds", None) or 5.0)
+                duration = estimate_duration_seconds(scene.narration or "", scene.audio_duration)
+                plans = plan_sub_visuals(base_prompt, scene.narration or "", duration, seg)
+                if len(plans) > 1:
+                    await _log(
+                        session, job,
+                        f"Scene {scene.order}: {duration:.0f}s narration -> {len(plans)} visuals (every ~{seg:.0f}s)",
+                    )
+                subs: list[dict] = []
+                for bi, plan in enumerate(plans):
+                    await session.refresh(job)
+                    if job.status == "cancelled":
+                        await _log(session, job, "Stopped by user — keeping finished scenes")
+                        job.finished_at = datetime.now(timezone.utc)
+                        await session.commit()
+                        return
+                    prompt = _final(plan["prompt"])
+                    try:
+                        if kind == "gif":
+                            img, _e = await _gen_image(prompt)
+                            data, ext, vtype = _image_to_gif(img), ".gif", "gif"
+                        else:
+                            data, ext = await _gen_image(prompt)
+                            vtype = "image"
+                        url = _store(data, ext)
+                    except Exception as e:
+                        failures.append(
+                            f"scene {scene.order} visual {bi + 1}/{len(plans)}: {str(e)[:140]}"
+                        )
+                        break
+                    subs.append(
+                        {
+                            "url": url,
+                            "type": vtype,
+                            "prompt": prompt,
+                            "narration": plan["narration"],
+                            "words": plan["words"],
+                        }
+                    )
+                    scene.visual_url = subs[0]["url"]
+                    scene.visual_type = subs[0]["type"]
+                    scene.sub_visuals = json.dumps(subs) if len(subs) > 1 else None
+                    await session.commit()
+                if subs:
+                    generated += 1
+                    await _log(session, job, f"Scene {scene.order}: saved {len(subs)} visual(s)")
 
             for f in failures:
                 await _log(session, job, f"Skipped {f}")

@@ -3,7 +3,13 @@ import os
 
 import pytest
 
-from app.services.visual_prompt import DEFAULT_VISUAL_STYLE, build_visual_prompt
+from app.services.visual_prompt import (
+    DEFAULT_VISUAL_STYLE,
+    build_visual_prompt,
+    estimate_duration_seconds,
+    narration_chunks,
+    plan_sub_visuals,
+)
 
 
 def test_anchor_style_and_default_all_present():
@@ -53,6 +59,33 @@ def test_long_inputs_capped():
     assert len(out) < 1600
 
 
+def test_plan_sub_visuals_beats_every_segment():
+    narration = " ".join(f"word{i}" for i in range(64))  # ~16s at 130wpm, 4 words x16
+    plans = plan_sub_visuals("stone ghat road", narration, 16.0, segment_seconds=5.0)
+    assert len(plans) == 4  # ceil(16/5)
+    assert [p["words"] for p in plans] == [16, 16, 16, 16]
+    assert " ".join(p["narration"] for p in plans) == narration
+    assert plans[0]["prompt"].startswith("wide establishing shot")
+    assert plans[1]["shot"] != plans[0]["shot"]
+
+
+def test_plan_sub_visuals_caps_and_single():
+    assert len(plan_sub_visuals("x", "some narration words here", 4.0, 5.0)) == 1
+    many = plan_sub_visuals("x", "word " * 500, 300.0, 5.0)
+    assert len(many) == 8  # max_shots cap protects cost
+
+
+def test_estimate_duration_from_words():
+    narration = " ".join(["word"] * 130)
+    assert estimate_duration_seconds(narration, None) == pytest.approx(59.9, abs=0.5)
+    assert estimate_duration_seconds(narration, 12.5) == 12.5
+
+
+def test_narration_chunks_balanced():
+    chunks = narration_chunks("a b c d e f g h", 3)
+    assert [len(c.split()) for c in chunks] == [3, 3, 2]
+
+
 @pytest.mark.skipif(
     os.environ.get("FS_RUN_DB_TESTS") != "1",
     reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
@@ -91,3 +124,7 @@ def test_channel_visual_style_patch_persists():
     # Clearing with null works
     r2 = client.patch(f"/channels/{cid}", json={"visual_style_prompt": None})
     assert r2.status_code == 200 and not r2.json().get("visual_style_prompt")
+
+    # Visual segment seconds persists too
+    r3 = client.patch(f"/channels/{cid}", json={"visual_segment_seconds": 4})
+    assert r3.status_code == 200 and r3.json()["visual_segment_seconds"] == 4

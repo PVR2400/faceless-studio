@@ -34,6 +34,7 @@ class Channel(Base):
     style_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     style_image_desc: Mapped[str | None] = mapped_column(Text, nullable=True)
     visual_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)  # consistency lock appended to every AI image prompt
+    visual_segment_seconds: Mapped[float | None] = mapped_column(nullable=True)  # new visual every ~N seconds within a scene (default 5)
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
@@ -90,6 +91,7 @@ class Scene(Base):
     visual_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     visual_type: Mapped[str] = mapped_column(String(20), nullable=True)  # image | video
     visual_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)  # preferred generation kind: image | video
+    sub_visuals: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of extra visuals so a long scene cuts every few seconds
     # Per-scene voice override (multi-speaker); nulls inherit the channel voice.
     voice_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tts_model: Mapped[str | None] = mapped_column(String(30), nullable=True)

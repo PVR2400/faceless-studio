@@ -134,6 +134,31 @@ async def _run_render_job(job_id: int) -> None:
                 }
                 if s.motion:
                     entry["motion"] = s.motion
+                # Sub-visuals: cut to a new image every few seconds within
+                # this scene (weighted by narration chunk word counts).
+                try:
+                    subs = json.loads(s.sub_visuals) if getattr(s, "sub_visuals", None) else []
+                except Exception:
+                    subs = []
+                if isinstance(subs, list) and len(subs) > 1:
+                    visual_entries = []
+                    ok = True
+                    for j, sub in enumerate(subs):
+                        url = sub.get("url") if isinstance(sub, dict) else None
+                        if not url:
+                            ok = False
+                            break
+                        s_ext = Path(_key_from_url(url)).suffix or v_ext
+                        s_name = f"{s.order:03d}_s{j}{s_ext}"
+                        _localize(storage, url, visual_dir / s_name)
+                        visual_entries.append(
+                            {
+                                "path": f"visuals/{s_name}",
+                                "weight": float(sub.get("words") or 1),
+                            }
+                        )
+                    if ok and len(visual_entries) > 1:
+                        entry["visuals"] = visual_entries
                 entries.append(entry)
             (tmpdir / "scenes.json").write_text(
                 json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"

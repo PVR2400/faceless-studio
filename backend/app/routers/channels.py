@@ -109,7 +109,7 @@ async def patch_channel(channel_id: int, payload: dict, db: AsyncSession = Depen
             payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)[:300])
-    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "overlay_type", "overlay_text", "overlay_image_url", "overlay_position", "overlay_playlist", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt", "visual_style_prompt"):
+    for field in ("name", "language", "tts_provider", "voice_id", "tts_model", "tts_pace", "watermark_text", "watermark_type", "strip_watermark_pct", "overlay_type", "overlay_text", "overlay_image_url", "overlay_position", "overlay_playlist", "intro_text", "subscribe_mid_text", "subscribe_end_text", "style_prompt", "visual_style_prompt", "visual_segment_seconds"):
         if field in payload:
             setattr(ch, field, payload[field])
     await db.commit()

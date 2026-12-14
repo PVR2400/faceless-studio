@@ -8,6 +8,7 @@ from the visual prompt.
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import datetime, timezone
 
@@ -16,8 +17,9 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db import AsyncSessionLocal
-from app.models import Job, Video
-from app.services.stock import derive_query, fetch_photo_bytes
+from app.models import Channel, Job, Video
+from app.services.stock import derive_query, fetch_photo_bytes, query_variants
+from app.services.visual_prompt import estimate_duration_seconds, plan_sub_visuals
 from app.storage import get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -101,6 +103,8 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 if not s.visual_url and (scene_id is None or s.id == scene_id)
             ]
             await _log(session, job, f"Fetching stock photos for {len(targets)} scene(s)…")
+            channel = await session.get(Channel, video.channel_id)
+            seg = float(getattr(channel, "visual_segment_seconds", None) or 5.0)
             storage = get_storage()
             fetched = 0
             failures: list[str] = []
@@ -116,17 +120,41 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 if not query.strip():
                     failures.append(f"scene {scene.order}: no visual prompt/keywords")
                     continue
-                got = await fetch_photo_bytes(query)
-                if got is None:
-                    failures.append(f"scene {scene.order}: no stock results for '{query}'")
-                    continue
-                data, ext = got
-                key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
-                scene.visual_url = storage.put_bytes(key, data, "image/jpeg")
-                scene.visual_type = "image"
-                await session.commit()
-                fetched += 1
-                await _log(session, job, f"Scene {scene.order}: '{query}' -> {key}")
+                # One stock photo per ~segment_seconds beat (query variants
+                # give different first results per beat).
+                duration = estimate_duration_seconds(scene.narration or "", scene.audio_duration)
+                plans = plan_sub_visuals(query, scene.narration or "", duration, seg)
+                variants = query_variants(query)
+                subs: list[dict] = []
+                for bi, plan in enumerate(plans):
+                    beat_query = variants[bi % len(variants)] if variants else query
+                    got = await fetch_photo_bytes(beat_query)
+                    if got is None:
+                        if bi == 0:
+                            failures.append(f"scene {scene.order}: no stock results for '{query}'")
+                        break
+                    data, ext = got
+                    key = f"videos/{video.id}/visuals/{scene.order:03d}_{uuid.uuid4().hex[:8]}{ext}"
+                    url = storage.put_bytes(key, data, "image/jpeg")
+                    subs.append(
+                        {
+                            "url": url,
+                            "type": "image",
+                            "prompt": beat_query,
+                            "narration": plan["narration"],
+                            "words": plan["words"],
+                        }
+                    )
+                    scene.visual_url = subs[0]["url"]
+                    scene.visual_type = "image"
+                    scene.sub_visuals = json.dumps(subs) if len(subs) > 1 else None
+                    await session.commit()
+                if subs:
+                    fetched += 1
+                    await _log(
+                        session, job,
+                        f"Scene {scene.order}: '{query}' -> {len(subs)} visual(s)",
+                    )
 
             for f in failures:
                 await _log(session, job, f"Skipped {f}")
