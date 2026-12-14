@@ -123,7 +123,7 @@ export default function VideoEditorPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/videos/${videoId}`);
+      const res = await fetch(`${API}/videos/${videoId}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`API error ${res.status}`);
       const detail: Detail = await res.json();
       setData(detail);
@@ -731,63 +731,25 @@ export default function VideoEditorPage() {
   };
 
   const uploadVisual = async (scene: Scene, file: File) => {
+    // Upload through the API server (server writes to R2). The previous
+    // browser-direct-to-R2 PUT silently died when bucket CORS rejected it,
+    // so the scene kept its old visual. Multipart-via-API always reaches us.
     setUploadingId(scene.id);
     setError(null);
     try {
-      const initRes = await fetch(`${API}/scenes/${scene.id}/visual-init`, {
+      const fd = new FormData();
+      fd.append("file", file);
+      const up = await fetch(`${API}/scenes/${scene.id}/visual`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          content_type: file.type || "application/octet-stream",
-        }),
+        body: fd,
       });
-      const errDetail = async (r: Response, fb: string) => {
+      if (!up.ok) {
+        let msg = `Upload failed (${up.status})`;
         try {
-          const b = await r.json();
-          if (b?.detail) return String(b.detail);
+          const b = await up.json();
+          if (b?.detail) msg = String(b.detail);
         } catch {}
-        return fb;
-      };
-      if (!initRes.ok)
-        throw new Error(await errDetail(initRes, `Upload init failed (${initRes.status})`));
-      const init = await initRes.json();
-      const multipartUpload = async () => {
-        const fd = new FormData();
-        fd.append("file", file);
-        const up = await fetch(`${API}/scenes/${scene.id}/visual`, {
-          method: "POST",
-          body: fd,
-        });
-        if (!up.ok)
-          throw new Error(await errDetail(up, `Upload failed (${up.status})`));
-      };
-      if (init.mode === "direct") {
-        let directOk = false;
-        try {
-          const put = await fetch(init.upload_url, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          directOk = put.ok;
-        } catch {
-          directOk = false; // e.g. R2 bucket CORS blocks direct PUT
-        }
-        if (directOk) {
-          const conf = await fetch(`${API}/scenes/${scene.id}/visual-confirm`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ key: init.key }),
-          });
-          if (!conf.ok)
-            throw new Error(await errDetail(conf, `Confirm failed (${conf.status})`));
-        } else {
-          // Direct-to-R2 failed (CORS/network) — upload through the API server instead.
-          await multipartUpload();
-        }
-      } else {
-        await multipartUpload();
+        throw new Error(msg);
       }
       await load();
     } catch (e) {
