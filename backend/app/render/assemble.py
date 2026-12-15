@@ -52,6 +52,7 @@ Needs ffmpeg + ffprobe on PATH. Windows works too (use `py -m app.render.assembl
 """
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import subprocess
 import sys
@@ -102,9 +103,19 @@ def _strip_segment(crop_bottom_pct: float) -> str:
 
 
 def motion_filter(motion: str, frames: int, crop_bottom_pct: float = 0.0) -> str:
-    """Ken Burns move on a still image. Upscale first so the motion is smooth."""
+    """Ken Burns move on a still image.
+
+    Performance note: the pre-chain runs ONCE on the single source frame, so
+    the watermark strip lives there (not after zoompan). zoompan then works
+    at output resolution — the previous 2x supersampling (3840x2160) plus a
+    per-frame strip rescale made renders ~10x slower on throttled CPUs.
+    """
     z_step = 0.15 / frames  # total 15% zoom over the scene
-    pre = f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},"
+    p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))
+    pre = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+    if p > 0:
+        pre += f",crop={W}:{int(H * (1.0 - p))}:0:0"
+    pre += ","
     if motion == "zoom_in":
         zp = f"zoompan=z='1+{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
     elif motion == "zoom_out":
@@ -113,7 +124,7 @@ def motion_filter(motion: str, frames: int, crop_bottom_pct: float = 0.0) -> str
         zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*on/{frames}':y='ih/2-ih/zoom/2'"
     else:  # pan_left
         zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-ih/zoom/2'"
-    return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p"
+    return pre + zp + f":d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
 
 
 def _concat_files(files: list, out: Path) -> Path:
@@ -124,12 +135,20 @@ def _concat_files(files: list, out: Path) -> Path:
 
 
 def _render_visual_clip(visual: Path, seconds: float, motion: str, out: Path, crf: int, crop_bottom_pct: float = 0.0):
-    """Render one visual (still Ken Burns or looping clip) to a video-only segment."""
+    """Render one visual (still Ken Burns or looping clip) to a video-only segment.
+
+    Intermediate encode (the finish() pass re-encodes at veryfast), so use
+    ultrafast here — several times faster on throttled CPUs.
+    """
     frames = max(1, int(round(seconds * FPS)))
-    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-r", str(FPS)]
+    enc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS)]
     if visual.suffix.lower() in VIDEO_EXT:
-        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-              f"fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p")
+        p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))
+        strip = f",crop=iw:ih*{1.0 - p:.3f}:0:0" if p > 0 else ""
+        # Single resample: crop source to the 16:9 region (then optional strip
+        # crop, which is free), scale once to 1080p.
+        vf = (f"crop='min(iw,ih*{W}/{H})':'min(ih,iw*{H}/{W})':(iw-ow)/2:(ih-oh)/2"
+              f"{strip},scale={W}:{H},fps={FPS},format=yuv420p")
         cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual),
                "-vf", vf, "-t", f"{seconds:.3f}", *enc, str(out)]
     else:
@@ -149,7 +168,9 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
         sys.exit(f"Missing file for scene {scene.get('id', idx)}: {audio}")
     dur = duration(audio) + TAIL
     out = tmp / f"scene_{idx:03d}.mp4"
-    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-r", str(FPS),
+    # Scene files are intermediates (finish() re-encodes the final at veryfast),
+    # so ultrafast here is a large speed win on throttled CPUs.
+    enc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS),
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
     afilter = ["-af", f"apad=pad_dur={TAIL}"]
 
@@ -162,19 +183,31 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
         total_w = sum(weights) or 1.0
         input_total = dur + (n - 1) * XFADE  # xfades overlap, add back
         secs = [input_total * w / total_w for w in weights]
-        clips = []
+        jobs = []
         for j, v in enumerate(visuals):
             vpath = proj / v["path"]
             if not vpath.exists():
                 sys.exit(f"Missing file for scene {scene.get('id', idx)} sub {j}: {vpath}")
             motion = v.get("motion") or MOTIONS[(idx + j) % len(MOTIONS)]
             clip = tmp / f"scene_{idx:03d}_sub{j}.mp4"
+            jobs.append((j, vpath, motion, clip))
+
+        def _one(job):
+            j, vpath, motion, clip = job
             _render_visual_clip(vpath, secs[j], motion, clip, crf, crop_bottom_pct)
+            return j, clip
+
+        # Two subclip encodes in parallel (subprocesses release the GIL);
+        # helps when the CPU quota has any burst parallelism at all.
+        with ThreadPoolExecutor(max_workers=2) as _ex:
+            rendered = sorted(_ex.map(_one, jobs))
+        clips = []
+        for j, clip in rendered:
             actual = duration(clip)
             if actual < secs[j] * 0.85:
                 sys.exit(
                     f"subclip too short for scene {scene.get('id', idx)} sub {j}: "
-                    f"got {actual:.2f}s, expected ~{secs[j]:.2f}s ({vpath})"
+                    f"got {actual:.2f}s, expected ~{secs[j]:.2f}s ({visuals[j].get('path')})"
                 )
             clips.append(clip)
         if n == 1:
@@ -209,8 +242,10 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
     frames = int(round(dur * FPS))
 
     if visual.suffix.lower() in VIDEO_EXT:
-        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-              f"fps={FPS}{_strip_segment(crop_bottom_pct)},format=yuv420p")
+        _p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))
+        _strip = f",crop=iw:ih*{1.0 - _p:.3f}:0:0" if _p > 0 else ""
+        vf = (f"crop='min(iw,ih*{W}/{H})':'min(ih,iw*{H}/{W})':(iw-ow)/2:(ih-oh)/2"
+              f"{_strip},scale={W}:{H},fps={FPS},format=yuv420p")
         cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
                "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, *afilter,
                "-t", f"{dur:.3f}", *enc, str(out)]
