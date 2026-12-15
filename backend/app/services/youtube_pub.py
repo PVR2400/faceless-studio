@@ -7,6 +7,7 @@ default project quota 10,000/day covers 5 channels x 1 video/day.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -108,6 +109,26 @@ async def fetch_my_channel(access_token: str, _transport=None) -> dict:
         return {"id": items[0].get("id"), "title": snip.get("title") or ""}
 
 
+def sanitize_tags(tags: list[str] | None) -> list[str]:
+    """YouTube rejects tags whose total length (incl. separators) exceeds
+    500 chars with invalidTags (400). Clean whitespace/commas, cap each tag
+    at 100 chars and the running total at 490."""
+    out: list[str] = []
+    total = 0
+    for raw in tags or []:
+        t = re.sub(r"\s+", " ", str(raw).replace(",", " ")).strip()[:100]
+        if not t:
+            continue
+        add = len(t) + 2
+        if total + add > 490:
+            continue
+        out.append(t)
+        total += add
+        if len(out) >= 50:
+            break
+    return out
+
+
 async def upload_video(
     file_path: Path,
     access_token: str,
@@ -117,19 +138,25 @@ async def upload_video(
     tags: list[str] | None = None,
     privacy: str = "private",
     category_id: str = "27",
+    made_for_kids: bool = False,
+    language: str = "",
     on_progress=None,
     _transport=None,
 ) -> dict:
     """Resumable upload. Returns the created video resource (id, snippet...)."""
     total = file_path.stat().st_size
+    snippet = {
+        "title": (title or "Untitled").strip()[:100],
+        "description": (description or "")[:5000],
+        "tags": sanitize_tags(tags),
+        "categoryId": category_id,
+    }
+    if language:
+        snippet["defaultLanguage"] = language
+        snippet["defaultAudioLanguage"] = language
     metadata = {
-        "snippet": {
-            "title": (title or "Untitled")[:100],
-            "description": description or "",
-            "tags": [t for t in (tags or []) if t][:50],
-            "categoryId": category_id,
-        },
-        "status": {"privacyStatus": privacy, "madeForKids": False},
+        "snippet": snippet,
+        "status": {"privacyStatus": privacy, "madeForKids": bool(made_for_kids)},
     }
     async with httpx.AsyncClient(timeout=300, transport=_transport, follow_redirects=True) as client:
         init = await client.post(
@@ -179,3 +206,23 @@ async def upload_video(
                     continue
                 raise RuntimeError(f"YouTube upload chunk failed ({r.status_code}): {r.text[:300]}")
         return last
+
+
+async def set_thumbnail(video_id: str, access_token: str, image_path: Path, _transport=None) -> dict:
+    """Upload a custom thumbnail (thumbnails.set). Requires a phone-verified
+    channel for custom thumbnails; raises RuntimeError otherwise (caller
+    treats it as non-fatal)."""
+    data = Path(image_path).read_bytes()
+    async with httpx.AsyncClient(timeout=120, transport=_transport) as client:
+        resp = await client.post(
+            "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+            params={"videoId": video_id},
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "image/jpeg",
+            },
+            content=data,
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(f"thumbnails.set failed ({resp.status_code}): {resp.text[:300]}")
+        return resp.json() or {}

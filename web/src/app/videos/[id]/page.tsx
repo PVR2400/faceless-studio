@@ -79,6 +79,7 @@ type PubLite = {
   id: number;
   status: string;
   url?: string | null;
+  external_id?: string | null;
   privacy?: string | null;
   error?: string | null;
   created_at?: string | null;
@@ -695,6 +696,28 @@ export default function VideoEditorPage() {
   const [pubs, setPubs] = useState<PubLite[]>([]);
   const [privacySel, setPrivacySel] = useState("private");
   const [publishing, setPublishing] = useState(false);
+  // Studio-style publish editor (drafts init once from the video's metadata)
+  const [pTitle, setPTitle] = useState("");
+  const [pDesc, setPDesc] = useState("");
+  const [pTags, setPTags] = useState("");
+  const [pKids, setPKids] = useState(false);
+  const [pCategory, setPCategory] = useState("27");
+  const [pThumb, setPThumb] = useState("none");
+  const pubInitRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (data?.video.id && pubInitRef.current !== data.video.id) {
+      pubInitRef.current = data.video.id;
+      setPTitle(data.video.title || "");
+      setPDesc(data.video.description || "");
+      setPTags((data.video.tags || []).join(", "));
+      setPThumb(data.video.thumbnail_url ? "generated" : "firstscene");
+    }
+  }, [data?.video.id]);
+  const tagsTotal = pTags
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .reduce((a, t) => a + t.length + 2, 0);
 
   const loadPublish = useCallback(async () => {
     try {
@@ -733,7 +756,15 @@ export default function VideoEditorPage() {
       const res = await fetch(`${API}/publish/video/${videoId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ privacy: privacySel }),
+        body: JSON.stringify({
+          privacy: privacySel,
+          title: pTitle,
+          description: pDesc,
+          tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
+          made_for_kids: pKids,
+          category_id: pCategory,
+          thumbnail_choice: pThumb,
+        }),
       });
       if (!res.ok) {
         let msg = `Publish failed (${res.status})`;
@@ -1605,27 +1636,111 @@ export default function VideoEditorPage() {
                 <p className="mt-1 text-sm text-gray-600">
                   Channel: <b>{ytConn.display_name || ytConn.external_id}</b>
                 </p>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <select
-                    value={privacySel}
-                    onChange={(e) => setPrivacySel(e.target.value)}
-                    className="rounded-md border border-gray-300 p-2 text-sm"
-                  >
-                    <option value="private">Private (only you)</option>
-                    <option value="unlisted">Unlisted</option>
-                    <option value="public">Public</option>
-                  </select>
-                  <button
-                    onClick={publishToYouTube}
-                    disabled={publishing || pubBusy}
-                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
-                  >
-                    {publishing ? "Starting…" : "▶ Publish video"}
-                  </button>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium">Title</label>
+                      <span className={`text-xs ${pTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                        {pTitle.length}/100
+                      </span>
+                    </div>
+                    <Input value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium">Description</label>
+                      <span className={`text-xs ${pDesc.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                        {pDesc.length}/5000
+                      </span>
+                    </div>
+                    <textarea
+                      className="w-full rounded-md border border-gray-300 p-2 text-sm"
+                      rows={5}
+                      value={pDesc}
+                      onChange={(e) => setPDesc(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium">Tags (comma-separated)</label>
+                      <span className={`text-xs ${tagsTotal > 500 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                        {tagsTotal}/500 chars
+                      </span>
+                    </div>
+                    <Input value={pTags} onChange={(e) => setPTags(e.target.value)} />
+                    <p className="mt-0.5 text-xs text-gray-400">
+                      Overlong lists are trimmed automatically to YouTube&apos;s 500-char limit.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <select
+                      value={privacySel}
+                      onChange={(e) => setPrivacySel(e.target.value)}
+                      className="rounded-md border border-gray-300 p-2 text-sm"
+                    >
+                      <option value="private">Private (only you)</option>
+                      <option value="unlisted">Unlisted</option>
+                      <option value="public">Public</option>
+                    </select>
+                    <select
+                      value={pCategory}
+                      onChange={(e) => setPCategory(e.target.value)}
+                      className="rounded-md border border-gray-300 p-2 text-sm"
+                      title="YouTube category"
+                    >
+                      <option value="27">Education</option>
+                      <option value="24">Entertainment</option>
+                      <option value="1">Film &amp; Animation</option>
+                      <option value="22">People &amp; Blogs</option>
+                      <option value="26">Howto &amp; Style</option>
+                    </select>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={pKids}
+                        onChange={(e) => setPKids(e.target.checked)}
+                        className="h-4 w-4"
+                      />
+                      Made for kids
+                    </label>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">Thumbnail</p>
+                    <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
+                      {video.thumbnail_url && (
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input type="radio" name="pubthumb" value="generated" checked={pThumb === "generated"} onChange={() => setPThumb("generated")} />
+                          Generated thumbnail
+                        </label>
+                      )}
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <input type="radio" name="pubthumb" value="firstscene" checked={pThumb === "firstscene"} onChange={() => setPThumb("firstscene")} />
+                        First scene visual
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <input type="radio" name="pubthumb" value="none" checked={pThumb === "none"} onChange={() => setPThumb("none")} />
+                        None (YouTube auto)
+                      </label>
+                    </div>
+                    {pThumb === "generated" && video.thumbnail_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={absUrl(video.thumbnail_url)} alt="" className="mt-2 h-20 rounded object-cover" />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={publishToYouTube}
+                      disabled={publishing || pubBusy}
+                      className="rounded-md bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {publishing ? "Starting…" : "▶ Publish video"}
+                    </button>
+                    <span className="text-xs text-gray-400">
+                      Progress in Jobs below. End screens/cards can&apos;t be created via API —
+                      add them in YouTube Studio after publishing (link appears below).
+                    </span>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-gray-400">
-                  Uses this video&apos;s saved title/description/tags. Progress shows in Jobs below.
-                </p>
               </>
             ) : (
               <p className="mt-1 text-sm text-gray-600">
@@ -1662,6 +1777,16 @@ export default function VideoEditorPage() {
                         className="font-semibold text-blue-600 underline"
                       >
                         {p.url}
+                      </a>
+                    )}
+                    {p.status === "done" && p.external_id && (
+                      <a
+                        href={`https://studio.youtube.com/video/${p.external_id}/edit`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-semibold text-gray-500 underline hover:text-gray-700"
+                      >
+                        Open in Studio ↗ (end screens, cards)
                       </a>
                     )}
                     {p.error && <span className="text-red-600">{p.error}</span>}

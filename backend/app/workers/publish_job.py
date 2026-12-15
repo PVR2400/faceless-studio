@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.db import AsyncSessionLocal
-from app.models import Job, PlatformConnection, Publication, Video
+from app.models import Channel, Job, PlatformConnection, Publication, Scene, Video
 from app.services import token_crypto, youtube_pub
 from app.storage import get_storage
 
@@ -89,6 +90,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
         await _log(session, job, f"YouTube publish started (attempt {job.attempts}, privacy={privacy})")
 
         video = await session.get(Video, job.video_id) if job.video_id else None
+        channel = await session.get(Channel, video.channel_id) if video else None
         if not video or not video.final_url:
             await _fail(session, job, None, "Video not found or has no final.mp4", retryable=False, arg=arg)
             return
@@ -167,6 +169,9 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except RuntimeError:
                     pass
 
+            _cat = str(opts.get("category_id") or "27")
+            if not _cat.isdigit():
+                _cat = "27"
             result = await youtube_pub.upload_video(
                 local,
                 access,
@@ -174,12 +179,52 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 description=str(opts.get("description") or video.description or ""),
                 tags=[str(t) for t in (opts.get("tags") or video.tags or [])],
                 privacy=privacy,
+                category_id=_cat,
+                made_for_kids=opts.get("made_for_kids") is True,
+                language=((channel.language.split("-")[0] if channel and channel.language else "")),
                 on_progress=_cb,
             )
             ext_id = result.get("id")
             if not ext_id:
                 await _fail(session, job, pub, f"YouTube returned no video id: {str(result)[:200]}", arg=arg)
                 return
+            # Optional custom thumbnail (best-effort: unverified channels and
+            # bad images must not fail an otherwise successful upload).
+            _thumb_choice = str(opts.get("thumbnail_choice") or "none")
+            if _thumb_choice in ("generated", "firstscene"):
+                try:
+                    _src_url = video.thumbnail_url if _thumb_choice == "generated" else None
+                    if _thumb_choice == "firstscene":
+                        _sc = (
+                            await session.execute(
+                                select(Scene)
+                                .where(Scene.video_id == video.id, Scene.visual_url.is_not(None))
+                                .order_by(Scene.order)
+                                .limit(1)
+                            )
+                        ).scalar_one_or_none()
+                        _src_url = _sc.visual_url if _sc else None
+                    if _src_url:
+                        _tsrc = tmpdir / "thumb_src"
+                        _localize(storage, _src_url, _tsrc)
+                        _tjpg = tmpdir / "thumb.jpg"
+                        _r = subprocess.run(
+                            ["ffmpeg", "-y", "-i", str(_tsrc), "-vf",
+                             "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720",
+                             "-frames:v", "1", str(_tjpg)],
+                            capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL, timeout=120,
+                        )
+                        if _r.returncode == 0 and _tjpg.exists():
+                            await youtube_pub.set_thumbnail(ext_id, access, _tjpg)
+                            await _log(session, job, f"Custom thumbnail set ({_thumb_choice})")
+                        else:
+                            await _log(session, job, "Thumbnail prep failed — continuing without custom thumbnail")
+                    else:
+                        await _log(session, job, f"Thumbnail choice '{_thumb_choice}' unavailable — continuing")
+                except Exception as _te:
+                    await _log(session, job, f"Thumbnail upload failed (non-fatal): {str(_te)[:200]}")
+
             pub.external_id = ext_id
             pub.url = f"https://youtu.be/{ext_id}"
             pub.status = "done"

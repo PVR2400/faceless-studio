@@ -133,11 +133,15 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
     )
     db.add(pub)
     await db.commit()
+    _cat = str(opts.get("category_id") or "27")
     arg = json.dumps({
         "privacy": privacy,
         "title": str(opts.get("title") or ""),
         "description": str(opts.get("description") or ""),
         "tags": opts.get("tags") if isinstance(opts.get("tags"), list) else None,
+        "made_for_kids": opts.get("made_for_kids") is True,
+        "category_id": _cat if _cat.isdigit() else "27",
+        "thumbnail_choice": str(opts.get("thumbnail_choice") or "none"),
     })
     job_id = await enqueue_job(video.id, "publish", arg=arg)
     return {"job_id": job_id, "status": "queued", "publication_id": pub.id}

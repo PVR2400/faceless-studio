@@ -125,3 +125,51 @@ def test_publish_guards_and_connections_listing():
     assert r3.status_code == 400
     assert client.get(f"/publish/video/{vid}/status").json() == []
     assert client.get("/publish/connections").status_code == 200
+
+
+def test_sanitize_tags_caps_total_at_500():
+    from app.services.youtube_pub import sanitize_tags
+
+    out = sanitize_tags(["x" * 120, "  hello   world ", "a,b", "", None, "ok"])
+    assert all(len(t) <= 100 for t in out)
+    assert sum(len(t) + 2 for t in out) <= 500
+    assert "hello world" in out
+    assert "a b" in out  # comma inside a tag becomes a space
+    # the exact production failure shape: many long tags totalling >500
+    many = [f"tag-{i}-" + "y" * 30 for i in range(22)]
+    trimmed = sanitize_tags(many)
+    assert sum(len(t) + 2 for t in trimmed) <= 500
+    assert len(trimmed) < len(many)
+
+
+def test_upload_sanitizes_metadata(tmp_path):
+    video = tmp_path / "final.mp4"
+    video.write_bytes(b"\x00" * 100)
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            captured["body"] = request.content.decode()
+            return httpx.Response(200, headers={"Location": "https://upload.example/s"}, json={})
+        return httpx.Response(201, json={"id": "VIDX"})
+
+    import json as _json
+
+    asyncio.run(
+        youtube_pub.upload_video(
+            video, "tok",
+            title="T" * 150,
+            description="d" * 9000,
+            tags=["z" * 200] * 10,
+            privacy="private",
+            made_for_kids=True,
+            language="te",
+            _transport=httpx.MockTransport(handler),
+        )
+    )
+    body = _json.loads(captured["body"])
+    assert len(body["snippet"]["title"]) <= 100
+    assert len(body["snippet"]["description"]) <= 5000
+    assert sum(len(t) + 2 for t in body["snippet"]["tags"]) <= 500
+    assert body["status"]["madeForKids"] is True
+    assert body["snippet"]["defaultLanguage"] == "te"
