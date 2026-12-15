@@ -520,6 +520,8 @@ def assemble(
     crop_bottom_pct: float = 0.0,
     keep_temp: bool = False,
     on_progress=None,
+    reuse_scenes: dict | None = None,
+    on_scene_rendered=None,
 ) -> dict:
     """
     Assemble a faceless YouTube video from a project directory.
@@ -539,6 +541,10 @@ def assemble(
         keep_temp: If True, don't delete the temp render directory.
         on_progress: Optional callable(done, total, scene_id) invoked after
             each scene finishes rendering (for job progress reporting).
+        reuse_scenes: Optional dict mapping scene index -> pre-rendered scene
+            segment path to reuse instead of rendering (render resume/cache).
+        on_scene_rendered: Optional callable(index, segment_path, duration)
+            invoked after a scene is freshly rendered (for cache persistence).
 
     Returns:
         dict with keys "final" and optionally "short" (absolute paths).
@@ -552,10 +558,24 @@ def assemble(
     print(f"Rendering {len(scenes_data)} scenes...")
     files, total = [], 0.0
     for i, sc in enumerate(scenes_data):
-        f, d = render_scene(proj, sc, i, tmp, crf, crop_bottom_pct)
+        reused = None
+        if reuse_scenes and i in reuse_scenes:
+            rp = Path(reuse_scenes[i])
+            if rp.exists():
+                reused = rp
+        if reused is not None:
+            f, d = reused, duration(reused)
+            print(f"  scene {i+1}/{len(scenes_data)} reused from cache ({d:.1f}s)", flush=True)
+        else:
+            f, d = render_scene(proj, sc, i, tmp, crf, crop_bottom_pct)
+            print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)", flush=True)
+            if on_scene_rendered is not None:
+                try:
+                    on_scene_rendered(i, f, d)
+                except Exception:
+                    pass
         files.append(f)
         total += d
-        print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)", flush=True)
         if on_progress is not None:
             try:
                 on_progress(i + 1, len(scenes_data), sc.get("id"))

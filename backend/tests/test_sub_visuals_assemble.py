@@ -172,3 +172,57 @@ def test_plan_social_shots_snaps_to_scene_boundaries():
     assert len(plan_social_shots(durations, 99)) == 13
     assert plan_social_shots([], 4) == []
     assert plan_social_shots(durations, 0) == []
+
+
+def test_assemble_reuses_cached_scene_segments(tmp_path: Path):
+    """Render-resume: second assemble reuses saved segments, no re-render."""
+    import shutil as _shutil
+
+    def build_proj(name):
+        proj = tmp_path / name
+        (proj / "visuals").mkdir(parents=True)
+        (proj / "audio").mkdir(parents=True)
+        (proj / "visuals" / "001.png").write_bytes(make_png())
+        (proj / "visuals" / "002.png").write_bytes(make_png(rgb=(40, 180, 80)))
+        (proj / "audio" / "001.wav").write_bytes(make_wav(seconds=0.8))
+        (proj / "audio" / "002.wav").write_bytes(make_wav(seconds=0.8))
+        (proj / "scenes.json").write_text(json.dumps([
+            {"id": 1, "visual": "visuals/001.png", "audio": "audio/001.wav", "motion": "zoom_in"},
+            {"id": 2, "visual": "visuals/002.png", "audio": "audio/002.wav", "motion": "zoom_out"},
+        ]))
+        return proj
+
+    saved = {}
+    proj1 = build_proj("p1")
+    assemble(str(proj1), on_scene_rendered=lambda i, p, d: saved.__setitem__(i, Path(p).read_bytes()))
+    assert set(saved) == {0, 1}
+
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    reuse = {}
+    for i, data in saved.items():
+        dest = cache_dir / f"scene_{i}.mp4"
+        dest.write_bytes(data)
+        reuse[i] = dest
+
+    rerendered = []
+    proj2 = build_proj("p2")
+    outputs = assemble(
+        str(proj2),
+        reuse_scenes=reuse,
+        on_scene_rendered=lambda i, p, d: rerendered.append(i),
+    )
+    assert Path(outputs["final"]).exists()
+    assert rerendered == []  # nothing re-rendered
+
+
+def test_scene_cache_key_sensitivity(tmp_path: Path):
+    from app.workers.render_job import _scene_cache_key
+
+    f = tmp_path / "a.wav"
+    f.write_bytes(b"hello world")
+    k1 = _scene_cache_key([f], {"v": 1, "strip": 0.15})
+    assert k1 == _scene_cache_key([f], {"v": 1, "strip": 0.15})
+    assert k1 != _scene_cache_key([f], {"v": 1, "strip": 0.0})
+    f.write_bytes(b"hello worle")
+    assert k1 != _scene_cache_key([f], {"v": 1, "strip": 0.15})

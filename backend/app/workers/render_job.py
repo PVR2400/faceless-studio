@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import io
 import json
 import math
@@ -124,6 +125,20 @@ async def _fail(session, job: Job, video: Video | None, error: str, retryable: b
 
 def _key_from_url(url: str) -> str:
     return url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
+
+
+def _scene_cache_key(files: list[Path], params: dict) -> str:
+    """Content hash identifying one rendered scene segment: params JSON +
+    every input file's bytes, in order. Bump params['v'] / CACHE_VERSION when
+    the render filter chain changes to invalidate all entries."""
+    h = hashlib.sha256()
+    h.update(json.dumps(params, sort_keys=True).encode())
+    for f in files:
+        h.update(Path(f).name.encode())
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                h.update(chunk)
+    return f"render-cache/{h.hexdigest()}.mp4"
 
 
 def _localize(storage, url: str, dest: Path) -> None:
@@ -273,6 +288,51 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     f"Watermark: {watermark_text!r} ({'motion' if watermark_motion else 'static'})",
                 )
 
+            # Scene render cache: reuse finished segments from storage when
+            # inputs are unchanged (resume after stop/timeout/deploy).
+            _scene_keys: dict[int, str] = {}
+            _reuse: dict[int, Path] = {}
+            _cache_errors: list[str] = []
+            _cache_dir = tmpdir / "cache"
+            _cache_dir.mkdir(parents=True, exist_ok=True)
+            for _i, _entry in enumerate(entries):
+                _files = [tmpdir / _entry["audio"]]
+                if _entry.get("visuals"):
+                    _files += [tmpdir / _v["path"] for _v in _entry["visuals"]]
+                else:
+                    _files.append(tmpdir / _entry["visual"])
+                _params = {
+                    "v": 1,
+                    "motion": _entry.get("motion"),
+                    "strip": strip_pct,
+                    "crf": 21,
+                    "weights": [_v.get("weight") for _v in _entry.get("visuals", [])],
+                }
+                try:
+                    _ckey = _scene_cache_key(_files, _params)
+                except Exception:
+                    continue
+                _scene_keys[_i] = _ckey
+                if storage.exists(_ckey):
+                    _dest = _cache_dir / f"scene_{_i:03d}.mp4"
+                    try:
+                        _localize(storage, f"/files/{_ckey}", _dest)
+                        _reuse[_i] = _dest
+                    except Exception:
+                        pass
+            if _reuse:
+                await _log(session, job, f"Render cache: reusing {len(_reuse)}/{len(entries)} finished scene(s)")
+
+            def _on_scene_rendered(_idx: int, _path, _dur) -> None:
+                _ck = _scene_keys.get(_idx)
+                if not _ck or _idx in _reuse:
+                    return
+                try:
+                    with open(_path, "rb") as _fh:
+                        storage.put_file(_ck, _fh, "video/mp4")
+                except Exception as _e:
+                    _cache_errors.append(str(_e)[:120])
+
             video.status = "rendering"
             await session.commit()
             await _log(session, job, f"Assembling {len(scenes)} scenes with FFmpeg…")
@@ -316,6 +376,8 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                         crop_bottom_pct=strip_pct,
                         overlay_items=ov_items,
                         on_progress=_on_progress,
+                        reuse_scenes=_reuse,
+                        on_scene_rendered=_on_scene_rendered,
                     )
                 return outs, buf.getvalue()
 
@@ -331,6 +393,8 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
             tail = "\n".join(_stdout_text.splitlines()[-30:])
             if tail:
                 await _log(session, job, f"ffmpeg output (tail):\n{tail}")
+            if _cache_errors:
+                await _log(session, job, f"Render cache store failed for {len(_cache_errors)} scene(s) (non-fatal): {_cache_errors[0]}")
             job.progress = 98
             await session.commit()
 
