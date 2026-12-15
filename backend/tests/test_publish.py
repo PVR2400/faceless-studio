@@ -127,6 +127,84 @@ def test_publish_guards_and_connections_listing():
     assert client.get("/publish/connections").status_code == 200
 
 
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_publish_duplicate_guard_and_orphan_reconcile():
+    import asyncio as _asyncio
+    from datetime import datetime, timedelta, timezone
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import token_crypto
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Guard Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    ch_id = ch.json()["id"]
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch_id,
+            "title": "Guard Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    vid = v.json()["id"]
+
+    from app.db import AsyncSessionLocal
+    from app.models import PlatformConnection, Publication, Video
+
+    async def seed():
+        async with AsyncSessionLocal() as s:
+            video = await s.get(Video, vid)
+            video.final_url = "/files/videos/x/final.mp4"
+            conn = PlatformConnection(
+                channel_id=ch_id, platform="youtube", external_id="UCtest",
+                display_name="TestChan",
+                access_token_enc=token_crypto.encrypt("acc"),
+                refresh_token_enc=token_crypto.encrypt("ref"),
+            )
+            s.add(conn)
+            await s.commit()
+
+    _asyncio.run(seed())
+
+    r1 = client.post(f"/publish/video/{vid}", json={"privacy": "private"})
+    assert r1.status_code == 202, r1.text
+    pub_id = r1.json()["publication_id"]
+
+    # second active publish is rejected (no duplicate jobs/rows)
+    r2 = client.post(f"/publish/video/{vid}", json={"privacy": "private"})
+    assert r2.status_code == 409
+
+    # age the publication -> status endpoint reconciles it as orphaned
+    async def age_pub():
+        async with AsyncSessionLocal() as s:
+            pub = await s.get(Publication, pub_id)
+            pub.updated_at = datetime.now(timezone.utc) - timedelta(hours=2)
+            await s.commit()
+
+    _asyncio.run(age_pub())
+    rows = client.get(f"/publish/video/{vid}/status").json()
+    mine = [r for r in rows if r["id"] == pub_id][0]
+    assert mine["status"] == "failed"
+    assert "Orphaned" in (mine["error"] or "")
+
+
 def test_sanitize_tags_caps_total_at_500():
     from app.services.youtube_pub import sanitize_tags
 

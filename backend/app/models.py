@@ -155,6 +155,7 @@ class Publication(Base):
     connection_id: Mapped[int] = mapped_column(ForeignKey("platform_connections.id"), nullable=False)
     platform: Mapped[str] = mapped_column(String(20), nullable=False)
     asset_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="video")  # video | short | reel
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     external_id: Mapped[str] = mapped_column(String(255), nullable=True)
     url: Mapped[str] = mapped_column(String(1024), nullable=True)
     privacy: Mapped[str] = mapped_column(String(20), nullable=True)

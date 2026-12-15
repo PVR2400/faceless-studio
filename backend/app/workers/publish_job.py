@@ -102,14 +102,24 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 )
             )).scalar_one_or_none()
         )
-        pub = (
-            (await session.execute(
-                select(Publication)
-                .where(Publication.video_id == video.id, Publication.connection_id == conn.id if conn else Publication.id == -1)
-                .order_by(Publication.created_at.desc())
-            )).scalars().first()
-            if conn else None
-        )
+        # Prefer THIS job's own publication (passed in arg); the old
+        # latest-per-video lookup let parallel/duplicate jobs fight over one
+        # row and orphan the other in "uploading" forever.
+        pub = None
+        _pub_id = opts.get("publication_id")
+        if _pub_id:
+            try:
+                pub = await session.get(Publication, int(_pub_id))
+            except Exception:
+                pub = None
+        if pub is None and conn:
+            pub = (
+                (await session.execute(
+                    select(Publication)
+                    .where(Publication.video_id == video.id, Publication.connection_id == conn.id)
+                    .order_by(Publication.created_at.desc())
+                )).scalars().first()
+            )
         if not conn:
             await _fail(session, job, None, "YouTube is not connected for this channel", retryable=False, arg=arg)
             return
@@ -235,8 +245,8 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             await session.commit()
         except Exception as e:
             msg = str(e)
-            # Auth failures won't fix themselves on retry — user must reconnect.
-            retryable = "401" not in msg and "403" not in msg
+            # Auth/metadata failures won't fix themselves on retry.
+            retryable = "400" not in msg and "401" not in msg and "403" not in msg
             await _fail(session, job, pub, msg, retryable=retryable, arg=arg)
         finally:
             import shutil

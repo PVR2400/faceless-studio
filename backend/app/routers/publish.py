@@ -127,15 +127,30 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
     ).scalar_one_or_none()
     if not conn:
         raise HTTPException(status_code=400, detail="YouTube is not connected for this channel — connect it on the Publish page")
+    # Duplicate-active guard (double-click race previously created two
+    # publications + two jobs fighting over the same row).
+    active = (
+        await db.execute(
+            select(Publication).where(
+                Publication.video_id == video.id,
+                Publication.connection_id == conn.id,
+                Publication.status.in_(["queued", "uploading"]),
+            )
+        )
+    ).scalars().first()
+    if active is not None:
+        raise HTTPException(status_code=409, detail="A publish is already in progress for this video")
     pub = Publication(
         video_id=video.id, connection_id=conn.id, platform="youtube",
         asset_kind="video", privacy=privacy, status="queued",
     )
     db.add(pub)
     await db.commit()
+    await db.refresh(pub)
     _cat = str(opts.get("category_id") or "27")
     arg = json.dumps({
         "privacy": privacy,
+        "publication_id": pub.id,
         "title": str(opts.get("title") or ""),
         "description": str(opts.get("description") or ""),
         "tags": opts.get("tags") if isinstance(opts.get("tags"), list) else None,
@@ -144,11 +159,37 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
         "thumbnail_choice": str(opts.get("thumbnail_choice") or "none"),
     })
     job_id = await enqueue_job(video.id, "publish", arg=arg)
+    pub.job_id = job_id
+    await db.commit()
     return {"job_id": job_id, "status": "queued", "publication_id": pub.id}
 
 
 @router.get("/video/{video_id}/status")
 async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
+    # Reconcile orphans: queued/uploading rows untouched for over an hour with
+    # no external id are from interrupted workers — mark failed so the UI and
+    # the duplicate-active guard don't wedge forever.
+    from datetime import datetime, timedelta, timezone
+
+    stale = (
+        await db.execute(
+            select(Publication).where(
+                Publication.video_id == video_id,
+                Publication.status.in_(["queued", "uploading"]),
+                Publication.external_id.is_(None),
+            )
+        )
+    ).scalars().all()
+    now = datetime.now(timezone.utc)
+    changed = False
+    for p in stale:
+        touched = p.updated_at or p.created_at
+        if touched is not None and now - touched > timedelta(hours=1):
+            p.status = "failed"
+            p.error = "Orphaned: upload worker interrupted — please retry publishing"
+            changed = True
+    if changed:
+        await db.commit()
     rows = (
         await db.execute(
             select(Publication)
