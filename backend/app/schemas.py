@@ -80,6 +80,7 @@ class VideoOut(BaseModel):
     overlay_position: Optional[str] = None
     overlay_playlist: Optional[str] = None
     clean_master_ready: Optional[bool] = None
+    social_shots: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

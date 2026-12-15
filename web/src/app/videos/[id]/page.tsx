@@ -27,6 +27,7 @@ type Video = {
   tags?: string[] | null;
   final_url?: string | null;
   short_url?: string | null;
+  social_shots?: string | null;
   music_url?: string | null;
   music_volume?: number | null;
   thumbnail_url?: string | null;
@@ -209,6 +210,19 @@ export default function VideoEditorPage() {
     data?.jobs.find(
       (j) => j.type === "render" && (j.status === "running" || j.status === "queued")
     )?.progress ?? null;
+
+  const estTotalDuration = data
+    ? data.scenes.reduce(
+        (acc, s) =>
+          acc +
+          (s.audio_duration ||
+            (s.narration ? s.narration.trim().split(/\s+/).length / 2.17 : 0)),
+        0
+      )
+    : 0;
+  const recShots = Math.min(4, Math.max(1, Math.round(estTotalDuration / 150) || 1));
+  const possibleShots = data?.scenes.length || 0;
+  const minShots60 = Math.max(1, Math.ceil(estTotalDuration / 60) || 1);
 
   useEffect(() => {
     if (!busy) return;
@@ -663,6 +677,9 @@ export default function VideoEditorPage() {
   const [ovItems, setOvItems] = useState<OverlayItem[]>([]);
   const ovInitForRef = useRef<number | null>(null);
   const [musicEnabled, setMusicEnabled] = useState(true);
+  const [socialShots, setSocialShots] = useState(true);
+  const [shotsCount, setShotsCount] = useState("");
+  const [burnLabel, setBurnLabel] = useState(true);
 
   const openRenderModal = () => {
     if (!data) return;
@@ -710,7 +727,11 @@ export default function VideoEditorPage() {
       return;
     }
     setRenderModalOpen(false);
-    await renderVideo();
+    await renderVideo({
+      social_shots: socialShots,
+      shots_count: shotsCount ? Number(shotsCount) : 0,
+      burn_part_label: burnLabel,
+    });
   };
 
   const addSceneAfter = async (afterSceneId?: number) => {
@@ -731,10 +752,16 @@ export default function VideoEditorPage() {
     else setError(`Remove failed (${res.status})`);
   };
 
-  const renderVideo = async () => {
+  const renderVideo = async (opts?: {
+    social_shots: boolean;
+    shots_count: number;
+    burn_part_label: boolean;
+  }) => {
     setError(null);
     const res = await fetch(`${API}/videos/${videoId}/render`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(opts || {}),
     });
     if (res.ok) {
       await load();
@@ -1036,6 +1063,16 @@ export default function VideoEditorPage() {
     );
 
   const video = data.video;
+  const socialManifest: {
+    zip_url?: string | null;
+    parts?: Array<{ index: number; label: string; url: string; duration: number; size: number }>;
+  } | null = (() => {
+    try {
+      return JSON.parse(video.social_shots || "null");
+    } catch {
+      return null;
+    }
+  })();
   const savedAdItems = legacyToItems(video);
 
   return (
@@ -1429,6 +1466,51 @@ export default function VideoEditorPage() {
                 ? "Generating… this tab updates automatically."
                 : "No video generated yet. Every scene needs voice + visual, then click Generate Video."}
             </p>
+          )}
+          {socialManifest?.parts && socialManifest.parts.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-medium">
+                📱 Social shots — {socialManifest.parts.length} part(s) for Shorts / Reels
+              </h3>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Vertical 9:16, each ≤60s. Upload in Part order: full video on YouTube,
+                shots as Shorts / Facebook & Instagram Reels.
+              </p>
+              {socialManifest.zip_url && (
+                <a
+                  href={absUrl(socialManifest.zip_url)}
+                  download
+                  className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+                >
+                  ⬇ Download all shots (.zip)
+                </a>
+              )}
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {socialManifest.parts.map((p) => (
+                  <div key={p.index} className="overflow-hidden rounded-lg border">
+                    <video
+                      controls
+                      preload="metadata"
+                      src={absUrl(p.url)}
+                      className="w-full bg-black"
+                    />
+                    <div className="flex items-center justify-between p-2">
+                      <span className="text-sm font-bold">
+                        {p.label}{" "}
+                        <span className="font-normal text-gray-400">· {fmtT(p.duration)}</span>
+                      </span>
+                      <a
+                        href={absUrl(p.url)}
+                        download={`${p.label}.mp4`}
+                        className="rounded-md border px-2 py-1 text-sm hover:bg-gray-100"
+                      >
+                        ⬇ Download
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       ) : (
@@ -2010,6 +2092,55 @@ export default function VideoEditorPage() {
                 Manage ads in the Output tab → Advertisement playlist (Save · Add to video · Remove from video) —
                 applies in seconds without regenerating the whole video. This dialog only decides music for Generate Video.
               </p>
+            </div>
+
+            <div className="rounded-xl border border-gray-200 p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={socialShots}
+                  onChange={(e) => setSocialShots(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                📱 Social shots for Shorts / Reels {socialShots ? "ON" : "OFF"}
+              </label>
+              {socialShots && (
+                <div className="mt-2 space-y-2">
+                  <p className="text-xs text-gray-500">
+                    Vertical 9:16 clips (1080×1920), snapped to scene cuts, each ≤60s,
+                    from the clean master. Possible: up to {possibleShots} (one per scene) ·
+                    Recommended: {recShots} curiosity shot{recShots === 1 ? "" : "s"}.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-sm text-gray-500">How many shots?</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={possibleShots || 1}
+                      step={1}
+                      placeholder={String(recShots)}
+                      value={shotsCount}
+                      onChange={(e) => setShotsCount(e.target.value)}
+                      className="w-20 rounded-md border border-gray-300 p-1.5 text-sm"
+                    />
+                    <span className="text-xs text-gray-400">blank = recommended {recShots}</span>
+                  </div>
+                  {Number(shotsCount || recShots) < minShots60 && (
+                    <p className="text-xs text-amber-600">
+                      Minimum {minShots60} keeps every part ≤60s — we&apos;ll adjust up if needed.
+                    </p>
+                  )}
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={burnLabel}
+                      onChange={(e) => setBurnLabel(e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                    Burn Part number into each shot (top-right)
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className="rounded-xl border border-gray-200 p-3">

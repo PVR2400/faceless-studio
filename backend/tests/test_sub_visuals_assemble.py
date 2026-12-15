@@ -141,3 +141,28 @@ def test_assemble_reports_scene_progress(tmp_path: Path):
     outputs = assemble(str(proj), on_progress=lambda done, total, sid=None: calls.append((done, total, sid)))
     assert Path(outputs["final"]).exists()
     assert calls == [(1, 2, 1), (2, 2, 2)]
+
+
+def test_recommended_shot_count_scales_to_four():
+    from app.workers.render_job import recommended_shot_count
+
+    assert recommended_shot_count(120) == 1      # 2 min -> 1 curiosity shot
+    assert recommended_shot_count(300) == 2      # 5 min
+    assert recommended_shot_count(450) == 3      # 7.5 min
+    assert recommended_shot_count(600) == 4      # 10 min -> 4 (the agreed default)
+    assert recommended_shot_count(3600) == 4     # capped at 4
+
+
+def test_plan_social_shots_snaps_to_scene_boundaries():
+    from app.workers.render_job import plan_social_shots
+
+    durations = [10.0] * 13  # 13 scenes x 10s = 130s
+    ranges = plan_social_shots(durations, 4)
+    assert ranges[0][0] == 0 and ranges[-1][1] == 13
+    assert all(ranges[i][1] == ranges[i + 1][0] for i in range(len(ranges) - 1))
+    lens = [sum(durations[a:b]) for a, b in ranges]
+    assert all(20 <= x <= 45 for x in lens), lens
+    # count clamped to scene count; degenerate inputs safe
+    assert len(plan_social_shots(durations, 99)) == 13
+    assert plan_social_shots([], 4) == []
+    assert plan_social_shots(durations, 0) == []

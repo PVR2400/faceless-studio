@@ -68,6 +68,7 @@ class Video(Base):
     overlay_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
     overlay_playlist: Mapped[str | None] = mapped_column(Text, nullable=True)
     clean_master_ready: Mapped[bool | None] = mapped_column(nullable=True)
+    social_shots: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON manifest of vertical Part-01..N shorts
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 

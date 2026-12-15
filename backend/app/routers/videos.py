@@ -1,6 +1,7 @@
 """Videos router."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -506,7 +507,7 @@ async def voice_video(video_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{video_id}/render", status_code=202)
-async def render_video(video_id: int, db: AsyncSession = Depends(get_db)):
+async def render_video(video_id: int, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Video).where(Video.id == video_id).options(selectinload(Video.scenes))
     )
@@ -522,5 +523,19 @@ async def render_video(video_id: int, db: AsyncSession = Depends(get_db)):
                 detail=f"Scene {s.id} missing audio or visual",
             )
 
-    job_id = await enqueue_job(video_id, "render")
+    opts = payload or {}
+    arg = None
+    if opts.get("social_shots"):
+        try:
+            shots_count = int(opts.get("shots_count") or 0)
+        except (TypeError, ValueError):
+            shots_count = 0
+        arg = json.dumps(
+            {
+                "social_shots": True,
+                "shots_count": shots_count,
+                "burn_part_label": opts.get("burn_part_label", True) is not False,
+            }
+        )
+    job_id = await enqueue_job(video_id, "render", arg=arg)
     return {"job_id": job_id, "status": "queued"}

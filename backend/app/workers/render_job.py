@@ -10,8 +10,11 @@ import asyncio
 import contextlib
 import io
 import json
+import math
 import shutil
+import subprocess
 import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,6 +24,7 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
+from app.render.assemble import _WATERMARK_FONT_CANDIDATES
 from app.render.assemble import assemble as assemble_project
 from app.render.assemble import make_short
 from app.services.overlay import effective_items
@@ -29,8 +33,58 @@ from app.storage import LocalStorage, get_storage
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
 
 
-def run_render_job(job_id: int) -> None:
-    asyncio.run(_run_render_job(job_id))
+def run_render_job(job_id: int, arg: str | None = None) -> None:
+    asyncio.run(_run_render_job(job_id, arg))
+
+
+def recommended_shot_count(total_seconds: float) -> int:
+    """4 curiosity shots for videos >=10 min, scaled down for shorter ones
+    (roughly one shot per 2.5 minutes, capped at 4)."""
+    return min(4, max(1, round(total_seconds / 150)))
+
+
+def plan_social_shots(scene_durations: list[float], count: int) -> list[tuple[int, int]]:
+    """Group consecutive scenes into `count` shots, snapping boundaries to
+    the nearest scene cut so no shot starts/ends mid-sentence.
+    Returns [(start_scene_idx, end_scene_idx_exclusive), ...]."""
+    n = len(scene_durations)
+    if n == 0 or count <= 0:
+        return []
+    count = min(count, n)
+    cum = [0.0]
+    for d in scene_durations:
+        cum.append(cum[-1] + max(0.0, float(d)))
+    total = cum[-1]
+    bounds = [0]
+    for k in range(1, count):
+        target = total * k / count
+        lo = bounds[-1] + 1
+        hi = n - (count - k)
+        best = min(range(lo, hi + 1), key=lambda i: abs(cum[i] - target))
+        bounds.append(best)
+    bounds.append(n)
+    return [(bounds[i], bounds[i + 1]) for i in range(count)]
+
+
+def _encode_social_part(
+    src: Path, start: float, dur: float, label: str, out_path: Path, burn_label: bool
+) -> bool:
+    """One vertical 1080x1920 social clip with optional burned Part label."""
+    vf = "crop=ih*9/16:ih,scale=1080:1920,fps=30,format=yuv420p"
+    if burn_label:
+        font = next((c for c in _WATERMARK_FONT_CANDIDATES if Path(c).exists()), None)
+        font_part = f"fontfile={font}:" if font else ""
+        vf += (
+            f",drawtext={font_part}text='{label}':fontsize=44:fontcolor=white:"
+            f"borderw=2:bordercolor=black@0.6:x=w-tw-28:y=36"
+        )
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src), "-t", f"{dur:.3f}",
+         "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out_path)],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800,
+    )
+    return r.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0
 
 
 async def _log(session, job: Job, msg: str) -> None:
@@ -81,7 +135,13 @@ def _localize(storage, url: str, dest: Path) -> None:
         shutil.rmtree(src.parent, ignore_errors=True)
 
 
-async def _run_render_job(job_id: int) -> None:
+async def _run_render_job(job_id: int, arg: str | None = None) -> None:
+    try:
+        opts = json.loads(arg or "{}") if isinstance(arg, str) else {}
+    except Exception:
+        opts = {}
+    if not isinstance(opts, dict):
+        opts = {}
     async with AsyncSessionLocal() as session:
         job = await session.get(Job, job_id)
         if not job:
@@ -300,6 +360,97 @@ async def _run_render_job(job_id: int) -> None:
                     except Exception:
                         pass
                 video.clean_master_ready = True  # this render has no burned ads
+
+            # Optional social shots (YouTube Shorts / FB / IG Reels): vertical
+            # Part-01..N clips snapped to scene boundaries, from the clean
+            # master when available. Failures here never fail the main render.
+            if opts.get("social_shots"):
+                try:
+                    durations = [
+                        (s.audio_duration
+                         or (len((s.narration or "").split()) / 2.17 if s.narration else 4.0))
+                        + 0.35  # renderer tail per scene
+                        for s in scenes
+                    ]
+                    total_dur = sum(durations)
+                    rec = recommended_shot_count(total_dur)
+                    try:
+                        requested = int(opts.get("shots_count") or 0)
+                    except (TypeError, ValueError):
+                        requested = 0
+                    if requested <= 0:
+                        requested = rec
+                    min60 = math.ceil(total_dur / 60) if total_dur else 1
+                    count = max(requested, min60)
+                    count = min(count, len(scenes))
+                    if count != requested:
+                        await _log(
+                            session, job,
+                            f"Social shots: count adjusted {requested} -> {count} "
+                            f"(recommended {rec}, min for <=60s parts {min60})",
+                        )
+                    ranges = plan_social_shots(durations, count)
+                    cum = [0.0]
+                    for d in durations:
+                        cum.append(cum[-1] + d)
+                    burn = opts.get("burn_part_label", True) is not False
+                    src_path = Path(outputs.get("clean") or outputs["final"])
+                    await _log(
+                        session, job,
+                        f"Social shots: making {len(ranges)} vertical part(s) from clean master"
+                        if outputs.get("clean") else
+                        f"Social shots: making {len(ranges)} vertical part(s)",
+                    )
+                    shots_dir = tmpdir / "social"
+                    shots_dir.mkdir(parents=True, exist_ok=True)
+                    manifest_parts = []
+                    for pi, (s0, s1) in enumerate(ranges):
+                        label = f"Part-{pi + 1:02d}"
+                        start_s = cum[s0]
+                        dur_s = cum[s1] - cum[s0]
+                        out_p = shots_dir / f"part-{pi + 1:02d}.mp4"
+                        if not _encode_social_part(src_path, start_s, dur_s, label.replace("-", " "), out_p, burn):
+                            await _log(session, job, f"Social shots: {label} encode failed — skipped")
+                            continue
+                        key = f"social-shots/{video.id}/part-{pi + 1:02d}.mp4"
+                        with open(out_p, "rb") as fh:
+                            url = storage.put_file(key, fh, "video/mp4")
+                        manifest_parts.append({
+                            "index": pi + 1,
+                            "label": label,
+                            "key": key,
+                            "url": url,
+                            "duration": round(dur_s, 3),
+                            "start": round(start_s, 3),
+                            "size": out_p.stat().st_size,
+                        })
+                        job.progress = min(99, 95 + int(4 * (pi + 1) / max(1, len(ranges))))
+                        await session.commit()
+                    zip_url = None
+                    if manifest_parts:
+                        zip_path = shots_dir / "shots.zip"
+                        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                            for p in manifest_parts:
+                                zf.write(shots_dir / f"part-{p['index']:02d}.mp4", arcname=f"{p['label']}.mp4")
+                        with open(zip_path, "rb") as fh:
+                            zip_url = storage.put_file(f"social-shots/{video.id}/shots.zip", fh, "application/zip")
+                        video.social_shots = json.dumps({
+                            "count": len(manifest_parts),
+                            "duration": round(total_dur, 3),
+                            "requested": requested,
+                            "recommended": rec,
+                            "zip_url": zip_url,
+                            "parts": manifest_parts,
+                        })
+                        await _log(session, job, f"Social shots: {len(manifest_parts)} part(s) ready")
+                    else:
+                        video.social_shots = None
+                except Exception as e:
+                    await _log(session, job, f"Social shots failed (main video OK): {str(e)[:300]}")
+                    video.social_shots = None
+            else:
+                video.social_shots = None
+
             video.status = "rendered"
             job.status = "done"
             job.progress = 100
