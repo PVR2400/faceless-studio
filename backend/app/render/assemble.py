@@ -366,16 +366,29 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
     subs = proj / "subtitles.srt"
     final = outdir / "final.mp4"
     inputs = ["-i", str(joined)]
+    # NOTE: loudnorm is deliberately NOT in this graph. Mixing an infinite
+    # music loop + sidechain + amix + loudnorm in one framesync graph can
+    # stall forever (observed in production: CPU idle at 90% for 30+min).
+    # Loudnorm runs afterwards as its own pass on the finite encoded file.
     if music.exists():
         inputs += ["-stream_loop", "-1", "-i", str(music)]
         afg = ("[1:a]aformat=channel_layouts=stereo[m];"
                "[0:a]asplit=2[v1][v2];"
                "[m][v2]sidechaincompress=threshold=0.07:ratio=4:attack=20:release=400[duckraw];"
                f"[duckraw]volume={args.music_volume}[duck];"
-               "[v1][duck]amix=inputs=2:duration=first:normalize=0,"
-               "loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+               "[v1][duck]amix=inputs=2:duration=first:normalize=0[a]")
     else:
-        afg = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        afg = "[0:a]anull[a]"
+
+    def _loudnorm_pass(path: Path) -> Path:
+        tmp_out = path.with_name(path.stem + "_ln.mp4")
+        run(["ffmpeg", "-y", "-i", str(path),
+             "-filter_complex", "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[aout]",
+             "-map", "0:v", "-map", "[aout]",
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+             "-movflags", "+faststart", "-shortest", str(tmp_out)])
+        shutil.move(str(tmp_out), str(path))
+        return path
 
     def _encode(inputs_list, fg, vmap, vcodec, out_path):
         run(["ffmpeg", "-y", *inputs_list, "-filter_complex", fg, "-map", vmap, "-map", "[a]",
@@ -400,6 +413,11 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
         base_chain.append(
             build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
         )
+    if base_chain:
+        # Sanitize concat timestamps before filters that assume CFR timing
+        # (drawtext scroll expressions, subtitles) — cheap insurance against
+        # framesync stalls from copy-concatenated segment timebases.
+        base_chain.insert(0, f"settb=AVTB,fps={FPS},setpts=N/({FPS}*TB)")
 
     # Ad/promo playlist resolution (legacy single-overlay fallback)
     overlay_items = list(getattr(args, "overlay_items", []) or [])
@@ -434,6 +452,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
             _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, final)
         else:
             _encode(inputs, afg, "0:v", ["-c:v", "copy"], final)
+        _loudnorm_pass(final)
         _phase(96)
         return final, None
 
@@ -443,6 +462,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
         _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, clean)
     else:
         _encode(inputs, afg, "0:v", ["-c:v", "copy"], clean)
+    _loudnorm_pass(clean)
     _phase(94)
 
     # Pass 2: burn the rotating ad playlist onto the clean master
