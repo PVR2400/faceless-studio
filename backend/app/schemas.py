@@ -110,6 +110,39 @@ class SceneOut(BaseModel):
         from_attributes = True
 
 
+class ConnectionOut(BaseModel):
+    id: int
+    channel_id: int
+    platform: str
+    external_id: Optional[str] = None
+    display_name: Optional[str] = None
+    has_refresh_token: bool = False
+    token_expires_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class PublicationOut(BaseModel):
+    id: int
+    video_id: int
+    connection_id: int
+    platform: str
+    asset_kind: str = "video"
+    external_id: Optional[str] = None
+    url: Optional[str] = None
+    privacy: Optional[str] = None
+    status: str = "queued"
+    error: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
 class JobOut(BaseModel):
     id: int
     video_id: int

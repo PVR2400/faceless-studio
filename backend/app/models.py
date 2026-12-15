@@ -1,7 +1,7 @@
 """Database models for Faceless Studio."""
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -118,3 +118,50 @@ class Job(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
     video: Mapped["Video"] = relationship("Video", back_populates="jobs")
+
+
+class PlatformConnection(Base):
+    """OAuth connection from one of our channels to a platform (youtube/fb/ig).
+
+    Tokens are stored Fernet-encrypted (access + refresh). One row per
+    (channel, platform); reconnecting updates the same row.
+    """
+
+    __tablename__ = "platform_connections"
+    __table_args__ = (UniqueConstraint("channel_id", "platform", name="uq_conn_channel_platform"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False, index=True)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # youtube | facebook | instagram
+    external_id: Mapped[str] = mapped_column(String(255), nullable=True)  # YT channel id / page id / ig user id
+    display_name: Mapped[str] = mapped_column(String(255), nullable=True)
+    access_token_enc: Mapped[str] = mapped_column(Text, nullable=True)
+    refresh_token_enc: Mapped[str] = mapped_column(Text, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scopes: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()", onupdate=lambda: datetime.now(timezone.utc))
+
+    channel: Mapped["Channel"] = relationship("Channel", backref="platform_connections")
+
+
+class Publication(Base):
+    """One published asset (full video now; shorts/reels can reuse asset_kind)."""
+
+    __tablename__ = "publications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), nullable=False, index=True)
+    connection_id: Mapped[int] = mapped_column(ForeignKey("platform_connections.id"), nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)
+    asset_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="video")  # video | short | reel
+    external_id: Mapped[str] = mapped_column(String(255), nullable=True)
+    url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    privacy: Mapped[str] = mapped_column(String(20), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|uploading|done|failed
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()", onupdate=lambda: datetime.now(timezone.utc))
+
+    video: Mapped["Video"] = relationship("Video", backref="publications")
+    connection: Mapped["PlatformConnection"] = relationship("PlatformConnection", backref="publications")

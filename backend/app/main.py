@@ -29,7 +29,7 @@ app.add_middleware(
 )
 
 # Routers
-from .routers import channels, files, jobs, music, scenes, shots, videos  # noqa: E402
+from .routers import channels, files, jobs, music, publish, scenes, shots, videos  # noqa: E402
 
 app.include_router(music.router)
 app.include_router(channels.router)
@@ -38,6 +38,7 @@ app.include_router(scenes.router)
 app.include_router(jobs.router)
 app.include_router(files.router)
 app.include_router(shots.router)
+app.include_router(publish.router)
 
 
 @app.get("/health", tags=["root"])

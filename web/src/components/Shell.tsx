@@ -8,6 +8,7 @@ const NAV = [
   { href: "/channels", label: "Channels", icon: "📺" },
   { href: "/videos", label: "Videos", icon: "🎬" },
   { href: "/shots", label: "Shot Splitter", icon: "✂️" },
+  { href: "/publish", label: "Publish", icon: "🚀" },
 ];
 
 export default function Shell({ children }: { children: React.ReactNode }) {

@@ -67,6 +67,23 @@ type Job = {
 
 type Detail = { video: Video; scenes: Scene[]; jobs: Job[] };
 
+type ConnLite = {
+  id: number;
+  channel_id: number;
+  platform: string;
+  external_id?: string | null;
+  display_name?: string | null;
+};
+
+type PubLite = {
+  id: number;
+  status: string;
+  url?: string | null;
+  privacy?: string | null;
+  error?: string | null;
+  created_at?: string | null;
+};
+
 type SceneDraft = {
   narration: string;
   visual_prompt: string;
@@ -94,6 +111,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const JOB_TYPE_LABELS: Record<string, string> = {
   render: "Generate Video",
+  publish: "Publish to YouTube",
 };
 
 const BUSY_STATUSES = ["scripting", "voicing", "rendering"];
@@ -671,6 +689,67 @@ export default function VideoEditorPage() {
     const res = await fetch(`${API}/jobs/${jobId}/stop`, { method: "POST" });
     if (res.ok) await load();
     else setError(`Stop failed (${res.status})`);
+  };
+
+  const [ytConn, setYtConn] = useState<ConnLite | null>(null);
+  const [pubs, setPubs] = useState<PubLite[]>([]);
+  const [privacySel, setPrivacySel] = useState("private");
+  const [publishing, setPublishing] = useState(false);
+
+  const loadPublish = useCallback(async () => {
+    try {
+      const channelId = data?.video.channel_id;
+      const [cRes, pRes] = await Promise.all([
+        fetch(`${API}/publish/connections`, { cache: "no-store" }),
+        fetch(`${API}/publish/video/${videoId}/status`, { cache: "no-store" }),
+      ]);
+      if (cRes.ok) {
+        const all: ConnLite[] = await cRes.json();
+        setYtConn(
+          all.find((c) => c.platform === "youtube" && c.channel_id === channelId) || null
+        );
+      }
+      if (pRes.ok) setPubs(await pRes.json());
+    } catch {
+      /* panel is best-effort */
+    }
+  }, [data?.video.channel_id, videoId]);
+
+  useEffect(() => {
+    if (data?.video.channel_id) loadPublish();
+  }, [data?.video.channel_id, loadPublish]);
+
+  const pubBusy = pubs.some((p) => p.status === "queued" || p.status === "uploading");
+  useEffect(() => {
+    if (!pubBusy) return;
+    const t = setInterval(loadPublish, 5000);
+    return () => clearInterval(t);
+  }, [pubBusy, loadPublish]);
+
+  const publishToYouTube = async () => {
+    setError(null);
+    setPublishing(true);
+    try {
+      const res = await fetch(`${API}/publish/video/${videoId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ privacy: privacySel }),
+      });
+      if (!res.ok) {
+        let msg = `Publish failed (${res.status})`;
+        try {
+          const b = await res.json();
+          if (b?.detail) msg = String(b.detail);
+        } catch {}
+        throw new Error(msg);
+      }
+      await loadPublish();
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Publish failed");
+    } finally {
+      setPublishing(false);
+    }
   };
 
   const [renderModalOpen, setRenderModalOpen] = useState(false);
@@ -1512,6 +1591,86 @@ export default function VideoEditorPage() {
               </div>
             </div>
           )}
+          <div className="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
+            <h3 className="font-bold">🚀 Publish to YouTube</h3>
+            {!video.final_url ? (
+              <p className="mt-1 text-sm text-gray-500">
+                Generate the final video first — publishing uploads the 16:9 video only
+                (Shorts: download the social shots above and upload manually).
+              </p>
+            ) : ytConn ? (
+              <>
+                <p className="mt-1 text-sm text-gray-600">
+                  Channel: <b>{ytConn.display_name || ytConn.external_id}</b>
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <select
+                    value={privacySel}
+                    onChange={(e) => setPrivacySel(e.target.value)}
+                    className="rounded-md border border-gray-300 p-2 text-sm"
+                  >
+                    <option value="private">Private (only you)</option>
+                    <option value="unlisted">Unlisted</option>
+                    <option value="public">Public</option>
+                  </select>
+                  <button
+                    onClick={publishToYouTube}
+                    disabled={publishing || pubBusy}
+                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {publishing ? "Starting…" : "▶ Publish video"}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-gray-400">
+                  Uses this video&apos;s saved title/description/tags. Progress shows in Jobs below.
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-gray-600">
+                YouTube not connected for this channel.{" "}
+                <Link href="/publish" className="font-semibold text-blue-600 underline">
+                  Connect on the Publish page →
+                </Link>
+              </p>
+            )}
+            {pubs.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {pubs.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"
+                  >
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                        p.status === "done"
+                          ? "bg-green-100 text-green-800"
+                          : p.status === "failed"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-yellow-100 text-yellow-800"
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                    <span className="text-gray-500">{p.privacy}</span>
+                    {p.url && (
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-blue-600 underline"
+                      >
+                        {p.url}
+                      </a>
+                    )}
+                    {p.error && <span className="text-red-600">{p.error}</span>}
+                    <span className="ml-auto text-xs text-gray-400">
+                      {p.created_at ? new Date(p.created_at).toLocaleString() : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

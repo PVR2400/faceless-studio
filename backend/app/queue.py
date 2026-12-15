@@ -43,12 +43,13 @@ async def enqueue_job(video_id: int | None, job_type: str, scene_id: int | None 
         "remix": "app.workers.remix_job.run_remix_job",
         "overlay": "app.workers.overlay_job.run_overlay_job",
         "shots": "app.workers.shot_job.run_shot_job",
+        "publish": "app.workers.publish_job.run_publish_job",
     }
     func = func_map.get(job_type)
     if not func:
         raise ValueError(f"Unknown job type: {job_type}")
 
-    timeout = 60 * 60 if job_type in ("visual_ai", "render", "shots") else 30 * 60
+    timeout = 60 * 60 if job_type in ("visual_ai", "render", "shots", "publish") else 30 * 60
     if arg is not None:
         args = (job_id, arg)
     elif scene_id is not None:

@@ -37,6 +37,16 @@ class Settings(BaseSettings):
     GEMINI_IMAGE_MODEL: str = Field(default="gemini-2.5-flash-image")
     ELEVENLABS_API_KEY: str = Field(default="")
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
+    # Publishing (YouTube OAuth). SECRET_KEY encrypts stored platform tokens
+    # (or set TOKEN_ENCRYPTION_KEY to a ready Fernet key).
+    SECRET_KEY: str = Field(default="")
+    TOKEN_ENCRYPTION_KEY: str = Field(default="")
+    GOOGLE_CLIENT_ID: str = Field(default="")
+    GOOGLE_CLIENT_SECRET: str = Field(default="")
+    GOOGLE_REDIRECT_URI: str = Field(
+        default="https://grateful-reflection-production-f4228a47.up.railway.app/publish/youtube/callback"
+    )
+    WEB_BASE_URL: str = Field(default="https://faceless-studio-production-b9ccba81.up.railway.app")
 
     model_config = {"env_file": ".env"}
 

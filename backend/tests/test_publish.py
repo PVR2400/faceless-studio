@@ -1,0 +1,127 @@
+"""YouTube publish: token crypto, OAuth URL, mocked resumable upload, DB guards."""
+import asyncio
+import os
+
+import httpx
+import pytest
+
+from app.services import token_crypto, youtube_pub
+
+
+def test_token_crypto_roundtrip():
+    enc = token_crypto.encrypt("ya29.secret-token")
+    assert enc and "ya29" not in enc
+    assert token_crypto.decrypt(enc) == "ya29.secret-token"
+    assert token_crypto.encrypt(None) is None
+    assert token_crypto.decrypt("garbage") is None
+
+
+def test_auth_url_and_state(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "client-123.apps.googleusercontent.com")
+    url = youtube_pub.auth_url(7)
+    assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
+    assert "client-123" in url
+    assert "youtube.upload" in url
+    assert youtube_pub.parse_state(youtube_pub.make_state(7).split(":")[0] + ":x") == 7
+    assert youtube_pub.parse_state("nonsense") is None
+
+
+def test_auth_url_requires_client_id(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    with pytest.raises(RuntimeError, match="GOOGLE_CLIENT_ID"):
+        youtube_pub.auth_url(1)
+
+
+def test_resumable_upload_mocked(tmp_path):
+    video = tmp_path / "final.mp4"
+    video.write_bytes(b"\x00" * 1000)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            seen["init_url"] = str(request.url)
+            seen["body"] = request.content.decode()
+            return httpx.Response(200, headers={"Location": "https://upload.example/session"}, json={})
+        seen.setdefault("puts", []).append((request.headers.get("content-range"), len(request.content)))
+        return httpx.Response(201, json={"id": "VID123", "kind": "youtube#video"})
+
+    progress = []
+    result = asyncio.run(
+        youtube_pub.upload_video(
+            video,
+            "tok123",
+            title="Test Title",
+            description="desc",
+            tags=["a", "b"],
+            privacy="unlisted",
+            on_progress=lambda s, t: progress.append((s, t)),
+            _transport=httpx.MockTransport(handler),
+        )
+    )
+    assert result["id"] == "VID123"
+    assert "uploadType=resumable" in seen["init_url"]
+    assert "Test Title" in seen["body"]
+    assert progress == [(1000, 1000)]
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_publish_guards_and_connections_listing():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Publish Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch.json()["id"],
+            "title": "Publish Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    vid = v.json()["id"]
+
+    # no final video yet -> 409
+    r = client.post(f"/publish/video/{vid}", json={"privacy": "private"})
+    assert r.status_code == 409
+
+    # fake a final, still no YouTube connection -> 400
+    from app.db import AsyncSessionLocal
+    from app.models import Video
+
+    async def set_final():
+        async with AsyncSessionLocal() as s:
+            video = await s.get(Video, vid)
+            video.final_url = "/files/videos/x/final.mp4"
+            await s.commit()
+
+    asyncio.run(set_final())
+    r2 = client.post(f"/publish/video/{vid}", json={"privacy": "private"})
+    assert r2.status_code == 400
+    assert "not connected" in r2.json()["detail"]
+
+    # bad privacy rejected; status list empty; connections list works
+    r3 = client.post(f"/publish/video/{vid}", json={"privacy": "everywhere"})
+    assert r3.status_code == 400
+    assert client.get(f"/publish/video/{vid}/status").json() == []
+    assert client.get("/publish/connections").status_code == 200
