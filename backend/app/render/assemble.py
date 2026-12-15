@@ -383,7 +383,11 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
              "-movflags", "+faststart", "-shortest", str(out_path)])
         return out_path
 
-    reenc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(args.crf)]
+    # Finishing encodes run on a severely CPU-throttled worker: veryfast
+    # full-video passes took >30min (observed). ultrafast at crf-3 keeps
+    # comparable quality (final crf 18) at several times the speed; YouTube
+    # re-encodes on upload regardless.
+    reenc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(max(16, int(args.crf) - 3))]
 
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
     base_chain = []
@@ -497,7 +501,7 @@ def make_short(final: Path, outdir: Path, seconds: float, crf: int, out_name: st
     out = outdir / out_name
     run(["ffmpeg", "-y", "-i", str(final), "-t", str(seconds),
          "-vf", "crop=ih*9/16:ih,scale=1080:1920,format=yuv420p",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf),
+         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(max(16, int(crf) - 3)),
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)])
     return out
 
