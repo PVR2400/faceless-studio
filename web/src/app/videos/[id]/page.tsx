@@ -1508,6 +1508,7 @@ export default function VideoEditorPage() {
                 <h3 className="mb-2 font-medium">Final (16:9)</h3>
                 <video
                   controls
+                  preload="metadata"
                   src={absUrl(video.final_url)}
                   className="w-full rounded"
                 />
@@ -1524,6 +1525,7 @@ export default function VideoEditorPage() {
                   <h3 className="mb-2 font-medium">Short (9:16)</h3>
                   <video
                     controls
+                    preload="metadata"
                     src={absUrl(video.short_url)}
                     className="mx-auto w-64 rounded"
                   />

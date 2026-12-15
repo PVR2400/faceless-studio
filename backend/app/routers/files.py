@@ -1,37 +1,103 @@
-"""Serve stored files (LocalStorage in dev, R2 proxy in prod)."""
+"""Serve stored files (LocalStorage in dev, R2 proxy in prod) with HTTP Range.
+
+Video playback needs byte-range streaming: without it the browser must
+download the whole MP4 (hundreds of MB) before playing, which looks like a
+hung black player and stalls the whole page. R2 objects are streamed chunk
+by chunk via get_object(Range=...) — never buffered fully in memory.
+"""
 from __future__ import annotations
 
 import mimetypes
+import re
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from ..storage import LocalStorage, get_storage
+from ..storage import LocalStorage, R2Storage, get_storage
 
 router = APIRouter(tags=["files"])
 
+_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)$")
+
+
+def _parse_range(header: str | None, total: int) -> tuple[int, int]:
+    """Parse a single Range header into inclusive (start, end). Raises ValueError."""
+    if not header:
+        return 0, total - 1
+    m = _RANGE_RE.match(header.strip())
+    if not m:
+        raise ValueError("bad range")
+    start_s, end_s = m.group(1), m.group(2)
+    if start_s == "" and end_s == "":
+        raise ValueError("bad range")
+    if start_s == "":  # suffix: last N bytes
+        n = int(end_s)
+        if n <= 0:
+            raise ValueError("bad range")
+        return max(0, total - n), total - 1
+    start = int(start_s)
+    end = int(end_s) if end_s else total - 1
+    if start >= total:
+        raise ValueError("range beyond EOF")
+    return start, min(end, total - 1)
+
 
 @router.get("/files/{path:path}")
-async def serve_file(path: str):
+async def serve_file(path: str, request: Request):
     storage = get_storage()
     key = path.lstrip("/")
     content_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
+    headers_base = {"Cache-Control": "no-cache", "Accept-Ranges": "bytes"}
 
     if isinstance(storage, LocalStorage):
         base = storage.base.resolve()
         target = storage.get_path(key).resolve()
         if not str(target).startswith(str(base)) or not target.is_file():
             raise HTTPException(status_code=404, detail="File not found")
-        return FileResponse(
-            target, media_type=content_type, headers={"Cache-Control": "no-cache"}
+        # Starlette FileResponse handles Range requests itself.
+        return FileResponse(target, media_type=content_type, headers=headers_base)
+
+    client = storage._client()
+    try:
+        head = client.head_object(Bucket=storage.bucket, Key=key)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    total = int(head.get("ContentLength") or 0)
+    ctype = head.get("ContentType") or content_type
+
+    range_header = request.headers.get("range")
+    try:
+        start, end = _parse_range(range_header, total)
+    except ValueError:
+        return Response(
+            status_code=416,
+            headers={**headers_base, "Content-Range": f"bytes */{total}"},
         )
 
-    if not storage.exists(key):
-        raise HTTPException(status_code=404, detail="File not found")
-    # no-cache: browsers must revalidate, so a replaced visual at any URL
-    # never sticks as a stale cached preview.
-    return Response(
-        storage.read_bytes(key),
-        media_type=content_type,
-        headers={"Cache-Control": "no-cache"},
-    )
+    if range_header:
+        body = client.get_object(Bucket=storage.bucket, Key=key, Range=f"bytes={start}-{end}")["Body"]
+        status = 206
+        headers = {
+            **headers_base,
+            "Content-Range": f"bytes {start}-{end}/{total}",
+            "Content-Length": str(end - start + 1),
+        }
+    else:
+        body = client.get_object(Bucket=storage.bucket, Key=key)["Body"]
+        status = 200
+        headers = {**headers_base, "Content-Length": str(total)}
+
+    def _iter():
+        try:
+            while True:
+                chunk = body.read(256 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                body.close()
+            except Exception:
+                pass
+
+    return StreamingResponse(_iter(), status_code=status, media_type=ctype, headers=headers)
