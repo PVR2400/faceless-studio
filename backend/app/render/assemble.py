@@ -355,7 +355,7 @@ OVERLAY_POSITIONS = {
 }
 
 
-def finish(joined: Path, proj: Path, outdir: Path, args) -> tuple[Path, Path | None]:
+def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple[Path, Path | None]:
     """Mix audio (+subs/watermark), then burn ad playlist if any.
 
     Returns (final_path, clean_path_or_None). When overlays are present the
@@ -418,11 +418,19 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> tuple[Path, Path | N
         elif kind == "image" and it.get("image_path"):
             effective.append(it)
 
+    def _phase(pct: int) -> None:
+        if on_phase is not None:
+            try:
+                on_phase(pct)
+            except Exception:
+                pass
+
     if not effective:
         if base_chain:
             _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, final)
         else:
             _encode(inputs, afg, "0:v", ["-c:v", "copy"], final)
+        _phase(96)
         return final, None
 
     # Pass 1: clean encode (no ads)
@@ -431,6 +439,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> tuple[Path, Path | N
         _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, clean)
     else:
         _encode(inputs, afg, "0:v", ["-c:v", "copy"], clean)
+    _phase(94)
 
     # Pass 2: burn the rotating ad playlist onto the clean master
     total_secs = sum(int(it.get("seconds") or 30) for it in effective) or 1
@@ -479,6 +488,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args) -> tuple[Path, Path | N
          "-map", "[v]", "-map", "0:a",
          *reenc, "-c:a", "copy",
          "-movflags", "+faststart", "-shortest", str(final)])
+    _phase(97)
     return final, clean
 
 
@@ -572,7 +582,20 @@ def assemble(
     args.overlay_position = overlay_position
     args.overlay_items = overlay_items or []
 
-    final, clean_path = finish(joined, proj, outdir, args)
+    def _phase_cb(pct: int) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(len(scenes_data), len(scenes_data), None, pct)
+        except TypeError:
+            try:
+                on_progress(len(scenes_data), len(scenes_data), None)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    final, clean_path = finish(joined, proj, outdir, args, on_phase=_phase_cb if on_progress else None)
     print(f"Done: {final}  ({total/60:.1f} min)")
 
     result = {"final": str(final)}
@@ -583,6 +606,7 @@ def assemble(
         short = make_short(final, outdir, short_seconds, crf)
         result["short"] = str(short)
         print(f"Done: {short}")
+        _phase_cb(98)
 
     if not keep_temp:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -138,9 +138,15 @@ def test_assemble_reports_scene_progress(tmp_path: Path):
         ])
     )
     calls = []
-    outputs = assemble(str(proj), on_progress=lambda done, total, sid=None: calls.append((done, total, sid)))
+    outputs = assemble(
+        str(proj),
+        on_progress=lambda done, total, sid=None, phase=None: calls.append((done, total, sid, phase)),
+    )
     assert Path(outputs["final"]).exists()
-    assert calls == [(1, 2, 1), (2, 2, 2)]
+    scene_calls = [(d, t, s) for d, t, s, p in calls if s is not None]
+    assert scene_calls == [(1, 2, 1), (2, 2, 2)]
+    phase_calls = [p for *_, p in calls if p is not None]
+    assert phase_calls and max(phase_calls) >= 96
 
 
 def test_recommended_shot_count_scales_to_four():

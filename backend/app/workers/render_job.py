@@ -279,19 +279,21 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
 
             # Assembly runs in a thread so a poller can persist progress %
             # (scenes are 0-90%, finishing/SHORT encode 95%, done 100%).
-            _prog_state = {"done": 0, "total": len(scenes)}
+            _prog_state = {"done": 0, "total": len(scenes), "phase": 0}
 
-            def _on_progress(done: int, total: int, scene_id=None) -> None:
+            def _on_progress(done: int, total: int, scene_id=None, phase_pct=None) -> None:
                 _prog_state["done"] = done
                 if total:
                     _prog_state["total"] = total
+                if phase_pct:
+                    _prog_state["phase"] = max(_prog_state.get("phase", 0), int(phase_pct))
 
             async def _progress_poller() -> None:
                 last_pct = -1
                 while True:
                     await asyncio.sleep(2)
                     total = _prog_state["total"] or 1
-                    pct = min(90, int(_prog_state["done"] / total * 90))
+                    pct = min(99, max(int(_prog_state["done"] / total * 90), int(_prog_state.get("phase", 0))))
                     if pct != last_pct:
                         last_pct = pct
                         async with AsyncSessionLocal() as _s:
@@ -329,7 +331,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
             tail = "\n".join(_stdout_text.splitlines()[-30:])
             if tail:
                 await _log(session, job, f"ffmpeg output (tail):\n{tail}")
-            job.progress = 95
+            job.progress = 98
             await session.commit()
 
             with open(outputs["final"], "rb") as f:
@@ -424,7 +426,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                             "start": round(start_s, 3),
                             "size": out_p.stat().st_size,
                         })
-                        job.progress = min(99, 95 + int(4 * (pi + 1) / max(1, len(ranges))))
+                        job.progress = min(99, 98 + int((pi + 1) / max(1, len(ranges))))
                         await session.commit()
                     zip_url = None
                     if manifest_parts:
