@@ -874,7 +874,11 @@ export default function VideoEditorPage() {
   const wizPartial =
     wizScenesDone && !(wizVoiceDone && wizVisualDone && wizRenderDone);
 
-  const pollJobWizard = async (jobId: number, label: string) => {
+  const pollJobWizard = async (
+    jobId: number,
+    label: string,
+    onProgress?: (j: Job) => void
+  ) => {
     const deadline = Date.now() + 1000 * 60 * 120;
     while (Date.now() < deadline) {
       if (wizStopRef.current)
@@ -882,6 +886,7 @@ export default function VideoEditorPage() {
       const res = await fetch(`${API}/jobs/${jobId}`, { cache: "no-store" });
       if (res.ok) {
         const j = await res.json();
+        if (onProgress) onProgress(j);
         if (j.status === "done") return;
         if (j.status === "failed")
           throw new Error(`${label} failed: ${j.error || "see Jobs log"}`);
@@ -915,8 +920,11 @@ export default function VideoEditorPage() {
         const res = await fetch(`${API}/videos/${videoId}/voice`, { method: "POST" });
         if (!res.ok) throw new Error(`Voice request failed (${res.status})`);
         const { job_id } = await res.json();
-        setWizMsg("🎙 Generating voices (channel voice/model/pace applied)…");
-        await pollJobWizard(job_id, "Voice generation");
+        setWizMsg(`🎙 Generating voices (channel voice/model/pace applied)… job #${job_id}`);
+        await pollJobWizard(job_id, "Voice generation", (j) => {
+          if (j.progress != null)
+            setWizMsg(`🎙 Generating voices… ${j.progress}% (job #${job_id})`);
+        });
         finishStep("voice");
         await load();
       }
@@ -931,10 +939,17 @@ export default function VideoEditorPage() {
         const { job_id } = await res.json();
         setWizMsg(
           wizSource === "ai"
-            ? "🎨 Generating visuals with AI (style lock + beats applied)…"
-            : "📸 Fetching stock photos (free)…"
+            ? `🎨 Generating visuals with AI (style lock + beats applied)… job #${job_id}`
+            : `📸 Fetching stock photos (free)… job #${job_id}`
         );
-        await pollJobWizard(job_id, "Visual generation");
+        await pollJobWizard(job_id, "Visual generation", (j) => {
+          if (j.progress != null)
+            setWizMsg(
+              wizSource === "ai"
+                ? `🎨 Generating visuals with AI… ${j.progress}% (job #${job_id})`
+                : `📸 Fetching stock photos… ${j.progress}% (job #${job_id})`
+            );
+        });
         finishStep("visual");
         await load();
       }
@@ -949,7 +964,10 @@ export default function VideoEditorPage() {
       const rj = (det.jobs || []).find(
         (j: Job) => j.type === "render" && (j.status === "running" || j.status === "queued")
       );
-      if (rj) await pollJobWizard(rj.id, "Video generation");
+      if (rj)
+        await pollJobWizard(rj.id, "Video generation", (j) => {
+          if (j.progress != null) setWizMsg(`🎬 Rendering final video… ${j.progress}% (job #${rj.id})`);
+        });
       else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
       finishStep("render");
       await load();
