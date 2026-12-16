@@ -584,7 +584,7 @@ export default function ChannelsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-          <div className="grid min-w-[980px] grid-cols-[3.5rem_8.5rem_1.7fr_1.1fr_1fr_0.9fr_1.1fr_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+          <div className="grid min-w-[980px] grid-cols-[3rem_7.5rem_minmax(240px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
             <span>S.No</span>
             <span>Date</span>
             <span>Channel Name</span>
@@ -596,7 +596,7 @@ export default function ChannelsPage() {
           </div>
           {channels.map((ch, i) => (
             <div key={ch.id} className="border-b border-gray-50 last:border-b-0">
-              <div className="grid min-w-[980px] grid-cols-[3.5rem_8.5rem_1.7fr_1.1fr_1fr_0.9fr_1.1fr_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
+              <div className="grid min-w-[980px] grid-cols-[3rem_7.5rem_minmax(240px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
                 <span className="font-semibold text-slate-400">{i + 1}</span>
                 <span className="whitespace-nowrap text-sm text-gray-500">{fmtDate(ch.created_at)}</span>
                 <div className="flex min-w-0 items-center gap-3">
@@ -604,7 +604,7 @@ export default function ChannelsPage() {
                     {ch.name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="break-words text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
+                    <h3 className="truncate text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
                       {ch.name}
                     </h3>
                     <p className="truncate text-xs text-gray-400">
