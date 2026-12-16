@@ -854,6 +854,8 @@ export default function VideoEditorPage() {
   const [wizTimes, setWizTimes] = useState<Record<string, number>>({});
   const [wizElapsed, setWizElapsed] = useState(0);
   const wizStopRef = useRef(false);
+  const [wizPct, setWizPct] = useState<number | null>(null);
+  const [wizAutoPublish, setWizAutoPublish] = useState(false);
   const fmtStepDur = (s: number) => {
     const sec = Math.round(s);
     return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
@@ -871,8 +873,9 @@ export default function VideoEditorPage() {
   const wizVoiceDone = wizScenesDone && !!data && data.scenes.every((s) => s.audio_url);
   const wizVisualDone = wizScenesDone && !!data && data.scenes.every((s) => s.visual_url);
   const wizRenderDone = !!data?.video.final_url;
+  const wizPublishDone = pubs.some((p) => p.status === "done");
   const wizPartial =
-    wizScenesDone && !(wizVoiceDone && wizVisualDone && wizRenderDone);
+    wizScenesDone && !(wizVoiceDone && wizVisualDone && wizRenderDone && wizPublishDone);
 
   const pollJobWizard = async (
     jobId: number,
@@ -898,12 +901,73 @@ export default function VideoEditorPage() {
     throw new Error(`${label} still not finished after 2h — check the Jobs list`);
   };
 
+  const publishViaWizard = async (): Promise<string> => {
+    const res = await fetch(`${API}/publish/video/${videoId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        privacy: privacySel,
+        title: pTitle,
+        description: pDesc,
+        tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
+        made_for_kids: pKids,
+        category_id: pCategory,
+        thumbnail_choice: pThumb,
+      }),
+    });
+    if (!res.ok) {
+      let msg = `Publish failed (${res.status})`;
+      try {
+        const b = await res.json();
+        if (b?.detail) msg = String(b.detail);
+      } catch {}
+      throw new Error(msg);
+    }
+    const { job_id, publication_id } = await res.json();
+    setWizMsg(`🚀 Publishing to YouTube… job #${job_id}`);
+    await pollJobWizard(job_id, "YouTube publish", (j) => {
+      if (j.progress != null) {
+        setWizPct(j.progress);
+        setWizMsg(`🚀 Publishing to YouTube… ${j.progress}% (job #${job_id})`);
+      }
+    });
+    const rows = await (
+      await fetch(`${API}/publish/video/${videoId}/status`, { cache: "no-store" })
+    ).json();
+    const dp = (rows || []).find((p: PubLite) => p.id === publication_id);
+    return dp?.url || "done";
+  };
+
+  const runPublishStep = async () => {
+    if (!ytConn) return;
+    wizStopRef.current = false;
+    setWizRunning(true);
+    setWizMsg(null);
+    setError(null);
+    const t0 = Date.now();
+    setWizStep("publish");
+    try {
+      const url = await publishViaWizard();
+      setWizTimes((prev) => ({ ...prev, publish: (Date.now() - t0) / 1000 }));
+      setWizMsg(`✓ Published: ${url}`);
+    } catch (e) {
+      setWizMsg(`⏹ ${e instanceof Error ? e.message : "Publish stopped"}`);
+    } finally {
+      setWizRunning(false);
+      setWizStep(null);
+      setWizPct(null);
+      loadPublish();
+      load();
+    }
+  };
+
   const runPipeline = async () => {
     if (!data) return;
     wizStopRef.current = false;
     setWizRunning(true);
     setWizMsg(null);
     setWizTimes({});
+    setWizPct(null);
     setError(null);
     const pipeStart = Date.now();
     let stepStart = Date.now();
@@ -922,8 +986,10 @@ export default function VideoEditorPage() {
         const { job_id } = await res.json();
         setWizMsg(`🎙 Generating voices (channel voice/model/pace applied)… job #${job_id}`);
         await pollJobWizard(job_id, "Voice generation", (j) => {
-          if (j.progress != null)
+          if (j.progress != null) {
+            setWizPct(j.progress);
             setWizMsg(`🎙 Generating voices… ${j.progress}% (job #${job_id})`);
+          }
         });
         finishStep("voice");
         await load();
@@ -943,34 +1009,56 @@ export default function VideoEditorPage() {
             : `📸 Fetching stock photos (free)… job #${job_id}`
         );
         await pollJobWizard(job_id, "Visual generation", (j) => {
-          if (j.progress != null)
+          if (j.progress != null) {
+            setWizPct(j.progress);
             setWizMsg(
               wizSource === "ai"
                 ? `🎨 Generating visuals with AI… ${j.progress}% (job #${job_id})`
                 : `📸 Fetching stock photos… ${j.progress}% (job #${job_id})`
             );
+          }
         });
         finishStep("visual");
         await load();
       }
-      setWizStep("render");
-      setWizMsg("🎬 Rendering final video (channel music, watermark & ads applied)…");
-      await renderVideo({
-        social_shots: socialShots,
-        shots_count: shotsCount ? Number(shotsCount) : 0,
-        burn_part_label: burnLabel,
-      });
-      const det = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
-      const rj = (det.jobs || []).find(
-        (j: Job) => j.type === "render" && (j.status === "running" || j.status === "queued")
-      );
-      if (rj)
-        await pollJobWizard(rj.id, "Video generation", (j) => {
-          if (j.progress != null) setWizMsg(`🎬 Rendering final video… ${j.progress}% (job #${rj.id})`);
+      if (data.video.final_url) {
+        setWizMsg("🎬 Final video already rendered — skipping");
+      } else {
+        setWizStep("render");
+        setWizMsg("🎬 Rendering final video (channel music, watermark & ads applied)…");
+        await renderVideo({
+          social_shots: socialShots,
+          shots_count: shotsCount ? Number(shotsCount) : 0,
+          burn_part_label: burnLabel,
         });
-      else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
-      finishStep("render");
+        const det = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
+        const rj = (det.jobs || []).find(
+          (j: Job) => j.type === "render" && (j.status === "running" || j.status === "queued")
+        );
+        if (rj)
+          await pollJobWizard(rj.id, "Video generation", (j) => {
+            if (j.progress != null) {
+              setWizPct(j.progress);
+              setWizMsg(`🎬 Rendering final video… ${j.progress}% (job #${rj.id})`);
+            }
+          });
+        else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
+        finishStep("render");
+      }
       await load();
+      if (wizAutoPublish) {
+        if (!ytConn)
+          throw new Error("YouTube not connected for this channel — connect on the Publish page, then Resume");
+        setWizStep("publish");
+        const pubUrl = await publishViaWizard();
+        finishStep("publish");
+        await loadPublish();
+        await load();
+        setWizMsg(
+          `✓ Pipeline complete in ${fmtStepDur((Date.now() - pipeStart) / 1000)} — published: ${pubUrl}`
+        );
+        return;
+      }
       setWizMsg(
         `✓ Pipeline complete in ${fmtStepDur((Date.now() - pipeStart) / 1000)} — final video + social shots are ready in the Output tab`
       );
@@ -979,6 +1067,7 @@ export default function VideoEditorPage() {
     } finally {
       setWizRunning(false);
       setWizStep(null);
+      setWizPct(null);
       load();
     }
   };
@@ -2020,12 +2109,13 @@ export default function VideoEditorPage() {
                 )}
               </div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
               {[
                 { key: "scenes", label: "1 · Scenes converted", sub: wizScenesDone ? `${data?.scenes.length || 0} scenes` : "no scenes yet", done: wizScenesDone },
                 { key: "voice", label: "2 · Voiceover", sub: wizVoiceDone ? "all scenes voiced" : "channel voice", done: wizVoiceDone },
                 { key: "visual", label: "3 · Visuals", sub: wizVisualDone ? "all scenes have visuals" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
                 { key: "render", label: "4 · Final video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
+                { key: "publish", label: "5 · Publish to YouTube", sub: wizPublishDone ? "published ✓" : ytConn ? `to ${ytConn.display_name || "your channel"}` : "connect on Publish page", done: wizPublishDone },
               ].map((st) => (
                 <div
                   key={st.key}
@@ -2045,11 +2135,35 @@ export default function VideoEditorPage() {
                     {wizTimes[st.key] != null
                       ? ` · took ${fmtStepDur(wizTimes[st.key])}`
                       : wizStep === st.key
-                        ? ` · running ${fmtStepDur(wizElapsed)}`
+                        ? ` · running ${fmtStepDur(wizElapsed)}${wizPct != null ? ` · ${wizPct}%` : ""}`
                         : ""}
                   </p>
                 </div>
               ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={wizAutoPublish}
+                  onChange={(e) => setWizAutoPublish(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                Auto-publish after render (uses privacy/metadata from the Publish panel below)
+              </label>
+              {wizRenderDone && ytConn && !wizPublishDone && !wizRunning && (
+                <button
+                  onClick={runPublishStep}
+                  className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                >
+                  🚀 Publish to YouTube now
+                </button>
+              )}
+              {wizRenderDone && !ytConn && (
+                <Link href="/publish" className="text-sm font-semibold text-blue-600 underline">
+                  Connect YouTube to enable Step 5 →
+                </Link>
+              )}
             </div>
             {wizMsg && <p className="mt-2 text-sm font-semibold text-indigo-800">{wizMsg}</p>}
             <p className="mt-1 text-xs text-gray-400">
