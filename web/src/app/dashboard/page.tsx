@@ -157,28 +157,6 @@ export default function DashboardPage() {
         ))}
       </section>
 
-      {/* Quick actions */}
-      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { href: "/videos/new", icon: "➕", tile: "from-indigo-500 to-violet-500", title: "New Video", desc: "Topic or paste your script — wizard included" },
-          { href: "/shots", icon: "✂️", tile: "from-fuchsia-500 to-pink-500", title: "Shot Splitter", desc: "Split any video into Part-01…N shots" },
-          { href: "/publish", icon: "🚀", tile: "from-red-500 to-rose-500", title: "Publish", desc: "Connect YouTube & publish in one click" },
-          { href: "/channels", icon: "📺", tile: "from-cyan-500 to-blue-500", title: "Channels", desc: "Voices, music, watermark & style" },
-        ].map((a) => (
-          <Link
-            key={a.href}
-            href={a.href}
-            className="group rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-          >
-            <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-lg shadow-sm ${a.tile}`}>
-              {a.icon}
-            </div>
-            <p className="mt-2.5 font-extrabold text-slate-900 group-hover:text-indigo-700">{a.title}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{a.desc}</p>
-          </Link>
-        ))}
-      </section>
-
       {/* Recent videos (channel management lives under Channels) */}
       <section className="mt-8">
         <div className="mb-3 flex items-center justify-between">

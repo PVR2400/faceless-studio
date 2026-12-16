@@ -111,13 +111,13 @@ export default function VideoEditorPage() {
   const [data, setData] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"script" | "scenes" | "output">("script");
+  const [tab, setTab] = useState<"script" | "scenes" | "output" | "publish">("script");
 
   // Deep-link support (?tab=scenes from Manual create) — script is already
   // ready there, so land on Scenes to generate voice + visuals next.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "scenes" || t === "output" || t === "script") setTab(t);
+    if (t === "scenes" || t === "output" || t === "script" || t === "publish") setTab(t);
   }, []);
 
   // Script-tab drafts
@@ -1456,7 +1456,7 @@ export default function VideoEditorPage() {
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-slate-50 p-1">
-            {(["script", "scenes", "output"] as const).map((t) => (
+            {(["script", "scenes", "output", "publish"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -1470,7 +1470,9 @@ export default function VideoEditorPage() {
                   ? "📄 Script"
                   : t === "scenes"
                     ? `🎬 Scenes (${data.scenes.length})`
-                    : "📤 Output"}
+                    : t === "publish"
+                      ? "🚀 Publish"
+                      : "📤 Output"}
               </button>
             ))}
           </div>
@@ -1901,7 +1903,10 @@ export default function VideoEditorPage() {
               </div>
             </div>
           )}
-          <div className="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
+        </div>
+      ) : tab === "publish" ? (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-red-100 bg-red-50/40 p-4">
             <h3 className="flex items-center justify-between font-bold">
               <span>🚀 Publish to YouTube</span>
               {ytConn && (

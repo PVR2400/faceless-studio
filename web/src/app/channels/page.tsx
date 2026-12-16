@@ -44,6 +44,7 @@ type Channel = {
   visual_style_prompt?: string | null;
   visual_segment_seconds?: number | null;
   style_prompt: string;
+  created_at?: string | null;
 };
 
 const absUrl = (u?: string | null) =>
@@ -96,6 +97,18 @@ function VoiceSelect({
       ))}
     </select>
   );
+}
+
+function fmtDate(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(undefined, {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const CHANNEL_GRADIENTS = [
@@ -570,32 +583,48 @@ export default function ChannelsPage() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
+          <div className="grid min-w-[980px] grid-cols-[3.5rem_8.5rem_1.7fr_1.1fr_1fr_0.9fr_1.1fr_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+            <span>S.No</span>
+            <span>Date</span>
+            <span>Channel Name</span>
+            <span>Voice</span>
+            <span>Model · Pace</span>
+            <span>Music</span>
+            <span>Watermark</span>
+            <span className="text-right">Actions</span>
+          </div>
           {channels.map((ch, i) => (
-            <div key={ch.id} className="rounded-2xl border border-gray-100 bg-white px-5 py-4 shadow-sm transition hover:shadow-md">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-extrabold text-white shadow-md ${CHANNEL_GRADIENTS[i % CHANNEL_GRADIENTS.length]}`}>
-                  {ch.name.trim().charAt(0).toUpperCase() || "?"}
+            <div key={ch.id} className="border-b border-gray-50 last:border-b-0">
+              <div className="grid min-w-[980px] grid-cols-[3.5rem_8.5rem_1.7fr_1.1fr_1fr_0.9fr_1.1fr_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
+                <span className="font-semibold text-slate-400">{i + 1}</span>
+                <span className="whitespace-nowrap text-sm text-gray-500">{fmtDate(ch.created_at)}</span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-base font-extrabold text-white shadow-md ${CHANNEL_GRADIENTS[i % CHANNEL_GRADIENTS.length]}`}>
+                    {ch.name.trim().charAt(0).toUpperCase() || "?"}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
+                      {ch.name}
+                    </h3>
+                    <p className="truncate text-xs text-gray-400">
+                      {ch.language} · {ch.tts_provider}
+                    </p>
+                  </div>
                 </div>
-                <h3 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">{ch.name}</h3>
-                <span className="text-xs text-gray-400">
-                  {ch.language} · {ch.tts_provider}
-                </span>
-                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                <span className="w-fit rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
                   🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
                 </span>
-                <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 sm:inline-block">
+                <span className="w-fit whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
                   {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
                 </span>
-                <span className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold md:inline-block ${ch.music_url ? "bg-fuchsia-50 text-fuchsia-700" : "bg-gray-50 text-gray-400"}`}>
+                <span className={`w-fit whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${ch.music_url ? "bg-fuchsia-50 text-fuchsia-700" : "bg-gray-50 text-gray-400"}`}>
                   🎵 {ch.music_url ? "Music set" : "No music"}
                 </span>
-                {ch.watermark_text && (
-                  <span className="hidden rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 md:inline-block">
-                    💧 {ch.watermark_text} ({ch.watermark_type || "static"})
-                  </span>
-                )}
-                <span className="ml-auto flex shrink-0 items-center gap-2">
+                <span className="w-fit whitespace-nowrap rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700">
+                  💧 {ch.watermark_text ? `${ch.watermark_text} (${ch.watermark_type || "static"})` : "—"}
+                </span>
+                <span className="flex shrink-0 items-center gap-2 justify-self-end">
                   <button
                     onClick={() =>
                       editingId === ch.id ? setEditingId(null) : startEdit(ch)
@@ -605,7 +634,13 @@ export default function ChannelsPage() {
                     {editingId === ch.id ? "Close" : "✏️ Edit"}
                   </button>
                   <Link
-                    href="/videos/new"
+                    href={`/videos?channel_id=${ch.id}`}
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                  >
+                    🎬 Videos
+                  </Link>
+                  <Link
+                    href={`/videos/new?channel_id=${ch.id}`}
                     className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
                   >
                     + New video
@@ -613,7 +648,7 @@ export default function ChannelsPage() {
                 </span>
               </div>
               {editingId === ch.id && (
-                <div className="mt-3 space-y-3 border-t border-gray-100 pt-3">
+                <div className="space-y-3 border-t border-gray-100 bg-slate-50/70 px-5 py-4">
               {profileDrafts[ch.id] && (
                 <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
                   <Input
