@@ -198,7 +198,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-            <table className="min-w-full text-sm">
+            <table className="min-w-[1060px] text-sm">
               <thead>
                 <tr className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400">
                   <th className="px-4 py-3">S.No</th>
@@ -220,12 +220,12 @@ export default function DashboardPage() {
                     <td className="whitespace-nowrap px-4 py-3 text-gray-500">
                       {fmtDate(v.created_at)}
                     </td>
-                    <td className="max-w-md px-4 py-3">
-                      <p className="truncate font-semibold text-slate-800" title={v.title || v.topic}>
+                    <td className="px-4 py-3">
+                      <p className="whitespace-nowrap font-semibold text-slate-800" title={v.title || v.topic}>
                         {v.title || v.topic}
                       </p>
                       {v.title && v.topic !== v.title && (
-                        <p className="truncate text-xs text-gray-400" title={v.topic}>
+                        <p className="whitespace-nowrap text-xs text-gray-400" title={v.topic}>
                           {v.topic}
                         </p>
                       )}

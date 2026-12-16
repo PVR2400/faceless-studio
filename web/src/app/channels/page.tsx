@@ -541,7 +541,7 @@ export default function ChannelsPage() {
 
 
   return (
-    <div className="mx-auto max-w-3xl p-6">
+    <div className="mx-auto max-w-6xl p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -604,7 +604,7 @@ export default function ChannelsPage() {
                     {ch.name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
+                    <h3 className="break-words text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
                       {ch.name}
                     </h3>
                     <p className="truncate text-xs text-gray-400">

@@ -691,15 +691,22 @@ export default function VideoEditorPage() {
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
+  const thumbChosenRef = useRef(false);
   useEffect(() => {
     if (data?.video.id && pubInitRef.current !== data.video.id) {
       pubInitRef.current = data.video.id;
       setPTitle(data.video.title || "");
       setPDesc(data.video.description || "");
       setPTags((data.video.tags || []).join(", "));
+      thumbChosenRef.current = false;
       setPThumb(data.video.thumbnail_url ? "generated" : "firstscene");
     }
   }, [data?.video.id]);
+  // Auto-generated thumbnail (after render or via the button above) becomes
+  // the publish default unless the user explicitly picked another option.
+  useEffect(() => {
+    if (data?.video.thumbnail_url && !thumbChosenRef.current) setPThumb("generated");
+  }, [data?.video.thumbnail_url]);
   const tagsTotal = pTags
     .split(",")
     .map((t) => t.trim())
@@ -1632,36 +1639,7 @@ export default function VideoEditorPage() {
         </div>
       ) : tab === "output" ? (
         <div className="space-y-4 rounded-lg border bg-white p-4 shadow-sm">
-          <div className="rounded-md border bg-gray-50 p-3">
-            <p className="mb-2 text-sm font-medium">🖼️ Thumbnail</p>
-            {video.thumbnail_url && (
-              <div className="mb-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={absUrl(video.thumbnail_url)} alt="Thumbnail" className="w-full max-w-md rounded-lg shadow" />
-                <a href={absUrl(video.thumbnail_url)} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-blue-600 underline">
-                  Open full size
-                </a>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
-                value={thumbPrompt}
-                onChange={(e) => setThumbPrompt(e.target.value)}
-              />
-              <button
-                onClick={generateThumbnail}
-                disabled={thumbBusy}
-                className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-              >
-                {thumbBusy ? "Composing…" : "✨ Generate thumbnail"}
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Bold title text over the base image, 1280×720 — ready for YouTube.
-            </p>
-          </div>
+          {/* Thumbnail section now lives in the Publish tab */}
           <div className="rounded-md border bg-gray-50 p-3">
             <p className="mb-2 text-sm font-medium">📢 Advertisement playlist</p>
             <OverlayPlaylistEditor
@@ -1906,6 +1884,37 @@ export default function VideoEditorPage() {
         </div>
       ) : tab === "publish" ? (
         <div className="space-y-4">
+          <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <p className="mb-2 text-sm font-extrabold text-slate-800">🖼️ Thumbnail</p>
+            {video.thumbnail_url && (
+              <div className="mb-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={absUrl(video.thumbnail_url)} alt="Thumbnail" className="w-full max-w-md rounded-lg shadow" />
+                <a href={absUrl(video.thumbnail_url)} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-blue-600 underline">
+                  Open full size
+                </a>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
+                value={thumbPrompt}
+                onChange={(e) => setThumbPrompt(e.target.value)}
+              />
+              <button
+                onClick={generateThumbnail}
+                disabled={thumbBusy}
+                className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+              >
+                {thumbBusy ? "Composing…" : "✨ Generate thumbnail"}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-gray-400">
+              Bold title text over the base image, 1280×720 — generated automatically after
+              render if none exists, and uploaded with your publish by default.
+            </p>
+          </div>
           <div className="rounded-xl border border-red-100 bg-red-50/40 p-4">
             <h3 className="flex items-center justify-between font-bold">
               <span>🚀 Publish to YouTube</span>
@@ -1983,31 +1992,47 @@ export default function VideoEditorPage() {
                       <option value="22">People &amp; Blogs</option>
                       <option value="26">Howto &amp; Style</option>
                     </select>
-                    <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={pKids}
-                        onChange={(e) => setPKids(e.target.checked)}
-                        className="h-4 w-4"
-                      />
-                      Made for kids
-                    </label>
+                    <div>
+                      <p className="text-sm font-medium">Audience</p>
+                      <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="radio"
+                            name="pubkids"
+                            checked={!pKids}
+                            onChange={() => setPKids(false)}
+                            className="h-4 w-4"
+                          />
+                          No, it&apos;s not made for kids
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="radio"
+                            name="pubkids"
+                            checked={pKids}
+                            onChange={() => setPKids(true)}
+                            className="h-4 w-4"
+                          />
+                          Yes, it&apos;s made for kids
+                        </label>
+                      </div>
+                    </div>
                   </div>
                   <div>
                     <p className="text-sm font-medium">Thumbnail</p>
                     <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
                       {video.thumbnail_url && (
                         <label className="flex cursor-pointer items-center gap-1.5">
-                          <input type="radio" name="pubthumb" value="generated" checked={pThumb === "generated"} onChange={() => setPThumb("generated")} />
+                          <input type="radio" name="pubthumb" value="generated" checked={pThumb === "generated"} onChange={() => { thumbChosenRef.current = true; setPThumb("generated"); }} />
                           Generated thumbnail
                         </label>
                       )}
                       <label className="flex cursor-pointer items-center gap-1.5">
-                        <input type="radio" name="pubthumb" value="firstscene" checked={pThumb === "firstscene"} onChange={() => setPThumb("firstscene")} />
+                        <input type="radio" name="pubthumb" value="firstscene" checked={pThumb === "firstscene"} onChange={() => { thumbChosenRef.current = true; setPThumb("firstscene"); }} />
                         First scene visual
                       </label>
                       <label className="flex cursor-pointer items-center gap-1.5">
-                        <input type="radio" name="pubthumb" value="none" checked={pThumb === "none"} onChange={() => setPThumb("none")} />
+                        <input type="radio" name="pubthumb" value="none" checked={pThumb === "none"} onChange={() => { thumbChosenRef.current = true; setPThumb("none"); }} />
                         None (YouTube auto)
                       </label>
                     </div>
