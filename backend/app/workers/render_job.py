@@ -29,6 +29,7 @@ from app.render.assemble import _WATERMARK_FONT_CANDIDATES
 from app.render.assemble import assemble as assemble_project
 from app.render.assemble import make_short
 from app.services.overlay import effective_items
+from app.services.thumbnail import compose_thumbnail, generate_base_image
 from app.storage import LocalStorage, get_storage
 
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
@@ -516,6 +517,25 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     video.social_shots = None
             else:
                 video.social_shots = None
+
+            # Auto-thumbnail: generate by default after render (only if the
+            # user hasn't already generated/uploaded one — theirs wins).
+            if not video.thumbnail_url:
+                try:
+                    await _log(session, job, "Generating default thumbnail…")
+                    _tbase = await generate_base_image(
+                        f"YouTube documentary thumbnail background, dramatic and eye-catching, "
+                        f"no text, no letters: {video.title or video.topic or 'documentary'}"
+                    )
+                    _thumb = await compose_thumbnail(
+                        _tbase, video.title or video.topic or ""
+                    )
+                    video.thumbnail_url = storage.put_bytes(
+                        f"videos/{video.id}/thumbnail.jpg", _thumb, "image/jpeg"
+                    )
+                    await _log(session, job, "Default thumbnail generated")
+                except Exception as _te:
+                    await _log(session, job, f"Auto-thumbnail failed (non-fatal): {str(_te)[:200]}")
 
             video.status = "rendered"
             job.status = "done"

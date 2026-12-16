@@ -262,3 +262,15 @@ def test_openai_retired_model_mapping():
     assert resolve_model("gpt-image-2.6-flare") == "gpt-image-2.6-flare"
     assert resolve_model("") == "gpt-image-2.6-flare"
     assert resolve_model(None) == "gpt-image-2.6-flare"
+
+
+def test_resolve_thumbnail_choice_defaults():
+    from app.workers.publish_job import _resolve_thumbnail_choice
+
+    assert _resolve_thumbnail_choice(None, True) == "generated"
+    assert _resolve_thumbnail_choice("", True) == "generated"
+    assert _resolve_thumbnail_choice("generated", True) == "generated"
+    assert _resolve_thumbnail_choice("generated", False) == "firstscene"
+    assert _resolve_thumbnail_choice("none", True) == "none"  # explicit choice honored
+    assert _resolve_thumbnail_choice("firstscene", False) == "firstscene"
+    assert _resolve_thumbnail_choice("bogus", True) == "generated"

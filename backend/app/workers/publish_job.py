@@ -65,6 +65,18 @@ async def _fail(session, job: Job, pub: Publication | None, error: str, retryabl
     await session.commit()
 
 
+def _resolve_thumbnail_choice(choice, has_generated: bool) -> str:
+    """Unset choice defaults to the generated thumbnail (auto-created after
+    render) when one exists; explicit choices are honored, with a fallback
+    to first-scene when 'generated' was picked but none exists."""
+    c = str(choice or "generated")
+    if c not in ("generated", "firstscene", "none"):
+        c = "generated"
+    if c == "generated" and not has_generated:
+        return "firstscene"
+    return c
+
+
 async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
     try:
         opts = json.loads(arg or "{}") if isinstance(arg, str) else {}
@@ -200,7 +212,10 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 return
             # Optional custom thumbnail (best-effort: unverified channels and
             # bad images must not fail an otherwise successful upload).
-            _thumb_choice = str(opts.get("thumbnail_choice") or "none")
+            # Default: the generated thumbnail (auto-created after render).
+            _thumb_choice = _resolve_thumbnail_choice(
+                opts.get("thumbnail_choice"), bool(video.thumbnail_url)
+            )
             if _thumb_choice in ("generated", "firstscene"):
                 try:
                     _src_url = video.thumbnail_url if _thumb_choice == "generated" else None
