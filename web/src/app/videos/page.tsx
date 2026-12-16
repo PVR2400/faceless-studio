@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PageHeader, SegmentedTabs, SearchInput, EmptyState, StatusPill } from "../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -18,30 +19,9 @@ type Video = {
 
 type ChannelLite = { id: number; name: string };
 
-const STATUS_STYLES: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
-  scripting: "bg-yellow-100 text-yellow-800",
-  scripted: "bg-blue-100 text-blue-800",
-  voicing: "bg-yellow-100 text-yellow-800",
-  voiced: "bg-blue-100 text-blue-800",
-  visuals_ready: "bg-indigo-100 text-indigo-800",
-  rendering: "bg-yellow-100 text-yellow-800",
-  rendered: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-};
+type StatusTab = "all" | "progress" | "generated" | "published";
 
-// Short, proper pipeline stage names
-const STATUS_LABELS: Record<string, string> = {
-  draft: "Draft",
-  scripting: "Scripting…",
-  scripted: "Script Ready",
-  voicing: "Voicing…",
-  voiced: "Voice Ready",
-  visuals_ready: "Visual Ready",
-  rendering: "Generating…",
-  rendered: "Generated",
-  failed: "Failed",
-};
+const IN_PROGRESS = ["scripting", "voicing", "rendering"];
 
 function fmtDate(iso?: string | null) {
   if (!iso) return "—";
@@ -62,11 +42,14 @@ export default function VideosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<number | null>(null);
+  const [statusTab, setStatusTab] = useState<StatusTab>("all");
+  const [query, setQuery] = useState("");
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
 
   useEffect(() => {
     const pid = Number(new URLSearchParams(window.location.search).get("channel_id"));
     if (pid) setChannelFilter(pid);
-    fetch(`${API}/videos`)
+    fetch(`${API}/videos`, { cache: "no-store" })
       .then((r) => {
         if (!r.ok) throw new Error(`API error ${r.status}`);
         return r.json();
@@ -76,7 +59,7 @@ export default function VideosPage() {
         setError(e instanceof Error ? e.message : "Failed to load videos")
       )
       .finally(() => setLoading(false));
-    fetch(`${API}/channels`)
+    fetch(`${API}/channels`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then(setChannels)
       .catch(() => setChannels([]));
@@ -85,9 +68,37 @@ export default function VideosPage() {
   const channelNames: Record<number, string> = Object.fromEntries(
     channels.map((c) => [c.id, c.name])
   );
-  const visible = channelFilter
-    ? videos.filter((v) => v.channel_id === channelFilter)
-    : videos;
+
+  const byChannel = useMemo(
+    () => (channelFilter ? videos.filter((v) => v.channel_id === channelFilter) : videos),
+    [videos, channelFilter]
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: byChannel.length,
+      progress: byChannel.filter((v) => IN_PROGRESS.includes(v.status)).length,
+      generated: byChannel.filter((v) => v.status === "rendered").length,
+      published: byChannel.filter((v) => !!v.youtube_url).length,
+    }),
+    [byChannel]
+  );
+
+  const visible = useMemo(() => {
+    let rows = byChannel;
+    if (statusTab === "progress") rows = rows.filter((v) => IN_PROGRESS.includes(v.status));
+    else if (statusTab === "generated") rows = rows.filter((v) => v.status === "rendered");
+    else if (statusTab === "published") rows = rows.filter((v) => !!v.youtube_url);
+    const q = query.trim().toLowerCase();
+    if (q)
+      rows = rows.filter(
+        (v) =>
+          (v.title || "").toLowerCase().includes(q) ||
+          v.topic.toLowerCase().includes(q) ||
+          (channelNames[v.channel_id ?? -1] || "").toLowerCase().includes(q)
+      );
+    return rows;
+  }, [byChannel, statusTab, query, channelNames]);
 
   const onChannelChange = (value: string) => {
     const v = value ? Number(value) : null;
@@ -98,39 +109,65 @@ export default function VideosPage() {
     window.history.replaceState({}, "", `${u.pathname}${u.search}`);
   };
 
+  const remove = async (v: Video) => {
+    setOpenMenuId(null);
+    if (!confirm(`Delete "${v.title || v.topic}"? This cannot be undone.`)) return;
+    const res = await fetch(`${API}/videos/${v.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setVideos((prev) => prev.filter((x) => x.id !== v.id));
+    } else {
+      setError(`Delete failed (${res.status})`);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">🎬 Videos</h1>
-          <p className="mt-0.5 text-sm text-gray-500">
-            {visible.length} video{visible.length === 1 ? "" : "s"}
-            {channelFilter
-              ? ` under ${channelNames[channelFilter] || `#${channelFilter}`}`
-              : " across all channels"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={channelFilter ?? ""}
-            onChange={(e) => onChannelChange(e.target.value)}
-            className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            title="Filter videos by channel"
-          >
-            <option value="">📺 All Channels</option>
-            {channels.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <Link
-            href={channelFilter ? `/videos/new?channel_id=${channelFilter}` : "/videos/new"}
-            className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
-          >
-            ➕ New video
-          </Link>
-        </div>
+      <PageHeader
+        icon="🎬"
+        title="Videos"
+        subtitle={`${visible.length} shown · ${videos.length} total`}
+        actions={
+          <>
+            <select
+              value={channelFilter ?? ""}
+              onChange={(e) => onChannelChange(e.target.value)}
+              className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              title="Filter videos by channel"
+            >
+              <option value="">📺 All Channels</option>
+              {channels.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <Link
+              href={channelFilter ? `/videos/new?channel_id=${channelFilter}` : "/videos/new"}
+              className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
+            >
+              ➕ New video
+            </Link>
+          </>
+        }
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <SegmentedTabs
+          value={statusTab}
+          onChange={setStatusTab}
+          options={[
+            { value: "all", label: "All", count: counts.all },
+            { value: "progress", label: "In Progress", count: counts.progress },
+            { value: "generated", label: "Generated", count: counts.generated },
+            { value: "published", label: "Published", count: counts.published },
+          ]}
+        />
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search title, topic or channel…"
+          className="w-full max-w-xs flex-1 sm:flex-none"
+        />
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
@@ -138,20 +175,27 @@ export default function VideosPage() {
       {loading ? (
         <p>Loading…</p>
       ) : visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center text-gray-500">
-          <p className="text-4xl">🎬</p>
-          <p className="mt-3 font-bold text-slate-700">
-            {channelFilter ? "No videos under this channel yet" : "No videos yet"}
-          </p>
-          <p className="mt-2">
+        <EmptyState
+          icon="🎬"
+          title={
+            channelFilter || statusTab !== "all" || query
+              ? "No videos match this filter"
+              : "No videos yet"
+          }
+          desc={
+            channelFilter || statusTab !== "all" || query
+              ? "Try another channel, status tab or search."
+              : "Create your first video — the Auto-pipeline guides you step by step."
+          }
+          action={
             <Link
               href={channelFilter ? `/videos/new?channel_id=${channelFilter}` : "/videos/new"}
-              className="font-semibold text-indigo-600 underline"
+              className="inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
             >
-              {channelFilter ? "Create a video for this channel" : "Create your first video"}
+              ➕ Create a video
             </Link>
-          </p>
-        </div>
+          }
+        />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
           <table className="min-w-full text-sm">
@@ -192,27 +236,67 @@ export default function VideosPage() {
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-                        STATUS_STYLES[v.status] || "bg-gray-100 text-gray-700"
-                      }`}
+                    <StatusPill status={v.status} youtubeUrl={v.youtube_url} />
+                  </td>
+                  <td className="relative px-4 py-3 text-right">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuId(openMenuId === v.id ? null : v.id);
+                      }}
+                      className="rounded-lg px-2 py-1 text-lg font-bold leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                      title="Actions"
                     >
-                      {STATUS_LABELS[v.status] || v.status}
-                    </span>
-                    {v.youtube_url && (
-                      <a
-                        href={v.youtube_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 ring-1 ring-red-100 hover:bg-red-100"
-                        title="Published on YouTube — watch"
-                      >
-                        ▶ Published
-                      </a>
+                      ⋯
+                    </button>
+                    {openMenuId === v.id && (
+                      <>
+                        <button
+                          aria-hidden
+                          tabIndex={-1}
+                          className="fixed inset-0 z-20 cursor-default"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId(null);
+                          }}
+                        />
+                        <div className="absolute right-3 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white p-1 text-left shadow-xl">
+                          <Link
+                            href={`/videos/${v.id}`}
+                            onClick={() => setOpenMenuId(null)}
+                            className="block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-indigo-50"
+                          >
+                            🎬 Open editor
+                          </Link>
+                          <Link
+                            href={`/videos/${v.id}?tab=output`}
+                            onClick={() => setOpenMenuId(null)}
+                            className="block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-indigo-50"
+                          >
+                            🚀 Publish panel
+                          </Link>
+                          {v.youtube_url && (
+                            <a
+                              href={v.youtube_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setOpenMenuId(null)}
+                              className="block rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-indigo-50"
+                            >
+                              ▶ Watch on YouTube
+                            </a>
+                          )}
+                          <div className="my-1 border-t border-gray-100" />
+                          <button
+                            onClick={() => void remove(v)}
+                            className="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-600 hover:bg-red-50"
+                          >
+                            🗑 Delete video
+                          </button>
+                        </div>
+                      </>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-lg text-gray-300">›</td>
                 </tr>
               ))}
             </tbody>

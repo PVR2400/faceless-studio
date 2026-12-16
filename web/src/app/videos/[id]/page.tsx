@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Input } from "../../../components/ui";
+import { Button, Input, StatusPill } from "../../../components/ui";
 import MusicPicker from "../../../components/MusicPicker";
 import OverlayPlaylistEditor, {
   legacyToItems,
@@ -28,6 +28,7 @@ type Video = {
   final_url?: string | null;
   short_url?: string | null;
   social_shots?: string | null;
+  youtube_url?: string | null;
   music_url?: string | null;
   music_volume?: number | null;
   thumbnail_url?: string | null;
@@ -92,23 +93,7 @@ type SceneDraft = {
   visual_kind: string;
 };
 
-const STATUS_STYLES: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
-  scripting: "bg-yellow-100 text-yellow-800",
-  scripted: "bg-blue-100 text-blue-800",
-  voicing: "bg-yellow-100 text-yellow-800",
-  voiced: "bg-blue-100 text-blue-800",
-  visuals_ready: "bg-indigo-100 text-indigo-800",
-  rendering: "bg-yellow-100 text-yellow-800",
-  rendered: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  rendering: "Generating",
-  rendered: "Generated",
-  visuals_ready: "Visuals ready",
-};
+{/* Status pill styles/labels now come from the shared UI kit (StatusPill) */}
 
 const JOB_TYPE_LABELS: Record<string, string> = {
   render: "Generate Video",
@@ -1449,13 +1434,7 @@ export default function VideoEditorPage() {
 
       <div className="mb-4 flex items-center gap-3">
         <h1 className="text-2xl font-bold">{video.title || video.topic}</h1>
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-medium ${
-            STATUS_STYLES[video.status] || "bg-gray-100 text-gray-700"
-          }`}
-        >
-          {STATUS_LABELS[video.status] || video.status}
-        </span>
+        <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
         {renderProgress != null && video.status === "rendering" && (
           <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
         )}

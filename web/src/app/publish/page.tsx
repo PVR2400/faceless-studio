@@ -123,7 +123,10 @@ export default function PublishPage() {
                 <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-3">
                   {/* YouTube */}
                   <div className="rounded-lg border border-gray-200 p-3">
-                    <p className="text-sm font-bold">▶️ YouTube</p>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-600 text-sm text-white shadow-sm">▶</span>
+                      <p className="text-sm font-extrabold text-slate-800">YouTube</p>
+                    </div>
                     {yt ? (
                       <>
                         <p className="mt-1 text-sm text-gray-600">
@@ -153,7 +156,10 @@ export default function PublishPage() {
                   </div>
                   {/* Facebook */}
                   <div className="rounded-lg border border-gray-200 p-3 opacity-70">
-                    <p className="text-sm font-bold">📘 Facebook</p>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-extrabold text-white shadow-sm">f</span>
+                      <p className="text-sm font-extrabold text-slate-800">Facebook</p>
+                    </div>
                     {fb ? (
                       <p className="mt-1 text-sm text-gray-600">Connected: <b>{fb.display_name || fb.external_id}</b></p>
                     ) : (
@@ -162,7 +168,10 @@ export default function PublishPage() {
                   </div>
                   {/* Instagram */}
                   <div className="rounded-lg border border-gray-200 p-3 opacity-70">
-                    <p className="text-sm font-bold">📸 Instagram</p>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-fuchsia-500 via-pink-500 to-amber-500 text-sm shadow-sm">📸</span>
+                      <p className="text-sm font-extrabold text-slate-800">Instagram</p>
+                    </div>
                     {ig ? (
                       <p className="mt-1 text-sm text-gray-600">Connected: <b>{ig.display_name || ig.external_id}</b></p>
                     ) : (

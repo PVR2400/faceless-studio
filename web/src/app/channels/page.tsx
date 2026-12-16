@@ -98,6 +98,14 @@ function VoiceSelect({
   );
 }
 
+const CHANNEL_GRADIENTS = [
+  "from-indigo-500 to-violet-500",
+  "from-fuchsia-500 to-pink-500",
+  "from-cyan-500 to-blue-500",
+  "from-amber-500 to-orange-500",
+  "from-emerald-500 to-teal-500",
+];
+
 export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -563,13 +571,13 @@ export default function ChannelsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {channels.map((ch) => (
-            <div key={ch.id} className="rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+          {channels.map((ch, i) => (
+            <div key={ch.id} className="rounded-2xl border border-gray-100 bg-white px-5 py-4 shadow-sm transition hover:shadow-md">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-base font-extrabold text-white shadow-sm from-indigo-500 to-violet-500">
+                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-extrabold text-white shadow-md ${CHANNEL_GRADIENTS[i % CHANNEL_GRADIENTS.length]}`}>
                   {ch.name.trim().charAt(0).toUpperCase() || "?"}
                 </div>
-                <h3 className="font-extrabold leading-tight text-slate-900">{ch.name}</h3>
+                <h3 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">{ch.name}</h3>
                 <span className="text-xs text-gray-400">
                   {ch.language} · {ch.tts_provider}
                 </span>
