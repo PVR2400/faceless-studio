@@ -254,6 +254,76 @@ async def upload_video(
         return last
 
 
+def _parse_yt_time(value: str | None):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+async def find_recent_upload(
+    access_token: str,
+    expected_title: str,
+    *,
+    since: datetime | None = None,
+    _transport=None,
+) -> dict | None:
+    """Find a just-uploaded video on the authorized channel (reconciliation
+    for uploads whose final response was lost). Returns {id,title,published_at}
+    or None. Exact-title matches win; otherwise a single upload inside the
+    time window is accepted (custom titles from the publish panel aren't
+    stored on our side)."""
+    headers = {"Authorization": f"Bearer {access_token}"}
+    async with httpx.AsyncClient(timeout=60, transport=_transport) as client:
+        ch = await client.get(
+            "https://youtube.googleapis.com/youtube/v3/channels",
+            params={"part": "contentDetails", "mine": "true"},
+            headers=headers,
+        )
+        if ch.status_code != 200:
+            raise RuntimeError(f"channels.list failed ({ch.status_code}): {ch.text[:300]}")
+        items = (ch.json() or {}).get("items") or []
+        if not items:
+            return None
+        uploads_id = (((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads"))
+        if not uploads_id:
+            return None
+        pl = await client.get(
+            "https://youtube.googleapis.com/youtube/v3/playlistItems",
+            params={"part": "snippet,contentDetails", "playlistId": uploads_id, "maxResults": 10},
+            headers=headers,
+        )
+        if pl.status_code != 200:
+            raise RuntimeError(f"playlistItems.list failed ({pl.status_code}): {pl.text[:300]}")
+    candidates = []
+    for it in (pl.json() or {}).get("items") or []:
+        cd = it.get("contentDetails") or {}
+        sn = it.get("snippet") or {}
+        vid = cd.get("videoId") or (sn.get("resourceId") or {}).get("videoId")
+        if not vid:
+            continue
+        published = _parse_yt_time(cd.get("videoPublishedAt"))
+        candidates.append(
+            {"id": vid, "title": sn.get("title") or "", "published_at": published}
+        )
+    if not candidates:
+        return None
+    expected = (expected_title or "").strip()[:100]
+    exact = [c for c in candidates if expected and c["title"].strip() == expected]
+    if exact:
+        return exact[0]
+    if since is not None:
+        in_window = [
+            c for c in candidates
+            if c["published_at"] is not None and c["published_at"] >= since
+        ]
+        if len(in_window) == 1:
+            return in_window[0]
+    return None
+
+
 async def set_thumbnail(video_id: str, access_token: str, image_path: Path, _transport=None) -> dict:
     """Upload a custom thumbnail (thumbnails.set). Requires a phone-verified
     channel for custom thumbnails; raises RuntimeError otherwise (caller

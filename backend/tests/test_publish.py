@@ -305,3 +305,115 @@ def test_resumable_upload_honors_server_range_and_finalizes(tmp_path):
     assert puts[0][0] == "bytes 0-999/1000"
     assert puts[1][0] == "bytes 500-999/1000"  # resumed at acknowledged offset
     assert puts[-1][0] == "bytes */1000"  # finalize handshake
+
+
+def test_find_recent_upload_matches_title_or_unique_window():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    items = [
+        {"snippet": {"title": "Other Video", "resourceId": {"videoId": "VOTHER"}},
+         "contentDetails": {"videoId": "VOTHER", "videoPublishedAt": now.isoformat().replace("+00:00", "Z")}},
+        {"snippet": {"title": "My Title", "resourceId": {"videoId": "VMINE"}},
+         "contentDetails": {"videoId": "VMINE", "videoPublishedAt": (now - timedelta(days=30)).isoformat().replace("+00:00", "Z")}},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/channels"):
+            return httpx.Response(200, json={"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UPL1"}}}]})
+        return httpx.Response(200, json={"items": items})
+
+    transport = httpx.MockTransport(handler)
+    found = asyncio.run(
+        youtube_pub.find_recent_upload("tok", "My Title", since=now - timedelta(minutes=10), _transport=transport)
+    )
+    assert found and found["id"] == "VMINE"  # exact title wins regardless of age
+    found2 = asyncio.run(
+        youtube_pub.find_recent_upload("tok", "No Such Title", since=now - timedelta(minutes=10), _transport=transport)
+    )
+    assert found2 and found2["id"] == "VOTHER"  # unique in-window fallback
+
+
+@pytest.mark.skipif(
+    os.environ.get("FS_RUN_DB_TESTS") != "1",
+    reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",
+)
+def test_status_reconciles_stuck_upload_to_youtube(monkeypatch):
+    """A publication stuck in 'uploading' whose video actually landed on
+    YouTube gets linked (done + url) and its job marked done."""
+    import asyncio as _asyncio
+    from datetime import datetime, timedelta, timezone
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import token_crypto
+    import app.routers.publish as publish_router
+
+    async def fake_find(access_token, expected_title, since=None, _transport=None):
+        return {"id": "VIDREC1", "title": expected_title, "published_at": None}
+
+    monkeypatch.setattr(publish_router.youtube_pub, "find_recent_upload", fake_find)
+
+    client = TestClient(app)
+    ch = client.post(
+        "/channels",
+        json={
+            "name": "Reconcile Channel",
+            "language": "te-IN",
+            "tts_provider": "sarvam",
+            "voice_id": "priya",
+            "tts_model": "bulbul:v3",
+            "style_prompt": "Documentary",
+        },
+    )
+    assert ch.status_code == 201, ch.text
+    ch_id = ch.json()["id"]
+    v = client.post(
+        "/videos/manual",
+        json={
+            "channel_id": ch_id,
+            "title": "Reconcile Test",
+            "script": " ".join(f"Sentence {i} of the narration here." for i in range(30)),
+        },
+    )
+    assert v.status_code == 201, v.text
+    vid = v.json()["id"]
+
+    from app.db import AsyncSessionLocal
+    from app.models import Job, PlatformConnection, Publication
+
+    async def seed():
+        async with AsyncSessionLocal() as s:
+            conn = PlatformConnection(
+                channel_id=ch_id, platform="youtube", external_id="UCtest",
+                display_name="TestChan",
+                access_token_enc=token_crypto.encrypt("acc"),
+                refresh_token_enc=token_crypto.encrypt("ref"),
+                token_expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            )
+            s.add(conn)
+            await s.commit()
+            await s.refresh(conn)
+            job = Job(video_id=vid, type="publish", status="running", attempts=1, progress=89)
+            s.add(job)
+            await s.commit()
+            await s.refresh(job)
+            pub = Publication(
+                video_id=vid, connection_id=conn.id, platform="youtube",
+                asset_kind="video", privacy="private", status="uploading",
+                job_id=job.id,
+                updated_at=datetime.now(timezone.utc) - timedelta(minutes=30),
+            )
+            s.add(pub)
+            await s.commit()
+            return pub.id, job.id
+
+    pub_id, job_id = _asyncio.run(seed())
+    rows = client.get(f"/publish/video/{vid}/status").json()
+    mine = [r for r in rows if r["id"] == pub_id][0]
+    assert mine["status"] == "done"
+    assert mine["url"] == "https://youtu.be/VIDREC1"
+    assert mine["external_id"] == "VIDREC1"
+    job = client.get(f"/jobs/{job_id}").json()
+    assert job["status"] == "done" and job["progress"] == 100

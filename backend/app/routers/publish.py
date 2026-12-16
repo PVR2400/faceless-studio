@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..db import get_db
-from ..models import Channel, PlatformConnection, Publication, Video
+from ..models import Channel, Job, PlatformConnection, Publication, Video
 from ..queue import enqueue_job
 from ..services import token_crypto, youtube_pub
 
@@ -164,14 +164,79 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
     return {"job_id": job_id, "status": "queued", "publication_id": pub.id}
 
 
-@router.get("/video/{video_id}/status")
-async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
-    # Reconcile orphans: queued/uploading rows untouched for over an hour with
-    # no external id are from interrupted workers — mark failed so the UI and
-    # the duplicate-active guard don't wedge forever.
+async def _valid_access_token(db: AsyncSession, conn: PlatformConnection) -> str | None:
+    from datetime import datetime, timezone
+
+    access = token_crypto.decrypt(conn.access_token_enc)
+    exp = conn.token_expires_at
+    if access and (exp is None or exp > datetime.now(timezone.utc)):
+        return access
+    refresh = token_crypto.decrypt(conn.refresh_token_enc)
+    if not refresh:
+        return access
+    fresh = await youtube_pub.refresh_access_token(refresh)
+    access = fresh.get("access_token")
+    conn.access_token_enc = token_crypto.encrypt(access)
+    conn.token_expires_at = youtube_pub.expiry_from(fresh.get("expires_in"))
+    return access
+
+
+async def _reconcile_publication(db: AsyncSession, p: Publication, video: Video | None) -> bool:
+    """Link a stuck uploading/queued row to the video that actually landed on
+    YouTube (worker died before recording the response), else orphan-fail it
+    after an hour. Returns True if any field changed."""
     from datetime import datetime, timedelta, timezone
 
-    stale = (
+    if p.external_id or p.status not in ("queued", "uploading"):
+        return False
+    now = datetime.now(timezone.utc)
+    touched = p.updated_at or p.created_at
+    job = await db.get(Job, p.job_id) if p.job_id else None
+    terminal_job = job is None or job.status in ("done", "failed", "cancelled")
+    stale = touched is not None and now - touched > timedelta(minutes=15)
+    if not (stale or terminal_job):
+        return False
+    conn = await db.get(PlatformConnection, p.connection_id)
+    if conn is None or conn.platform != "youtube":
+        return False
+    try:
+        access = await _valid_access_token(db, conn)
+    except Exception:
+        access = None
+    if access:
+        starts = [x for x in (p.created_at, job.created_at if job else None) if x is not None]
+        since = (min(starts) - timedelta(minutes=10)) if starts else None
+        expected = ((video.title or video.topic or "") if video else "")[:100]
+        try:
+            found = await youtube_pub.find_recent_upload(access, expected, since=since)
+        except Exception:
+            found = None
+        if found:
+            p.external_id = found["id"]
+            p.url = f"https://youtu.be/{found['id']}"
+            p.status = "done"
+            p.error = None
+            if job is not None and job.status in ("running", "queued"):
+                job.status = "done"
+                job.progress = 100
+                job.error = None
+                job.finished_at = now
+            return True
+    if touched is not None and now - touched > timedelta(hours=1):
+        p.status = "failed"
+        p.error = "Orphaned: upload worker interrupted — please retry publishing"
+        return True
+    return False
+
+
+@router.get("/video/{video_id}/status")
+async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
+    # Reconcile stuck rows first: link uploads that reached YouTube but whose
+    # completion response was lost; orphan-fail rows interrupted long ago.
+    from datetime import datetime, timedelta, timezone
+
+    video = await db.get(Video, video_id)
+    active = (
         await db.execute(
             select(Publication).where(
                 Publication.video_id == video_id,
@@ -180,14 +245,13 @@ async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
             )
         )
     ).scalars().all()
-    now = datetime.now(timezone.utc)
     changed = False
-    for p in stale:
-        touched = p.updated_at or p.created_at
-        if touched is not None and now - touched > timedelta(hours=1):
-            p.status = "failed"
-            p.error = "Orphaned: upload worker interrupted — please retry publishing"
-            changed = True
+    for p in active:
+        try:
+            if await _reconcile_publication(db, p, video):
+                changed = True
+        except Exception:
+            continue
     if changed:
         await db.commit()
     rows = (
