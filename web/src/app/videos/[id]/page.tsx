@@ -844,6 +844,99 @@ export default function VideoEditorPage() {
     });
   };
 
+  // --- Auto-pipeline wizard: Scenes -> Voice -> Visuals -> Video ---
+  // Channel settings apply automatically (voice resolution, style lock,
+  // music/watermark/ads defaults all resolve server-side from the channel).
+  const [wizSource, setWizSource] = useState<"ai" | "fetch">("ai");
+  const [wizRunning, setWizRunning] = useState(false);
+  const [wizStep, setWizStep] = useState<string | null>(null);
+  const [wizMsg, setWizMsg] = useState<string | null>(null);
+  const wizStopRef = useRef(false);
+
+  const wizScenesDone = (data?.scenes.length || 0) > 0;
+  const wizVoiceDone = wizScenesDone && !!data && data.scenes.every((s) => s.audio_url);
+  const wizVisualDone = wizScenesDone && !!data && data.scenes.every((s) => s.visual_url);
+  const wizRenderDone = !!data?.video.final_url;
+
+  const pollJobWizard = async (jobId: number, label: string) => {
+    const deadline = Date.now() + 1000 * 60 * 120;
+    while (Date.now() < deadline) {
+      if (wizStopRef.current)
+        throw new Error("Pipeline stopped by you — finished steps are kept; use the step buttons below to continue anytime");
+      const res = await fetch(`${API}/jobs/${jobId}`, { cache: "no-store" });
+      if (res.ok) {
+        const j = await res.json();
+        if (j.status === "done") return;
+        if (j.status === "failed")
+          throw new Error(`${label} failed: ${j.error || "see Jobs log"}`);
+        if (j.status === "cancelled")
+          throw new Error(`${label} was cancelled`);
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    throw new Error(`${label} still not finished after 2h — check the Jobs list`);
+  };
+
+  const runPipeline = async () => {
+    if (!data) return;
+    wizStopRef.current = false;
+    setWizRunning(true);
+    setWizMsg(null);
+    setError(null);
+    try {
+      setWizStep("scenes");
+      if (!data.scenes.some((s) => !s.audio_url)) {
+        setWizMsg("🎙 Voices already done — skipping");
+      } else {
+        setWizStep("voice");
+        const res = await fetch(`${API}/videos/${videoId}/voice`, { method: "POST" });
+        if (!res.ok) throw new Error(`Voice request failed (${res.status})`);
+        const { job_id } = await res.json();
+        setWizMsg("🎙 Generating voices (channel voice/model/pace applied)…");
+        await pollJobWizard(job_id, "Voice generation");
+        await load();
+      }
+      const fresh = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
+      if (!fresh.scenes.some((s: Scene) => !s.visual_url)) {
+        setWizMsg("🎨 Visuals already done — skipping");
+      } else {
+        setWizStep("visual");
+        const endpoint = wizSource === "ai" ? "generate-visuals" : "fetch-visuals";
+        const res = await fetch(`${API}/videos/${videoId}/${endpoint}`, { method: "POST" });
+        if (!res.ok) throw new Error(`Visual request failed (${res.status})`);
+        const { job_id } = await res.json();
+        setWizMsg(
+          wizSource === "ai"
+            ? "🎨 Generating visuals with AI (style lock + beats applied)…"
+            : "📸 Fetching stock photos (free)…"
+        );
+        await pollJobWizard(job_id, "Visual generation");
+        await load();
+      }
+      setWizStep("render");
+      setWizMsg("🎬 Rendering final video (channel music, watermark & ads applied)…");
+      await renderVideo({
+        social_shots: socialShots,
+        shots_count: shotsCount ? Number(shotsCount) : 0,
+        burn_part_label: burnLabel,
+      });
+      const det = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
+      const rj = (det.jobs || []).find(
+        (j: Job) => j.type === "render" && (j.status === "running" || j.status === "queued")
+      );
+      if (rj) await pollJobWizard(rj.id, "Video generation");
+      else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
+      await load();
+      setWizMsg("✓ Pipeline complete — final video + social shots are ready in the Output tab");
+    } catch (e) {
+      setWizMsg(`⏹ ${e instanceof Error ? e.message : "Pipeline stopped"}`);
+    } finally {
+      setWizRunning(false);
+      setWizStep(null);
+      load();
+    }
+  };
+
   const addSceneAfter = async (afterSceneId?: number) => {
     setError(null);
     const res = await fetch(`${API}/videos/${videoId}/scenes`, {
@@ -1844,6 +1937,73 @@ export default function VideoEditorPage() {
           {bulkMsg && (
             <p className="text-xs font-semibold text-indigo-700">{bulkMsg}</p>
           )}
+          <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold text-indigo-900">
+                ⚡ Auto-pipeline{" "}
+                <span className="text-xs font-normal text-indigo-500">
+                  (channel settings apply to every step)
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={wizSource}
+                  onChange={(e) => setWizSource(e.target.value as "ai" | "fetch")}
+                  className="rounded-md border border-gray-300 bg-white p-1.5 text-sm"
+                  title="Visual source used by the pipeline"
+                >
+                  <option value="ai">🎨 Generate AI visuals</option>
+                  <option value="fetch">📸 Fetch stock photos (free)</option>
+                </select>
+                {wizRunning ? (
+                  <button
+                    onClick={() => {
+                      wizStopRef.current = true;
+                    }}
+                    className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50"
+                  >
+                    ⏹ Stop pipeline
+                  </button>
+                ) : (
+                  <button
+                    onClick={runPipeline}
+                    className="rounded-md bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow hover:opacity-90"
+                  >
+                    ▶ Run all steps
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+              {[
+                { key: "scenes", label: "1 · Scenes converted", sub: wizScenesDone ? `${data?.scenes.length || 0} scenes` : "no scenes yet", done: wizScenesDone },
+                { key: "voice", label: "2 · Voiceover", sub: wizVoiceDone ? "all scenes voiced" : "channel voice", done: wizVoiceDone },
+                { key: "visual", label: "3 · Visuals", sub: wizVisualDone ? "all scenes have visuals" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
+                { key: "render", label: "4 · Final video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
+              ].map((st) => (
+                <div
+                  key={st.key}
+                  className={`rounded-lg border p-2 text-sm ${
+                    wizStep === st.key
+                      ? "border-indigo-400 bg-white shadow-sm"
+                      : st.done
+                        ? "border-green-200 bg-green-50"
+                        : "border-gray-200 bg-white/60"
+                  }`}
+                >
+                  <p className="font-semibold">
+                    {st.done ? "✅" : wizStep === st.key ? "⏳" : "○"} {st.label}
+                  </p>
+                  <p className="text-xs text-gray-500">{st.sub}</p>
+                </div>
+              ))}
+            </div>
+            {wizMsg && <p className="mt-2 text-sm font-semibold text-indigo-800">{wizMsg}</p>}
+            <p className="mt-1 text-xs text-gray-400">
+              Voice uses channel voice/model/pace · Visuals use channel style lock + beat splits ·
+              Video uses channel music, watermark &amp; ads · Finished steps are skipped automatically.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
             <label className="text-sm font-medium">Visual type for all scenes:</label>
             <select
@@ -2546,10 +2706,10 @@ export default function VideoEditorPage() {
             <div key={j.id} className="flex items-center gap-2 text-sm text-gray-600">
               <span>
                 #{j.id} {JOB_TYPE_LABELS[j.type] || j.type} — {j.status} (attempt {j.attempts})
-                {j.type === "render" && j.progress != null ? ` · ${j.progress}%` : ""}
+                {j.progress != null ? ` · ${j.progress}%` : ""}
                 {j.error ? ` · ${j.error}` : ""}
               </span>
-              {j.type === "render" && j.status === "running" && j.progress != null && (
+              {j.status === "running" && j.progress != null && (
                 <span className="flex items-center gap-1.5">
                   <span className="h-1.5 w-36 overflow-hidden rounded bg-gray-200">
                     <span

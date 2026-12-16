@@ -133,6 +133,7 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
             return
         job.status = "running"
         job.attempts += 1
+        job.progress = 0
         await session.commit()
         await _log(session, job, f"AI visual job started (attempt {job.attempts})")
 
@@ -274,6 +275,7 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
                     await session.commit()
                 if subs:
                     generated += 1
+                    job.progress = int(generated / max(1, len(targets)) * 100)
                     await _log(session, job, f"Scene {scene.order}: saved {len(subs)} visual(s)")
 
             for f in failures:
@@ -291,6 +293,7 @@ async def _run_ai_visual_job(job_id: int, scene_id: int | None = None) -> None:
             if all_have and video.status not in ("rendered", "rendering"):
                 video.status = "visuals_ready"
             job.status = "done"
+            job.progress = 100
             job.finished_at = datetime.now(timezone.utc)
             await _log(
                 session, job,

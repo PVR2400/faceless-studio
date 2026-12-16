@@ -70,6 +70,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
             return
         job.status = "running"
         job.attempts += 1
+        job.progress = 0
         await session.commit()
         await _log(session, job, f"Voice job started (attempt {job.attempts})")
 
@@ -111,7 +112,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
             )
 
             storage = get_storage()
-            for scene in targets:
+            for _vi, scene in enumerate(targets):
                 await session.refresh(job)
                 if job.status == "cancelled":
                     await _log(session, job, "Stopped by user — keeping finished scenes")
@@ -132,6 +133,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 key = f"videos/{video.id}/audio/{scene.order:03d}.wav"
                 scene.audio_url = storage.put_bytes(key, wav, "audio/wav")
                 scene.audio_duration = wav_duration(wav)
+                job.progress = int((_vi + 1) / max(1, len(targets)) * 100)
                 await session.commit()
                 await _log(
                     session,
@@ -142,6 +144,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
 
             video.status = "voiced"
             job.status = "done"
+            job.progress = 100
             job.finished_at = datetime.now(timezone.utc)
             await _log(session, job, f"Done — {len(targets)} scene(s) voiced")
             await session.commit()

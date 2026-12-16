@@ -75,6 +75,7 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
             return
         job.status = "running"
         job.attempts += 1
+        job.progress = 0
         await session.commit()
         await _log(session, job, f"Visual job started (attempt {job.attempts})")
 
@@ -155,6 +156,7 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                     await session.commit()
                 if subs:
                     fetched += 1
+                    job.progress = int(fetched / max(1, len(targets)) * 100)
                     await _log(
                         session, job,
                         f"Scene {scene.order}: '{query}' -> {len(subs)} visual(s)",
