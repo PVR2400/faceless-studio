@@ -1485,52 +1485,104 @@ export default function VideoEditorPage() {
       </div>
 
       {tab === "script" ? (
-        <div className="space-y-3 rounded-lg border bg-white p-4 shadow-sm">
-          {savedMsg && <p className="text-sm text-green-600">{savedMsg}</p>}
-          <label className="block text-sm font-medium">Title</label>
-          <Input
-            value={dTitle}
-            onChange={(e) => {
-              scriptDirtyRef.current = true;
-              setDTitle(e.target.value);
-            }}
-            placeholder="Video title"
-          />
-          <label className="block text-sm font-medium">Description</label>
-          <textarea
-            className="w-full rounded-md border border-gray-300 p-2"
-            rows={3}
-            value={dDescription}
-            onChange={(e) => {
-              scriptDirtyRef.current = true;
-              setDDescription(e.target.value);
-            }}
-          />
-          <label className="block text-sm font-medium">Tags (comma-separated)</label>
-          <Input
-            value={dTags}
-            onChange={(e) => {
-              scriptDirtyRef.current = true;
-              setDTags(e.target.value);
-            }}
-            placeholder="telugu, documentary, isro"
-          />
-          <label className="block text-sm font-medium">Script</label>
-          <textarea
-            className="w-full rounded-md border border-gray-300 p-2"
-            rows={12}
-            value={dScript}
-            onChange={(e) => {
-              scriptDirtyRef.current = true;
-              setDScript(e.target.value);
-            }}
-            placeholder={
-              video.status === "scripting" || video.status === "draft"
-                ? "Waiting for the script job…"
-                : ""
-            }
-          />
-          <Button onClick={saveScript}>Save script</Button>
+        <div className="space-y-4">
+          {/* Metadata card */}
+          <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <p className="text-sm font-extrabold uppercase tracking-wide text-slate-400">
+              🏷️ Title &amp; Metadata
+            </p>
+            {savedMsg && <p className="text-sm font-semibold text-green-600">{savedMsg}</p>}
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-sm font-semibold text-slate-700">Title</label>
+                <span className={`text-xs ${dTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                  {dTitle.length}/100
+                </span>
+              </div>
+              <Input
+                value={dTitle}
+                onChange={(e) => {
+                  scriptDirtyRef.current = true;
+                  setDTitle(e.target.value);
+                }}
+                placeholder="Video title"
+              />
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-sm font-semibold text-slate-700">Description</label>
+                <span className={`text-xs ${dDescription.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                  {dDescription.length}/5000
+                </span>
+              </div>
+              <textarea
+                className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-2.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                rows={4}
+                value={dDescription}
+                onChange={(e) => {
+                  scriptDirtyRef.current = true;
+                  setDDescription(e.target.value);
+                }}
+              />
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-sm font-semibold text-slate-700">Tags (comma-separated)</label>
+                <span
+                  className={`text-xs ${
+                    dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0) > 500
+                      ? "font-bold text-red-600"
+                      : "text-gray-400"
+                  }`}
+                >
+                  {dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0)}/500 chars
+                </span>
+              </div>
+              <Input
+                value={dTags}
+                onChange={(e) => {
+                  scriptDirtyRef.current = true;
+                  setDTags(e.target.value);
+                }}
+                placeholder="telugu, documentary, isro"
+              />
+            </div>
+          </div>
+
+          {/* Narration card */}
+          <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-extrabold uppercase tracking-wide text-slate-400">
+                📄 Narration Script
+              </p>
+              <p className="text-xs text-gray-400">
+                {dScript.trim() ? dScript.trim().split(/\s+/).length : 0} words · ≈{" "}
+                {fmtT((dScript.trim() ? dScript.trim().split(/\s+/).length : 0) / 2.17)}{" "}
+                spoken · {data.scenes.length} scenes
+              </p>
+            </div>
+            <textarea
+              className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              rows={14}
+              value={dScript}
+              onChange={(e) => {
+                scriptDirtyRef.current = true;
+                setDScript(e.target.value);
+              }}
+              placeholder={
+                video.status === "scripting" || video.status === "draft"
+                  ? "Waiting for the script job…"
+                  : ""
+              }
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={saveScript}>💾 Save script</Button>
+              <span className="text-xs text-gray-400">
+                Editing the script text here does not re-split scenes — regenerate the script
+                or edit scenes individually in the Scenes tab.
+              </span>
+            </div>
+          </div>
 
           <div className="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -2178,7 +2230,10 @@ export default function VideoEditorPage() {
               Video uses channel music, watermark &amp; ads · Finished steps are skipped automatically.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+            ⚙️ Bulk actions — apply to all scenes
+          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-sm">
             <label className="text-sm font-medium">Visual type for all scenes:</label>
             <select
               className="rounded-md border border-gray-300 p-1.5 text-sm"
@@ -2199,7 +2254,7 @@ export default function VideoEditorPage() {
               …then change any single scene with its own dropdown on its card.
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-gray-50 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-sm">
             <label className="text-sm font-medium">🎙 Voice for all scenes:</label>
             <select
               className="rounded-md border border-gray-300 p-1.5 text-sm"
@@ -2275,7 +2330,7 @@ export default function VideoEditorPage() {
               return (
                 <div
                   key={scene.id}
-                  className="rounded-lg border bg-white p-4 shadow-sm"
+                  className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:shadow-md"
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -2283,28 +2338,50 @@ export default function VideoEditorPage() {
                     if (f) uploadVisual(scene, f);
                   }}
                 >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium">Scene {scene.order}</span>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-extrabold text-white shadow-sm">
+                      {scene.order}
                     </span>
-                    <span className="text-sm text-gray-500">
-                      {scene.audio_url ? "🎧 voice ready" : "no voice yet"} ·{" "}
-                      {scene.visual_url ? "🖼 visual ready" : "no visual yet"}
+                    <span className="text-base font-extrabold text-slate-900">
+                      Scene {scene.order}
                     </span>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        scene.audio_url
+                          ? "bg-green-100 text-green-700"
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {scene.audio_url ? "🎧 Voice Ready" : "○ No voice"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        scene.visual_url
+                          ? "bg-green-100 text-green-700"
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {scene.visual_url ? "🖼 Visual Ready" : "○ No visual"}
+                    </span>
+                    {scene.audio_duration ? (
+                      <span className="ml-auto rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
+                        ⏱ {scene.audio_duration.toFixed(1)}s
+                      </span>
+                    ) : null}
                   </div>
                   {scene.visual_url &&
                     (scene.visual_type === "video" ? (
                       <video
                         controls
                         src={absUrl(scene.visual_url)}
-                        className="mb-2 w-full rounded"
+                        className="mb-2 w-full rounded-xl shadow-sm"
                       />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={absUrl(scene.visual_url)}
                         alt=""
-                        className="mb-2 w-full rounded"
+                        className="mb-2 w-full rounded-xl shadow-sm"
                       />
                     ))}
                   {scene.visual_url && (
@@ -2401,9 +2478,11 @@ export default function VideoEditorPage() {
                       </div>
                     </div>
                   )}
-                  <label className="block text-sm font-medium">Narration</label>
+                  <label className="mt-1 block text-xs font-bold uppercase tracking-wide text-slate-400">
+                    🎙 Narration
+                  </label>
                   <textarea
-                    className="w-full rounded-md border border-gray-300 p-2"
+                    className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-2.5 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     rows={3}
                     value={d.narration}
                     onChange={(e) =>
@@ -2499,8 +2578,8 @@ export default function VideoEditorPage() {
                     </button>
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-2">
-                    <label className="block text-sm font-medium">
-                      Visual prompt (English)
+                    <label className="block text-xs font-bold uppercase tracking-wide text-slate-400">
+                      🎨 Visual prompt (English)
                     </label>
                     <button
                       onClick={() => copyPrompt(scene.id, d.visual_prompt)}

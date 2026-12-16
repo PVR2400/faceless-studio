@@ -95,10 +95,40 @@ async def create_video_manual(payload: ManualVideoCreate, db: AsyncSession = Dep
     return v
 
 
+async def _youtube_url_map(db: AsyncSession, video_ids: list[int]) -> dict[int, str]:
+    if not video_ids:
+        return {}
+    from ..models import Publication
+
+    rows = (
+        await db.execute(
+            select(Publication)
+            .where(
+                Publication.video_id.in_(video_ids),
+                Publication.platform == "youtube",
+                Publication.status == "done",
+                Publication.url.is_not(None),
+            )
+            .order_by(Publication.created_at.desc())
+        )
+    ).scalars().all()
+    out: dict[int, str] = {}
+    for p in rows:
+        out.setdefault(p.video_id, p.url)  # newest first wins
+    return out
+
+
 @router.get("", response_model=list[VideoOut])
 async def list_videos(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Video).order_by(Video.created_at.desc()))
-    return list(result.scalars().all())
+    videos = list(result.scalars().all())
+    urls = await _youtube_url_map(db, [v.id for v in videos])
+    out = []
+    for v in videos:
+        vo = VideoOut.model_validate(v)
+        vo.youtube_url = urls.get(v.id)
+        out.append(vo)
+    return out
 
 
 @router.get("/{video_id}", response_model=dict)
@@ -113,8 +143,10 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         select(Job).where(Job.video_id == v.id).order_by(Job.created_at.desc()).limit(5)
     )
     jobs = list(jobs_result.scalars().all())
+    video_out = VideoOut.model_validate(v)
+    video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
     return {
-        "video": VideoOut.model_validate(v),
+        "video": video_out,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
