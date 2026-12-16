@@ -541,7 +541,7 @@ export default function ChannelsPage() {
 
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -584,7 +584,7 @@ export default function ChannelsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-          <div className="grid min-w-[980px] grid-cols-[3rem_7.5rem_minmax(240px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+          <div className="grid min-w-[900px] grid-cols-[3rem_7rem_minmax(220px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
             <span>S.No</span>
             <span>Date</span>
             <span>Channel Name</span>
@@ -596,7 +596,7 @@ export default function ChannelsPage() {
           </div>
           {channels.map((ch, i) => (
             <div key={ch.id} className="border-b border-gray-50 last:border-b-0">
-              <div className="grid min-w-[980px] grid-cols-[3rem_7.5rem_minmax(240px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
+              <div className="grid min-w-[900px] grid-cols-[3rem_7rem_minmax(220px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
                 <span className="font-semibold text-slate-400">{i + 1}</span>
                 <span className="whitespace-nowrap text-sm text-gray-500">{fmtDate(ch.created_at)}</span>
                 <div className="flex min-w-0 items-center gap-3">
@@ -612,7 +612,7 @@ export default function ChannelsPage() {
                     </p>
                   </div>
                 </div>
-                <span className="w-fit rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                <span className="w-fit whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
                   🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
                 </span>
                 <span className="w-fit whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
