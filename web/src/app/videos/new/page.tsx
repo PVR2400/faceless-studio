@@ -95,7 +95,9 @@ export default function NewVideoPage() {
       if (!res.ok) throw new Error(`API error ${res.status}`);
       const chs: Channel[] = await res.json();
       setChannels(chs);
-      if (chs.length > 0) setChannelId(String(chs[0].id));
+      const paramId = Number(new URLSearchParams(window.location.search).get("channel_id"));
+      if (paramId && chs.some((c) => c.id === paramId)) setChannelId(String(paramId));
+      else if (chs.length > 0) setChannelId(String(chs[0].id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load channels");
     } finally {

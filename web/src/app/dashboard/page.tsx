@@ -244,6 +244,12 @@ export default function DashboardPage() {
                     >
                       Voice & music settings →
                     </Link>
+                    <Link
+                      href={`/videos?channel_id=${ch.id}`}
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      🎬 Videos
+                    </Link>
                     <button
                       onClick={() =>
                         editingId === ch.id ? setEditingId(null) : startEdit(ch)
@@ -253,7 +259,7 @@ export default function DashboardPage() {
                       {editingId === ch.id ? "Cancel" : "✏️ Edit"}
                     </button>
                     <Link
-                      href="/videos/new"
+                      href={`/videos/new?channel_id=${ch.id}`}
                       className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
                     >
                       + New video

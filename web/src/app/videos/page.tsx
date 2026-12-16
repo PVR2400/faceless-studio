@@ -11,6 +11,7 @@ type Video = {
   status: string;
   title?: string | null;
   created_at?: string | null;
+  channel_id?: number;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -35,6 +36,19 @@ export default function VideosPage() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [channelFilter, setChannelFilter] = useState<number | null>(null);
+  const [channelNames, setChannelNames] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    const pid = Number(new URLSearchParams(window.location.search).get("channel_id"));
+    if (pid) setChannelFilter(pid);
+    fetch(`${API}/channels`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((chs: Array<{ id: number; name: string }>) =>
+        setChannelNames(Object.fromEntries(chs.map((c) => [c.id, c.name])))
+      )
+      .catch(() => setChannelNames({}));
+  }, []);
 
   useEffect(() => {
     fetch(`${API}/videos`)
@@ -60,6 +74,10 @@ export default function VideosPage() {
     }
   };
 
+  const visible = channelFilter
+    ? videos.filter((v) => v.channel_id === channelFilter)
+    : videos;
+
   return (
     <div className="mx-auto max-w-5xl p-6">
       <div className="mb-6 flex items-center justify-between">
@@ -80,22 +98,37 @@ export default function VideosPage() {
         </div>
       </div>
 
+      {channelFilter && (
+        <p className="mb-4 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">
+          📺 Channel: {channelNames[channelFilter] || `#${channelFilter}`}
+          <Link href={`/videos/new?channel_id=${channelFilter}`} className="ml-3 text-blue-600 underline">
+            + New video for this channel
+          </Link>
+          <Link href="/videos" className="ml-3 text-blue-600 underline">
+            Show all videos
+          </Link>
+        </p>
+      )}
+
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       {loading ? (
         <p>Loading…</p>
-      ) : videos.length === 0 ? (
+      ) : visible.length === 0 ? (
         <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
-          <p>No videos yet</p>
+          <p>{channelFilter ? "No videos under this channel yet" : "No videos yet"}</p>
           <p className="mt-2">
-            <Link href="/videos/new" className="text-blue-600 underline">
-              Create your first video
+            <Link
+              href={channelFilter ? `/videos/new?channel_id=${channelFilter}` : "/videos/new"}
+              className="text-blue-600 underline"
+            >
+              {channelFilter ? "Create a video for this channel" : "Create your first video"}
             </Link>
           </p>
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-white">
-          {videos.map((v) => (
+          {visible.map((v) => (
             <div
               key={v.id}
               className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-gray-50"
@@ -111,6 +144,11 @@ export default function VideosPage() {
                     {v.created_at
                       ? ` · ${new Date(v.created_at).toLocaleDateString()}`
                       : ""}
+                  </p>
+                  <p>
+                    <span className="mt-0.5 inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                      📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "No channel")}
+                    </span>
                   </p>
                 </div>
                 <span
