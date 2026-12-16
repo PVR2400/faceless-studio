@@ -274,3 +274,34 @@ def test_resolve_thumbnail_choice_defaults():
     assert _resolve_thumbnail_choice("none", True) == "none"  # explicit choice honored
     assert _resolve_thumbnail_choice("firstscene", False) == "firstscene"
     assert _resolve_thumbnail_choice("bogus", True) == "generated"
+
+
+def test_resumable_upload_honors_server_range_and_finalizes(tmp_path):
+    """308 with a Range ack must resume from Google's acknowledged offset,
+    then finalize with the empty */total PUT."""
+    video = tmp_path / "final.mp4"
+    payload = b"\x00" * 1000
+    video.write_bytes(payload)
+    puts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, headers={"Location": "https://upload.example/s"}, json={})
+        rng = request.headers.get("Content-Range", "")
+        puts.append((rng, len(request.content)))
+        if rng.startswith("bytes */"):
+            return httpx.Response(201, json={"id": "VIDOK"})
+        if rng.startswith("bytes 0-999/"):
+            # acknowledge only the first 500 bytes
+            return httpx.Response(308, headers={"Range": "bytes=0-499"})
+        return httpx.Response(308, headers={"Range": "bytes=0-999"})
+
+    result = asyncio.run(
+        youtube_pub.upload_video(
+            video, "tok", title="T", _transport=httpx.MockTransport(handler)
+        )
+    )
+    assert result["id"] == "VIDOK"
+    assert puts[0][0] == "bytes 0-999/1000"
+    assert puts[1][0] == "bytes 500-999/1000"  # resumed at acknowledged offset
+    assert puts[-1][0] == "bytes */1000"  # finalize handshake

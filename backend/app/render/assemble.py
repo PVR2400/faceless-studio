@@ -284,7 +284,8 @@ def _escape_drawtext(text: str) -> str:
 
 
 def build_watermark_filter(text: str, motion: bool = False) -> str:
-    """White bold watermark, bottom-right; motion drifts it across the bottom."""
+    """White bold watermark, top-right corner by default (clear of the player
+    controls and Shorts UI at the bottom); motion drifts it across the top."""
     font_part = ""
     for cand in _WATERMARK_FONT_CANDIDATES:
         if Path(cand).exists():
@@ -297,7 +298,7 @@ def build_watermark_filter(text: str, motion: bool = False) -> str:
         f"drawtext={font_part}text='{_escape_drawtext(text)}':fontsize=36:"
         f"fontcolor=white:borderw=2:bordercolor=black@0.6:"
         f"shadowcolor=black@0.6:shadowx=2:shadowy=2:alpha=0.92:"
-        f"x='{x_expr}':y='h-th-24'"
+        f"x='{x_expr}':y='24'"
     )
 
 

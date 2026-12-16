@@ -137,7 +137,7 @@ async def upload_video(
     description: str = "",
     tags: list[str] | None = None,
     privacy: str = "private",
-    category_id: str = "27",
+    category_id: str = "24",
     made_for_kids: bool = False,
     language: str = "",
     on_progress=None,
@@ -176,33 +176,79 @@ async def upload_video(
         if not session_url:
             raise RuntimeError("YouTube upload init did not return a session URL")
 
+        def _ack_end(resp: httpx.Response) -> int | None:
+            m = re.search(r"bytes=0-(\d+)", resp.headers.get("Range", ""))
+            return int(m.group(1)) if m else None
+
+        def _report(sent_now: int) -> None:
+            if on_progress:
+                try:
+                    on_progress(sent_now, total)
+                except Exception:
+                    pass
+
         sent = 0
         last: dict = {}
+        guard = 0
         with open(file_path, "rb") as fh:
             while True:
+                guard += 1
+                if guard > 2000:
+                    raise RuntimeError("YouTube upload did not converge (too many resume rounds)")
+                if sent >= total:
+                    # Finalize handshake: empty PUT with */total tells Google
+                    # to complete (200/201) or report where it actually stopped (308).
+                    r = await client.put(
+                        session_url,
+                        content=b"",
+                        headers={
+                            "Content-Length": "0",
+                            "Content-Range": f"bytes */{total}",
+                        },
+                    )
+                    if r.status_code in (200, 201):
+                        last = r.json() or {}
+                        break
+                    if r.status_code == 308:
+                        ack = _ack_end(r)
+                        if ack is not None and ack < sent:
+                            sent = ack + 1
+                            continue
+                    raise RuntimeError(f"YouTube upload finalize failed ({r.status_code}): {r.text[:300]}")
+                fh.seek(sent)
                 chunk = fh.read(_CHUNK)
                 if not chunk:
-                    break
+                    continue  # sent==total handled above; defensive
                 start = sent
                 end = sent + len(chunk) - 1
-                r = await client.put(
-                    session_url,
-                    content=chunk,
-                    headers={
-                        "Content-Length": str(len(chunk)),
-                        "Content-Range": f"bytes {start}-{end}/{total}",
-                    },
-                )
-                sent = end + 1
-                if on_progress:
+                r = None
+                last_exc: Exception | None = None
+                for _attempt in range(3):
                     try:
-                        on_progress(sent, total)
-                    except Exception:
-                        pass
+                        r = await client.put(
+                            session_url,
+                            content=chunk,
+                            headers={
+                                "Content-Length": str(len(chunk)),
+                                "Content-Range": f"bytes {start}-{end}/{total}",
+                            },
+                        )
+                        break
+                    except (httpx.TimeoutException, httpx.TransportError) as e:
+                        last_exc = e
+                        r = None
+                if r is None:
+                    raise RuntimeError(f"YouTube upload chunk failed after retries: {last_exc}")
                 if r.status_code in (200, 201):
+                    sent = end + 1
+                    _report(sent)
                     last = r.json() or {}
                     break
                 if r.status_code == 308:
+                    ack = _ack_end(r)
+                    # Resume from Google's acknowledged offset, not our assumption.
+                    sent = ack + 1 if ack is not None else end + 1
+                    _report(sent)
                     continue
                 raise RuntimeError(f"YouTube upload chunk failed ({r.status_code}): {r.text[:300]}")
         return last

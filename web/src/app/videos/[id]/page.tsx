@@ -701,7 +701,7 @@ export default function VideoEditorPage() {
   const [pDesc, setPDesc] = useState("");
   const [pTags, setPTags] = useState("");
   const [pKids, setPKids] = useState(false);
-  const [pCategory, setPCategory] = useState("27");
+  const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
   useEffect(() => {
@@ -1853,7 +1853,14 @@ export default function VideoEditorPage() {
             </div>
           )}
           <div className="mt-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
-            <h3 className="font-bold">🚀 Publish to YouTube</h3>
+            <h3 className="flex items-center justify-between font-bold">
+              <span>🚀 Publish to YouTube</span>
+              {ytConn && (
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-red-700 shadow-sm">
+                  📺 {ytConn.display_name || ytConn.external_id}
+                </span>
+              )}
+            </h3>
             {!video.final_url ? (
               <p className="mt-1 text-sm text-gray-500">
                 Generate the final video first — publishing uploads the 16:9 video only
@@ -1916,8 +1923,8 @@ export default function VideoEditorPage() {
                       className="rounded-md border border-gray-300 p-2 text-sm"
                       title="YouTube category"
                     >
-                      <option value="27">Education</option>
                       <option value="24">Entertainment</option>
+                      <option value="27">Education</option>
                       <option value="1">Film &amp; Animation</option>
                       <option value="22">People &amp; Blogs</option>
                       <option value="26">Howto &amp; Style</option>

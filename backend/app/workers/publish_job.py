@@ -191,9 +191,9 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except RuntimeError:
                     pass
 
-            _cat = str(opts.get("category_id") or "27")
+            _cat = str(opts.get("category_id") or "24")
             if not _cat.isdigit():
-                _cat = "27"
+                _cat = "24"
             result = await youtube_pub.upload_video(
                 local,
                 access,
