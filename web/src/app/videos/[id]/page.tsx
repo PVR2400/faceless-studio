@@ -161,6 +161,7 @@ export default function VideoEditorPage() {
             }>
           ).find((x) => x.id === detail.video.channel_id);
           setChannelMusicUrl(ch?.music_url ?? null);
+          setChannelName(ch?.name || "");
           setChannelDefaults({
             language: ch?.language, voice_id: ch?.voice_id,
             tts_model: ch?.tts_model, tts_pace: ch?.tts_pace,
@@ -496,6 +497,7 @@ export default function VideoEditorPage() {
     }
   };
   const [channelMusicUrl, setChannelMusicUrl] = useState<string | null>(null);
+  const [channelName, setChannelName] = useState("");
   const [channelDefaults, setChannelDefaults] = useState<{
     language?: string | null;
     voice_id?: string | null;
@@ -1400,67 +1402,83 @@ export default function VideoEditorPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-6">
-      <div className="mb-2 flex items-center justify-between">
-        <Link href="/videos" className="text-blue-600 underline">
-          ← Videos
-        </Link>
-        <div className="flex gap-2">
-          <button
-            onClick={regenerateScript}
-            className="rounded-md border px-4 py-2 hover:bg-gray-100"
-          >
-            Regenerate script
-          </button>
-          <button
-            onClick={removeVideo}
-            className="rounded-md border border-red-300 px-4 py-2 text-red-600 hover:bg-red-50"
-          >
-            Delete
-          </button>
-          <button
-            onClick={generateVoice}
-            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-          >
-            Generate voice
-          </button>
-          <button
-            onClick={openRenderModal}
-            className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-          >
-            🎬 Generate Video
-          </button>
+      {/* Header toolbar */}
+      <div className="mb-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <Link href="/videos" className="text-xs font-bold text-indigo-600 hover:underline">
+              ← All Videos
+            </Link>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-extrabold leading-snug text-slate-900">
+                {video.title || video.topic}
+              </h1>
+              <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
+              {renderProgress != null && video.status === "rendering" && (
+                <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-sm text-gray-500" title={video.topic}>
+              Topic: {video.topic}
+            </p>
+            {channelName && (
+              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                📺 {channelName}
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              onClick={regenerateScript}
+              className="rounded-lg border px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-gray-50"
+            >
+              ↺ Regenerate script
+            </button>
+            <button
+              onClick={removeVideo}
+              className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+            >
+              🗑 Delete
+            </button>
+            <button
+              onClick={generateVoice}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 hover:bg-blue-100"
+            >
+              🎙 Generate voice
+            </button>
+            <button
+              onClick={openRenderModal}
+              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 hover:opacity-90"
+            >
+              🎬 Generate Video
+            </button>
+          </div>
         </div>
-      </div>
-
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="text-2xl font-bold">{video.title || video.topic}</h1>
-        <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
-        {renderProgress != null && video.status === "rendering" && (
-          <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
-        )}
-      </div>
-      <p className="mb-6 text-gray-500">Topic: {video.topic}</p>
-
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
-
-      <div className="mb-4 flex gap-2">
-        {(["script", "scenes", "output"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`rounded-md px-4 py-2 ${
-              tab === t
-                ? "bg-blue-600 text-white"
-                : "border hover:bg-gray-100"
-            }`}
-          >
-            {t === "script"
-              ? "Script"
-              : t === "scenes"
-                ? `Scenes (${data.scenes.length})`
-                : "Output"}
-          </button>
-        ))}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-slate-50 p-1">
+            {(["script", "scenes", "output"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${
+                  tab === t
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "text-slate-500 hover:bg-white hover:text-slate-800"
+                }`}
+              >
+                {t === "script"
+                  ? "📄 Script"
+                  : t === "scenes"
+                    ? `🎬 Scenes (${data.scenes.length})`
+                    : "📤 Output"}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-gray-400">
+            {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals ready
+          </span>
+        </div>
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       </div>
 
       {tab === "script" ? (
@@ -2067,46 +2085,6 @@ export default function VideoEditorPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">
-              {data.scenes.filter((s) => s.visual_url).length}/
-              {data.scenes.length} visuals ready
-              {estBulkImages > 0 && (
-                <span className="ml-2 text-xs font-semibold text-indigo-600">
-                  Generate all ≈ {estBulkImages} images (new visual every ~{segSeconds}s)
-                </span>
-              )}
-            </p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                onClick={splitAllBeats}
-                disabled={splittingAll}
-                title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). If beats are already saved, you'll be asked before overwriting them."
-                className="rounded-md border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-              >
-                {splittingAll ? "Splitting…" : "▦ Split all scenes into visual beats"}
-              </button>
-              <button
-                onClick={fetchAllVisuals}
-                className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-              >
-                Fetch all visuals
-              </button>
-              <button
-                onClick={generateAllVisuals}
-                className="rounded-md border px-4 py-2 hover:bg-gray-100"
-                title="Generate missing visuals with AI (fal.ai) — respects each scene's Image/Video choice"
-              >
-                Generate all (AI)
-              </button>
-              <button
-                onClick={() => addSceneAfter(undefined)}
-                className="rounded-md border px-4 py-2 hover:bg-gray-100"
-              >
-                ➕ Add scene at end
-              </button>
-            </div>
-          </div>
           {bulkMsg && (
             <p className="text-xs font-semibold text-indigo-700">{bulkMsg}</p>
           )}
@@ -2209,10 +2187,50 @@ export default function VideoEditorPage() {
               Video uses channel music, watermark &amp; ads · Finished steps are skipped automatically.
             </p>
           </div>
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-            ⚙️ Bulk actions — apply to all scenes
-          </p>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-sm">
+          <div className="space-y-2.5 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                ⚙️ Bulk actions — apply to all scenes
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={splitAllBeats}
+                  disabled={splittingAll}
+                  title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). If beats are already saved, you'll be asked before overwriting them."
+                  className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                >
+                  {splittingAll ? "Splitting…" : "▦ Split all scenes into visual beats"}
+                </button>
+                <button
+                  onClick={fetchAllVisuals}
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+                >
+                  Fetch all visuals
+                </button>
+                <button
+                  onClick={generateAllVisuals}
+                  className="rounded-lg border px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-gray-50"
+                  title="Generate missing visuals with AI — respects each scene's Image/Video choice"
+                >
+                  Generate all (AI)
+                </button>
+                <button
+                  onClick={() => addSceneAfter(undefined)}
+                  className="rounded-lg border px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-gray-50"
+                >
+                  ➕ Add scene at end
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-gray-400">
+              {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals ready
+              {estBulkImages > 0 && (
+                <span className="ml-1 font-semibold text-indigo-600">
+                  · Generate all ≈ {estBulkImages} images (new visual every ~{segSeconds}s)
+                </span>
+              )}
+            </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
             <label className="text-sm font-medium">Visual type for all scenes:</label>
             <select
               className="rounded-md border border-gray-300 p-1.5 text-sm"
@@ -2233,7 +2251,7 @@ export default function VideoEditorPage() {
               …then change any single scene with its own dropdown on its card.
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
             <label className="text-sm font-medium">🎙 Voice for all scenes:</label>
             <select
               className="rounded-md border border-gray-300 p-1.5 text-sm"
@@ -2293,6 +2311,7 @@ export default function VideoEditorPage() {
             <span className="text-xs text-gray-400">
               Multi-speaker: then override individual scenes below (dialogue, guests, characters).
             </span>
+          </div>
           </div>
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
