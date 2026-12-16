@@ -251,3 +251,14 @@ def test_upload_sanitizes_metadata(tmp_path):
     assert sum(len(t) + 2 for t in body["snippet"]["tags"]) <= 500
     assert body["status"]["madeForKids"] is True
     assert body["snippet"]["defaultLanguage"] == "te"
+
+
+def test_openai_retired_model_mapping():
+    from app.services.openai_images import resolve_model
+
+    assert resolve_model("gpt-image-1-mini") == "gpt-image-2.6-flare"
+    assert resolve_model("gpt-image-1") == "gpt-image-2.5-sunburst"
+    assert resolve_model("dall-e-3") == "gpt-image-2.6-flare"
+    assert resolve_model("gpt-image-2.6-flare") == "gpt-image-2.6-flare"
+    assert resolve_model("") == "gpt-image-2.6-flare"
+    assert resolve_model(None) == "gpt-image-2.6-flare"

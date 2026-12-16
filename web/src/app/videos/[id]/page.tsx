@@ -871,6 +871,8 @@ export default function VideoEditorPage() {
   const wizVoiceDone = wizScenesDone && !!data && data.scenes.every((s) => s.audio_url);
   const wizVisualDone = wizScenesDone && !!data && data.scenes.every((s) => s.visual_url);
   const wizRenderDone = !!data?.video.final_url;
+  const wizPartial =
+    wizScenesDone && !(wizVoiceDone && wizVisualDone && wizRenderDone);
 
   const pollJobWizard = async (jobId: number, label: string) => {
     const deadline = Date.now() + 1000 * 60 * 120;
@@ -1995,7 +1997,7 @@ export default function VideoEditorPage() {
                     onClick={runPipeline}
                     className="rounded-md bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow hover:opacity-90"
                   >
-                    ▶ Run all steps
+                    {wizPartial ? "▶ Resume — run remaining steps" : "▶ Run all steps"}
                   </button>
                 )}
               </div>

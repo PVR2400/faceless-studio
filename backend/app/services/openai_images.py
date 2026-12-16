@@ -19,6 +19,23 @@ import httpx
 
 from ..config import settings
 
+# Retired model IDs (OpenAI shut down gpt-image-1-mini / gpt-image-1 /
+# dall-e-* in 2026; requests fail with "model does not exist"). Map stale
+# configured names to current successors so old Railway env values keep working.
+RETIRED_MODEL_MAP = {
+    "gpt-image-1-mini": "gpt-image-2.6-flare",
+    "gpt-image-1.5": "gpt-image-2.6-flare",
+    "chatgpt-image-latest": "gpt-image-2.6-flare",
+    "gpt-image-1": "gpt-image-2.5-sunburst",
+    "dall-e-3": "gpt-image-2.6-flare",
+    "dall-e-2": "gpt-image-2.6-flare",
+}
+
+
+def resolve_model(name: str | None) -> str:
+    n = (name or "").strip()
+    return RETIRED_MODEL_MAP.get(n, n or "gpt-image-2.6-flare")
+
 
 async def generate_image(
     prompt: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None
@@ -30,7 +47,7 @@ async def generate_image(
             "OPENAI_API_KEY is not set (get one at https://platform.openai.com/api-keys)"
         )
     payload = {
-        "model": settings.OPENAI_IMAGE_MODEL or "gpt-image-1-mini",
+        "model": resolve_model(settings.OPENAI_IMAGE_MODEL),
         "prompt": prompt,
         "size": settings.OPENAI_IMAGE_SIZE or "1536x1024",
         "quality": settings.OPENAI_IMAGE_QUALITY or "medium",

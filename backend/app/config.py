@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     FAL_VIDEO_MODEL: str = Field(default="fal-ai/minimax/video-01")
     IMAGE_PROVIDER: str = Field(default="fal")  # fal | gemini | pollinations | openai | auto (fal>openai>gemini>pollinations fallback chain)
     OPENAI_API_KEY: str = Field(default="")
-    OPENAI_IMAGE_MODEL: str = Field(default="gpt-image-1-mini")  # or gpt-image-1 (ChatGPT quality)
+    OPENAI_IMAGE_MODEL: str = Field(default="gpt-image-2.6-flare")  # mini successor (gpt-image-1-mini retired Dec 2026); retired names auto-map in openai_images
     OPENAI_IMAGE_QUALITY: str = Field(default="medium")  # low | medium | high | auto
     OPENAI_IMAGE_SIZE: str = Field(default="1536x1024")
     GEMINI_API_KEY: str = Field(default="")

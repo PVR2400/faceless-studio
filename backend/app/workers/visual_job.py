@@ -25,6 +25,14 @@ from app.storage import get_storage
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
 
 
+def _existing_subs(scene) -> list[dict]:
+    try:
+        raw = json.loads(scene.sub_visuals or "[]")
+        return [x for x in raw if isinstance(x, dict) and x.get("url")] if isinstance(raw, list) else []
+    except Exception:
+        return []
+
+
 def run_visual_job(job_id: int, scene_id: int | None = None) -> None:
     asyncio.run(_run_visual_job(job_id, scene_id))
 
@@ -98,14 +106,29 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
             return
 
         try:
-            targets = [
-                s
-                for s in video.scenes
-                if not s.visual_url and (scene_id is None or s.id == scene_id)
-            ]
-            await _log(session, job, f"Fetching stock photos for {len(targets)} scene(s)…")
             channel = await session.get(Channel, video.channel_id)
             seg = float(getattr(channel, "visual_segment_seconds", None) or 5.0)
+
+            def _stock_plans(s):
+                q = s.image_keywords or derive_query(s.visual_prompt or "")
+                if not q.strip():
+                    return []
+                dur = estimate_duration_seconds(s.narration or "", s.audio_duration)
+                return saved_beats(getattr(s, "visual_beats", None)) or plan_sub_visuals(
+                    q, s.narration or "", dur, seg
+                )
+
+            # Resume-aware targets: missing visuals OR incomplete beat sets.
+            targets = []
+            for s in video.scenes:
+                if scene_id is not None and s.id != scene_id:
+                    continue
+                if not s.visual_url:
+                    targets.append(s)
+                    continue
+                if len(_existing_subs(s)) < len(_stock_plans(s)):
+                    targets.append(s)
+            await _log(session, job, f"Fetching stock photos for {len(targets)} scene(s)…")
             storage = get_storage()
             fetched = 0
             failures: list[str] = []
@@ -127,12 +150,20 @@ async def _run_visual_job(job_id: int, scene_id: int | None = None) -> None:
                 _saved = saved_beats(getattr(scene, "visual_beats", None))
                 plans = _saved or plan_sub_visuals(query, scene.narration or "", duration, seg)
                 variants = query_variants(query)
+                existing = _existing_subs(scene)
                 subs: list[dict] = []
                 for bi, plan in enumerate(plans):
                     if _saved:
                         beat_query = derive_query(plan["prompt"]) or query
                     else:
                         beat_query = variants[bi % len(variants)] if variants else query
+                    if (
+                        bi < len(existing)
+                        and existing[bi].get("prompt") == beat_query
+                        and existing[bi].get("url")
+                    ):
+                        subs.append(existing[bi])
+                        continue
                     got = await fetch_photo_bytes(beat_query)
                     if got is None:
                         if bi == 0:
