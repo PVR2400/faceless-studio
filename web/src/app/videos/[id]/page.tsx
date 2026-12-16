@@ -851,7 +851,21 @@ export default function VideoEditorPage() {
   const [wizRunning, setWizRunning] = useState(false);
   const [wizStep, setWizStep] = useState<string | null>(null);
   const [wizMsg, setWizMsg] = useState<string | null>(null);
+  const [wizTimes, setWizTimes] = useState<Record<string, number>>({});
+  const [wizElapsed, setWizElapsed] = useState(0);
   const wizStopRef = useRef(false);
+  const fmtStepDur = (s: number) => {
+    const sec = Math.round(s);
+    return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
+  };
+  useEffect(() => {
+    if (!wizRunning) {
+      setWizElapsed(0);
+      return;
+    }
+    const t = setInterval(() => setWizElapsed((e) => e + 1), 1000);
+    return () => clearInterval(t);
+  }, [wizRunning, wizStep]);
 
   const wizScenesDone = (data?.scenes.length || 0) > 0;
   const wizVoiceDone = wizScenesDone && !!data && data.scenes.every((s) => s.audio_url);
@@ -882,7 +896,14 @@ export default function VideoEditorPage() {
     wizStopRef.current = false;
     setWizRunning(true);
     setWizMsg(null);
+    setWizTimes({});
     setError(null);
+    const pipeStart = Date.now();
+    let stepStart = Date.now();
+    const finishStep = (key: string) => {
+      setWizTimes((prev) => ({ ...prev, [key]: (Date.now() - stepStart) / 1000 }));
+      stepStart = Date.now();
+    };
     try {
       setWizStep("scenes");
       if (!data.scenes.some((s) => !s.audio_url)) {
@@ -894,6 +915,7 @@ export default function VideoEditorPage() {
         const { job_id } = await res.json();
         setWizMsg("🎙 Generating voices (channel voice/model/pace applied)…");
         await pollJobWizard(job_id, "Voice generation");
+        finishStep("voice");
         await load();
       }
       const fresh = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
@@ -911,6 +933,7 @@ export default function VideoEditorPage() {
             : "📸 Fetching stock photos (free)…"
         );
         await pollJobWizard(job_id, "Visual generation");
+        finishStep("visual");
         await load();
       }
       setWizStep("render");
@@ -926,8 +949,11 @@ export default function VideoEditorPage() {
       );
       if (rj) await pollJobWizard(rj.id, "Video generation");
       else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
+      finishStep("render");
       await load();
-      setWizMsg("✓ Pipeline complete — final video + social shots are ready in the Output tab");
+      setWizMsg(
+        `✓ Pipeline complete in ${fmtStepDur((Date.now() - pipeStart) / 1000)} — final video + social shots are ready in the Output tab`
+      );
     } catch (e) {
       setWizMsg(`⏹ ${e instanceof Error ? e.message : "Pipeline stopped"}`);
     } finally {
@@ -1994,7 +2020,14 @@ export default function VideoEditorPage() {
                   <p className="font-semibold">
                     {st.done ? "✅" : wizStep === st.key ? "⏳" : "○"} {st.label}
                   </p>
-                  <p className="text-xs text-gray-500">{st.sub}</p>
+                  <p className="text-xs text-gray-500">
+                    {st.sub}
+                    {wizTimes[st.key] != null
+                      ? ` · took ${fmtStepDur(wizTimes[st.key])}`
+                      : wizStep === st.key
+                        ? ` · running ${fmtStepDur(wizElapsed)}`
+                        : ""}
+                  </p>
                 </div>
               ))}
             </div>
