@@ -19,6 +19,18 @@ type Video = {
 
 type ChannelLite = { id: number; name: string };
 
+function fmtDate(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(undefined, {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function VideosPage() {
   const router = useRouter();
   const [videos, setVideos] = useState<Video[]>([]);
@@ -114,33 +126,51 @@ export default function VideosPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-          {visible.map((v) => (
-            <div
-              key={v.id}
-              onClick={() => router.push(`/videos/${v.id}`)}
-              className="flex cursor-pointer items-center gap-3 border-b border-gray-50 px-4 py-3.5 transition last:border-b-0 hover:bg-indigo-50/50"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-slate-800" title={v.title || v.topic}>
-                  {v.title || v.topic}
-                </p>
-                <p className="truncate text-sm text-gray-500" title={v.topic}>
-                  {v.topic}
-                  {v.created_at
-                    ? ` · ${new Date(v.created_at).toLocaleDateString()}`
-                    : ""}
-                </p>
-                <p className="mt-1">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
-                    📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
-                  </span>
-                </p>
-              </div>
-              <StatusPill status={v.status} youtubeUrl={v.youtube_url} />
-              <span className="text-lg text-gray-300">›</span>
-            </div>
-          ))}
+        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
+          <table className="min-w-[900px] text-sm">
+            <thead>
+              <tr className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                <th className="px-4 py-3">S.No</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Title</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((v, i) => (
+                <tr
+                  key={v.id}
+                  onClick={() => router.push(`/videos/${v.id}`)}
+                  className="cursor-pointer border-t border-gray-100 transition hover:bg-indigo-50/50"
+                >
+                  <td className="px-4 py-3.5 font-semibold text-slate-400">{i + 1}</td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-gray-500">
+                    {fmtDate(v.created_at)}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <p className="whitespace-nowrap font-semibold text-slate-800" title={v.title || v.topic}>
+                      {v.title || v.topic}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                        📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
+                      </span>
+                      {v.title && v.topic !== v.title && (
+                        <span className="max-w-md truncate text-xs text-gray-400" title={v.topic}>
+                          {v.topic}
+                        </span>
+                      )}
+                    </p>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5">
+                    <StatusPill status={v.status} youtubeUrl={v.youtube_url} />
+                  </td>
+                  <td className="px-4 py-3.5 text-lg text-gray-300">›</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

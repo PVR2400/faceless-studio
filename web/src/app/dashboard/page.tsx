@@ -203,8 +203,7 @@ export default function DashboardPage() {
                 <tr className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400">
                   <th className="px-4 py-3">S.No</th>
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Video Name</th>
-                  <th className="px-4 py-3">Channel</th>
+                  <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -224,16 +223,16 @@ export default function DashboardPage() {
                       <p className="whitespace-nowrap font-semibold text-slate-800" title={v.title || v.topic}>
                         {v.title || v.topic}
                       </p>
-                      {v.title && v.topic !== v.title && (
-                        <p className="whitespace-nowrap text-xs text-gray-400" title={v.topic}>
-                          {v.topic}
-                        </p>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
-                        📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
-                      </span>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                          📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
+                        </span>
+                        {v.title && v.topic !== v.title && (
+                          <span className="max-w-md truncate text-xs text-gray-400" title={v.topic}>
+                            {v.topic}
+                          </span>
+                        )}
+                      </p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span
