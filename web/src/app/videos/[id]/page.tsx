@@ -1440,6 +1440,52 @@ export default function VideoEditorPage() {
   })();
   const savedAdItems = legacyToItems(video);
 
+  // Thumbnail preview + generator, shown inside the Publish card right above the
+  // publish button (and on its own when publishing isn't available yet).
+  const thumbTools = (
+    <div className="flex flex-wrap items-start gap-4">
+      {video.thumbnail_url && (
+        <div className="shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={absUrl(video.thumbnail_url)}
+            alt="Thumbnail"
+            className="w-64 rounded-lg shadow"
+          />
+          <a
+            href={absUrl(video.thumbnail_url)}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-block text-xs text-blue-600 underline"
+          >
+            Open full size
+          </a>
+        </div>
+      )}
+      <div className="min-w-64 flex-1 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+            placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
+            value={thumbPrompt}
+            onChange={(e) => setThumbPrompt(e.target.value)}
+          />
+          <button
+            onClick={generateThumbnail}
+            disabled={thumbBusy}
+            className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+          >
+            {thumbBusy ? "Composing…" : video.thumbnail_url ? "✨ Regenerate" : "✨ Generate thumbnail"}
+          </button>
+        </div>
+        <p className="text-xs text-gray-400">
+          Bold title text over the base image, 1280×720 — generated automatically after
+          render if none exists.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="mx-auto w-full max-w-[1400px] p-6">
       {/* Header toolbar */}
@@ -1930,37 +1976,6 @@ export default function VideoEditorPage() {
         </div>
       ) : tab === "publish" ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-            <p className="mb-2 text-sm font-extrabold text-slate-800">🖼️ Thumbnail</p>
-            {video.thumbnail_url && (
-              <div className="mb-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={absUrl(video.thumbnail_url)} alt="Thumbnail" className="w-full max-w-md rounded-lg shadow" />
-                <a href={absUrl(video.thumbnail_url)} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-blue-600 underline">
-                  Open full size
-                </a>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
-                value={thumbPrompt}
-                onChange={(e) => setThumbPrompt(e.target.value)}
-              />
-              <button
-                onClick={generateThumbnail}
-                disabled={thumbBusy}
-                className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-              >
-                {thumbBusy ? "Composing…" : "✨ Generate thumbnail"}
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Bold title text over the base image, 1280×720 — generated automatically after
-              render if none exists, and uploaded with your publish by default.
-            </p>
-          </div>
           <div className="rounded-xl border border-red-100 bg-red-50/40 p-4">
             <h3 className="flex items-center justify-between font-bold">
               <span>🚀 Publish to YouTube</span>
@@ -2016,24 +2031,32 @@ export default function VideoEditorPage() {
                       Overlong lists are trimmed automatically to YouTube&apos;s 500-char limit.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <select
-                      value={privacySel}
-                      onChange={(e) => {
-                        setPrivacySel(e.target.value);
-                        if (e.target.value === "schedule" && !pSchedule)
-                          setPSchedule(defaultScheduleSlot());
-                      }}
-                      className="rounded-md border border-gray-300 p-2 text-sm"
-                    >
-                      <option value="private">Private (only you)</option>
-                      <option value="unlisted">Unlisted</option>
-                      <option value="public">Public</option>
-                      <option value="schedule">🗓 Schedule (public later)</option>
-                    </select>
-                    {privacySel === "schedule" && (
-                      <label className="flex items-center gap-1.5 text-sm">
-                        <span className="font-medium">Goes public at</span>
+                  <div className="rounded-lg border border-blue-100 bg-white p-3">
+                    <p className="text-sm font-bold">When to publish</p>
+                    <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-gray-300 text-sm font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (privacySel === "schedule") setPrivacySel("private");
+                        }}
+                        className={`px-4 py-1.5 ${privacySel !== "schedule" ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                      >
+                        ▶ Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPrivacySel("schedule");
+                          if (!pSchedule) setPSchedule(defaultScheduleSlot());
+                        }}
+                        className={`border-l border-gray-300 px-4 py-1.5 ${privacySel === "schedule" ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                      >
+                        🗓 Schedule for later
+                      </button>
+                    </div>
+                    {privacySel === "schedule" ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">Goes public on YouTube at</span>
                         <input
                           type="datetime-local"
                           value={pSchedule}
@@ -2041,11 +2064,27 @@ export default function VideoEditorPage() {
                           onChange={(e) => setPSchedule(e.target.value)}
                           className="rounded-md border border-gray-300 p-1.5 text-sm"
                         />
-                        <span className="text-xs text-gray-400">
-                          your local time · uploads now as private
+                        <span className="text-xs text-gray-500">
+                          your local time · uploads now as private, YouTube makes it public
+                          then (at least 15 min ahead)
                         </span>
-                      </label>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">Visibility</span>
+                        <select
+                          value={privacySel}
+                          onChange={(e) => setPrivacySel(e.target.value)}
+                          className="rounded-md border border-gray-300 p-1.5 text-sm"
+                        >
+                          <option value="private">Private (only you)</option>
+                          <option value="unlisted">Unlisted</option>
+                          <option value="public">Public</option>
+                        </select>
+                      </div>
                     )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
                     <select
                       value={pCategory}
                       onChange={(e) => setPCategory(e.target.value)}
@@ -2135,8 +2174,10 @@ export default function VideoEditorPage() {
                       </p>
                     )}
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">Thumbnail</p>
+                  <div className="rounded-lg border border-fuchsia-100 bg-white p-3">
+                    <p className="text-sm font-bold">🖼️ Thumbnail</p>
+                    <div className="mt-2">{thumbTools}</div>
+                    <p className="mt-3 text-sm font-medium">Upload with this publish</p>
                     <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
                       {video.thumbnail_url && (
                         <label className="flex cursor-pointer items-center gap-1.5">
@@ -2153,10 +2194,6 @@ export default function VideoEditorPage() {
                         None (YouTube auto)
                       </label>
                     </div>
-                    {pThumb === "generated" && video.thumbnail_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={absUrl(video.thumbnail_url)} alt="" className="mt-2 h-20 rounded object-cover" />
-                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -2182,8 +2219,15 @@ export default function VideoEditorPage() {
                 YouTube not connected for this channel.{" "}
                 <Link href="/publish" className="font-semibold text-blue-600 underline">
                   Connect on the Publish page →
-                </Link>
+                </Link>{" "}
+                Once connected, the publish form (including scheduling) appears here.
               </p>
+            )}
+            {!(video.final_url && ytConn) && (
+              <div className="mt-3 rounded-lg border border-fuchsia-100 bg-white p-3">
+                <p className="mb-2 text-sm font-bold">🖼️ Thumbnail</p>
+                {thumbTools}
+              </div>
             )}
             {pubs.length > 0 && (
               <div className="mt-3 space-y-1.5">

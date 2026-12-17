@@ -16,6 +16,20 @@ def test_wrap_title():
     assert 1 < len(lines) <= 3
     assert all(len(l) <= 20 for l in lines)
     assert wrap_title("") == []
+    assert not lines[-1].endswith("…")  # fits in 3 lines -> no ellipsis
+    long = wrap_title("one two three four five six seven eight nine ten eleven twelve", per_line=8)
+    assert len(long) == 3 and long[-1].endswith("…")
+
+
+def test_thumbnail_title_ass_uses_script_font_and_escapes():
+    from app.services.thumbnail import build_title_ass, font_for_text
+
+    assert font_for_text("బ్లాక్ టైగర్") == "Noto Sans Telugu"
+    assert font_for_text("भारत") == "Noto Sans Devanagari"
+    assert font_for_text("Black Tiger") == "Noto Sans"
+    ass = build_title_ass(["బ్లాక్ {x}", "line\\2"], "Noto Sans Telugu")
+    assert "Style: Title,Noto Sans Telugu," in ass
+    assert "బ్లాక్ (x)\\Nline/2" in ass
 
 
 def test_strip_segment_and_motion_filter():

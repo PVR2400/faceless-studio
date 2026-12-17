@@ -1,4 +1,9 @@
-"""Thumbnail composition: base image + bold title overlay via FFmpeg drawtext."""
+"""Thumbnail composition: base image + bold title overlay.
+
+The title is drawn with ffmpeg's `ass` filter and shaping=complex (libass +
+HarfBuzz). The plain drawtext filter in Debian's ffmpeg has no complex-script
+shaping, so Telugu/Indic vowel signs and conjuncts came out broken.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -6,13 +11,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from ..render.assemble import _WATERMARK_FONT_CANDIDATES, _escape_drawtext
 from .image_gen import generate_image_any
+from .subtitles import _ass_text
 
-_FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf",
-    *_WATERMARK_FONT_CANDIDATES,
-]
+W, H = 1280, 720
 
 
 async def generate_base_image(prompt: str) -> bytes:
@@ -34,46 +36,75 @@ def wrap_title(title: str, per_line: int = 16, max_lines: int = 3) -> list[str]:
             cur = w
         else:
             cur = trial
-        if len(lines) >= max_lines:
-            break
-    if cur and len(lines) < max_lines:
+    if cur:
         lines.append(cur)
-    if len(lines) == max_lines and cur:
+    if len(lines) > max_lines:  # only mark truncation when words were dropped
+        lines = lines[:max_lines]
         lines[-1] = lines[-1].rstrip("…") + "…"
-    return lines[:max_lines]
+    return lines
 
 
-def _fontfile_arg() -> str:
-    for cand in _FONT_CANDIDATES:
-        if Path(cand).exists():
-            return f"fontfile={cand}:"
-    return ""
+def font_for_text(text: str) -> str:
+    """Installed Noto family matching the title's script (fonts-noto-core)."""
+    for ch in text:
+        cp = ord(ch)
+        if 0x0C00 <= cp <= 0x0C7F:
+            return "Noto Sans Telugu"
+        if 0x0900 <= cp <= 0x097F:
+            return "Noto Sans Devanagari"
+        if 0x0B80 <= cp <= 0x0BFF:
+            return "Noto Sans Tamil"
+    return "Noto Sans"
+
+
+def build_title_ass(lines: list[str], font: str) -> str:
+    # libass sizes by line height (incl. the tall Indic ascent/descent), so these
+    # are larger than the old drawtext em-sizes to keep the same visual weight.
+    size = 108 if len(lines) <= 2 else 92
+    # Colours are &HAABBGGRR: yellow text, ~70% opaque black outline + shadow.
+    style = (
+        f"Style: Title,{font},{size},&H0000FFFF,&H0000FFFF,&H4D000000,&H4D000000,"
+        "-1,0,0,0,100,100,0,0,1,4,4,5,40,40,40,1"
+    )
+    text = _ass_text("\n".join(lines))
+    return "\n".join([
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {W}",
+        f"PlayResY: {H}",
+        "WrapStyle: 2",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        style,
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        f"Dialogue: 0,0:00:00.00,0:00:10.00,Title,,0,0,0,,{{\\pos({W // 2},{int(H * 0.58)})}}{text}",
+        "",
+    ])
 
 
 def _compose_sync(base_bytes: bytes, title: str) -> bytes:
     lines = wrap_title(title)
     if not lines:
         raise ValueError("title is empty")
-    font = _fontfile_arg()
-    font_size = 78 if len(lines) <= 2 else 64
-    block_h = len(lines) * (font_size + 24)
-    start_y = max(40, int(720 * 0.58 - block_h / 2))
-    filters = ["scale=1280:720:force_original_aspect_ratio=increase", "crop=1280:720"]
-    for i, line in enumerate(lines):
-        y = start_y + i * (font_size + 24)
-        filters.append(
-            f"drawtext={font}text='{_escape_drawtext(line)}':fontsize={font_size}:"
-            f"fontcolor=yellow:borderw=3:bordercolor=black@0.7:"
-            f"shadowcolor=black@0.7:shadowx=3:shadowy=3:"
-            f"x=(w-text_w)/2:y={y}"
-        )
-    filters.append("format=yuv420p")
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "base.img"
         dst = Path(td) / "thumb.jpg"
+        ass = Path(td) / "title.ass"
         src.write_bytes(base_bytes)
+        ass.write_text(build_title_ass(lines, font_for_text(title)), encoding="utf-8")
+        ass_path = ass.as_posix().replace(":", "\\:")
+        vf = (
+            f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"ass='{ass_path}':shaping=complex,format=yuv420p"
+        )
         r = subprocess.run(
-            ["ffmpeg", "-y", "-i", str(src), "-vf", ",".join(filters),
+            ["ffmpeg", "-y", "-i", str(src), "-vf", vf,
              "-frames:v", "1", "-q:v", "3", str(dst)],
             capture_output=True, text=True, timeout=180,
         )
