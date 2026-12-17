@@ -324,6 +324,89 @@ def test_finish_returns_clean_master_with_overlays(tmp_path):
     assert Path(result["clean"]).stat().st_size > 1000
 
 
+def test_text_layer_keeps_drawtext_for_latin_and_sprites_indic(tmp_path):
+    import shutil
+
+    from app.render.assemble import (
+        build_ticker_filter,
+        build_watermark_filter,
+        needs_shaping,
+        text_layer,
+    )
+
+    assert not needs_shaping("Subscribe now 7 PM")
+    assert needs_shaping("తెలుగు")
+    assert needs_shaping("हिंदी")
+    # Latin text: unchanged drawtext filter, no extra source
+    assert text_layer("ticker", "Subscribe", "bottom", tmp_path, "a") == (
+        [], build_ticker_filter("Subscribe", "bottom"))
+    assert text_layer("watermark", "Brand", "", tmp_path, "w", motion=True) == (
+        [], build_watermark_filter("Brand", True))
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not available")
+    pre, flt = text_layer("ticker", "సబ్‌స్క్రైబ్ చేయండి", "bottom", tmp_path, "t0")
+    assert len(pre) == 1 and pre[0].startswith("movie=") and pre[0].endswith("[tx_t0]")
+    assert flt.startswith("[tx_t0]overlay=") and "W-mod(t*150,W+w)" in flt and "H-h-64" in flt
+    assert (tmp_path / "text_t0.png").stat().st_size > 500
+
+
+def test_text_sprite_is_tight_and_transparent(tmp_path):
+    import shutil
+    import subprocess
+
+    from app.render.assemble import render_text_sprite
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not available")
+    png = tmp_path / "wm.png"
+    w, h = render_text_sprite("తెలుగు డాక్స్", "watermark", png)
+    assert 60 < w < 600 and 20 < h < 120
+    # corner pixel of a watermark (no box) is fully transparent
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", str(png), "-vf", "crop=1:1:0:0",
+         "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+        capture_output=True, check=True,
+    ).stdout
+    assert len(raw) == 4 and raw[3] < 16
+
+
+def test_finish_with_telugu_watermark_and_ads(tmp_path):
+    """Real assemble: Indic watermark + ticker + banner go through shaped sprites."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    from app.render.assemble import assemble
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg not available")
+    proj = tmp_path / "proj"
+    (proj / "visuals").mkdir(parents=True)
+    (proj / "audio").mkdir(parents=True)
+    subprocess_png = proj / "visuals" / "001.png"
+    import subprocess
+
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "color=c=0x2a6f97:s=320x180", "-frames:v", "1", str(subprocess_png)],
+                   check=True)
+    (proj / "audio" / "001.wav").write_bytes(make_wav_bytes())
+    (proj / "scenes.json").write_text(json.dumps(
+        [{"id": 1, "visual": "visuals/001.png", "audio": "audio/001.wav", "motion": "zoom_in"}]
+    ))
+    result = assemble(
+        project_dir=str(proj),
+        watermark_text="తెలుగు డాక్స్",
+        watermark_motion=True,
+        overlay_items=[
+            {"kind": "scroll", "text": "సబ్‌స్క్రైబ్ చేయండి", "seconds": 1},
+            {"kind": "text", "text": "బ్లాక్ టైగర్", "seconds": 1, "position": "top"},
+        ],
+    )
+    assert Path(result["final"]).stat().st_size > 1000
+    assert result.get("clean") and Path(result["clean"]).exists()
+
+
 def make_wav_bytes():
     import io
     import math

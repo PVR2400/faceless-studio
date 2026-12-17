@@ -348,6 +348,189 @@ def build_scorebug_filter(text: str, position: str = "top-left") -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# Indic text overlays.
+#
+# drawtext in the production (Debian) ffmpeg has no complex-script shaping, so
+# Telugu/Hindi/Tamil vowel signs and conjuncts come out broken. Text that
+# needs shaping is instead rendered ONCE to a transparent PNG with libass
+# (shaping=complex) and laid over the video with the overlay filter, using the
+# same positions/motion/enable windows as the drawtext versions.
+# ---------------------------------------------------------------------------
+
+def needs_shaping(text: str) -> bool:
+    """True for Indic scripts (Devanagari..Sinhala) that drawtext can't shape."""
+    return any(0x0900 <= ord(ch) <= 0x0DFF for ch in text or "")
+
+
+def _script_font(text: str) -> str:
+    for ch in text:
+        cp = ord(ch)
+        if 0x0C00 <= cp <= 0x0C7F:
+            return "Noto Sans Telugu"
+        if 0x0900 <= cp <= 0x097F:
+            return "Noto Sans Devanagari"
+        if 0x0B80 <= cp <= 0x0BFF:
+            return "Noto Sans Tamil"
+        if 0x0C80 <= cp <= 0x0CFF:
+            return "Noto Sans Kannada"
+        if 0x0D00 <= cp <= 0x0D7F:
+            return "Noto Sans Malayalam"
+        if 0x0980 <= cp <= 0x09FF:
+            return "Noto Sans Bengali"
+    return "Noto Sans"
+
+
+# drawtext em-size -> libass size: libass sizes by line height, which for Noto
+# (and especially the tall Indic faces) is ~1.4x the em-size.
+_LIBASS_SCALE = 1.4
+
+# kind -> (drawtext size, text opacity, box?, outline/box opacity, outline px, shadow px)
+_TEXT_STYLES = {
+    "watermark": (36, 0.92, False, 0.6, 2, 2),
+    "ticker": (34, 0.95, True, 0.55, 12, 0),
+    "static": (40, 0.95, True, 0.55, 12, 0),
+    "scorebug": (30, 0.95, True, 0.65, 10, 0),
+}
+
+
+def _ass_colour(bgr: str, opacity: float) -> str:
+    alpha = round(255 * (1.0 - max(0.0, min(opacity, 1.0))))
+    return f"&H{alpha:02X}{bgr}"
+
+
+def _sprite_ass(text: str, kind: str, cw: int, ch: int, pad: int, mask: bool) -> str:
+    size, t_op, box, o_op, outline, shadow = _TEXT_STYLES[kind]
+    # The mask pass draws everything white (alpha kept) -> becomes the alpha plane.
+    fg = "FFFFFF"
+    edge = "FFFFFF" if mask else "000000"
+    primary = _ass_colour(fg, t_op)
+    edge_c = _ass_colour(edge, o_op * t_op)
+    if box:
+        # BorderStyle 4 (libass): ONE background box for the whole line in
+        # BackColour, padded by Outline. (Style 3 boxes each glyph, leaving
+        # notches under stacked Indic conjuncts.) Glyph outline made invisible.
+        outline_c, back_c, border_style = "&HFF000000", edge_c, 4
+    else:
+        outline_c, back_c, border_style = edge_c, edge_c, 1
+    style = (
+        f"Style: S,{_script_font(text)},{round(size * _LIBASS_SCALE)},{primary},{primary},"
+        f"{outline_c},{back_c},-1,0,0,0,100,100,0,0,{border_style},{outline},{shadow},"
+        "7,0,0,0,1"
+    )
+    safe = text.replace("\n", " ").strip().replace("\\", "/").replace("{", "(").replace("}", ")")
+    return "\n".join([
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {cw}", f"PlayResY: {ch}",
+        "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        style, "", "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        f"Dialogue: 0,0:00:00.00,0:00:05.00,S,,0,0,0,,{{\\pos({pad},{pad})}}{safe}", "",
+    ])
+
+
+def _filter_path(p: Path) -> str:
+    return p.as_posix().replace(":", "\\:")
+
+
+def render_text_sprite(text: str, kind: str, out_png: Path) -> tuple[int, int]:
+    """Render shaped text (with its outline/box) to a tightly cropped RGBA PNG.
+
+    Two libass passes on black: a colour pass and an all-white mask pass whose
+    brightness becomes the alpha plane (works on any ffmpeg with libass,
+    independent of how the ass filter treats RGBA). Returns (width, height).
+    """
+    size = _TEXT_STYLES[kind][0] * _LIBASS_SCALE
+    pad = int(size) + 24
+    cw = min(16000, max(640, int(len(text) * size * 0.9) + 2 * pad))
+    cw += cw % 2
+    ch = int(size * 2.2) + 2 * pad
+    ch += ch % 2
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    col_ass = out_png.with_suffix(".c.ass")
+    mask_ass = out_png.with_suffix(".m.ass")
+    full = out_png.with_suffix(".full.png")
+    col_ass.write_text(_sprite_ass(text, kind, cw, ch, pad, mask=False), encoding="utf-8")
+    mask_ass.write_text(_sprite_ass(text, kind, cw, ch, pad, mask=True), encoding="utf-8")
+    src = f"color=c=black:s={cw}x{ch}:d=1,format=gbrp"
+    fg = (
+        f"{src},ass='{_filter_path(col_ass)}':shaping=complex[c];"
+        f"{src},ass='{_filter_path(mask_ass)}':shaping=complex,"
+        f"extractplanes=r,split[m1][m2];"
+        f"[c][m1]alphamerge,format=rgba[o]"
+    )
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-filter_complex", fg,
+         "-map", "[o]", "-frames:v", "1", str(full),
+         "-map", "[m2]", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True, stdin=subprocess.DEVNULL, timeout=120,
+    )
+    mask = r.stdout
+    if r.returncode != 0 or len(mask) < cw * ch:
+        raise RuntimeError(
+            f"text sprite render failed: {r.stderr.decode('utf-8', 'replace')[-600:]}"
+        )
+    # Tight bounding box of everything visibly drawn (alpha > 8).
+    squash = bytes(0 if v <= 8 else 255 for v in range(256))
+    x0, x1, y0, y1 = cw, -1, ch, -1
+    for y in range(ch):
+        row = mask[y * cw:(y + 1) * cw].translate(squash)
+        stripped = row.lstrip(b"\x00")
+        if not stripped:
+            continue
+        y0 = min(y0, y)
+        y1 = y
+        x0 = min(x0, cw - len(stripped))
+        x1 = max(x1, len(row.rstrip(b"\x00")) - 1)
+    if x1 < 0:
+        raise RuntimeError("text sprite rendered empty (font missing?)")
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(full),
+         "-vf", f"crop={w}:{h}:{x0}:{y0}", "-frames:v", "1", str(out_png)])
+    for p in (col_ass, mask_ass, full):
+        p.unlink(missing_ok=True)
+    return w, h
+
+
+def text_layer(kind: str, text: str, position: str, sprite_dir: Path, tag: str,
+               motion: bool = False) -> tuple[list[str], str]:
+    """(prelude filters, filter) for one text overlay.
+
+    Usage: filters += prelude; filters.append(f"[{cur}]{filter}:{enable}[{nxt}]").
+    Latin text keeps drawtext (prelude empty); Indic text becomes a shaped PNG
+    sprite loaded with movie= and placed by overlay with equivalent expressions.
+    """
+    if not needs_shaping(text):
+        if kind == "watermark":
+            return [], build_watermark_filter(text, motion)
+        if kind == "ticker":
+            return [], build_ticker_filter(text, position)
+        if kind == "scorebug":
+            return [], build_scorebug_filter(text, position)
+        return [], build_static_text_filter(text, position)
+
+    png = Path(sprite_dir) / f"text_{tag}.png"
+    render_text_sprite(text, kind, png)
+    top = str(position or "").strip().lower().startswith("top")
+    if kind == "watermark":
+        x = "(W-w-24)*(0.5+0.5*sin(2*PI*t/12))" if motion else "W-w-24"
+        y = "24"
+    elif kind == "ticker":
+        x, y = "W-mod(t*150,W+w)", "24" if top else "H-h-64"
+    elif kind == "scorebug":
+        pos = (position or "top-left").strip().lower()
+        x = "24" if pos.endswith("left") else "W-w-24"
+        y = "24" if pos.startswith("top") else "H-h-24"
+    else:
+        x, y = "(W-w)/2", "24" if top else "H-h-64"
+    label = f"tx_{tag}"
+    prelude = [f"movie='{_filter_path(png)}',format=rgba[{label}]"]
+    return prelude, f"[{label}]overlay=x='{x}':y='{y}':format=auto"
+
+
 OVERLAY_POSITIONS = {
     "bottom-right": "W-w-24:H-h-24",
     "bottom-left": "24:H-h-24",
@@ -416,15 +599,31 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
         style = (f"FontName={args.font},FontSize=15,PrimaryColour=&H00FFFFFF,"
                  "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,MarginV=40")
         base_chain.append(f"subtitles='{sub_path}':force_style='{style}'")
+    sprite_dir = proj / ".text_sprites"
+    wm_prelude: list[str] = []
+    wm_overlay = ""
     if watermark_text:
-        base_chain.append(
-            build_watermark_filter(watermark_text, bool(getattr(args, "watermark_motion", False)))
+        wm_prelude, wm_flt = text_layer(
+            "watermark", watermark_text, "", sprite_dir, "wm",
+            motion=bool(getattr(args, "watermark_motion", False)),
         )
-    if base_chain:
+        if wm_prelude:
+            wm_overlay = wm_flt  # needs a second input -> applied after the chain
+        else:
+            base_chain.append(wm_flt)
+    if base_chain or wm_overlay:
         # Sanitize concat timestamps before filters that assume CFR timing
         # (drawtext scroll expressions, subtitles) — cheap insurance against
         # framesync stalls from copy-concatenated segment timebases.
         base_chain.insert(0, f"settb=AVTB,fps={FPS},setpts=N/({FPS}*TB)")
+
+    def _base_graph() -> str:
+        if wm_overlay:
+            # An RGBA overlay can make the graph output gbrp -> x264 would then
+            # encode RGB (High 4:4:4, wrong colours on players). Pin yuv420p.
+            return (f"{';'.join(wm_prelude)};[0:v]{','.join(base_chain)}[vb];"
+                    f"[vb]{wm_overlay},scale=out_range=tv,format=yuv420p[v]")
+        return f"[0:v]{','.join(base_chain)}[v]"
 
     # Ad/promo playlist resolution (legacy single-overlay fallback)
     overlay_items = list(getattr(args, "overlay_items", []) or [])
@@ -456,7 +655,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
 
     if not effective:
         if base_chain:
-            _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, final)
+            _encode(inputs, f"{afg};{_base_graph()}", "[v]", reenc, final)
         else:
             _encode(inputs, afg, "0:v", ["-c:v", "copy"], final)
         _loudnorm_pass(final)
@@ -466,7 +665,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
     # Pass 1: clean encode (no ads)
     clean = outdir / "final_clean.mp4"
     if base_chain:
-        _encode(inputs, f"{afg};[0:v]{','.join(base_chain)}[v]", "[v]", reenc, clean)
+        _encode(inputs, f"{afg};{_base_graph()}", "[v]", reenc, clean)
     else:
         _encode(inputs, afg, "0:v", ["-c:v", "copy"], clean)
     _loudnorm_pass(clean)
@@ -493,13 +692,16 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
         kind = str(it.get("kind") or "").strip().lower()
         nxt = f"v{step}"
         _pos = "top" if str(it.get("position") or "").startswith("top") else "bottom"
-        if kind == "scroll":
-            filters.append(f"[{cur}]{build_ticker_filter(it['text'], _pos)}:{_window(i, it)}[{nxt}]")
-        elif kind == "text":
-            if str(it.get("style") or "banner").strip().lower() == "scorebug":
-                filters.append(f"[{cur}]{build_scorebug_filter(it['text'], it.get('position') or 'top-left')}:{_window(i, it)}[{nxt}]")
+        if kind in ("scroll", "text"):
+            if kind == "scroll":
+                tkind, tpos = "ticker", _pos
+            elif str(it.get("style") or "banner").strip().lower() == "scorebug":
+                tkind, tpos = "scorebug", it.get("position") or "top-left"
             else:
-                filters.append(f"[{cur}]{build_static_text_filter(it['text'], _pos)}:{_window(i, it)}[{nxt}]")
+                tkind, tpos = "static", _pos
+            pre, flt = text_layer(tkind, it["text"], tpos, sprite_dir, f"ad{i}")
+            filters.extend(pre)
+            filters.append(f"[{cur}]{flt}:{_window(i, it)}[{nxt}]")
         elif kind == "image":
             inputs2 += ["-loop", "1", "-i", str(it["image_path"])]
             _scale = "-1:72" if str(it.get("style") or "banner").strip().lower() == "scorebug" else "320:-1"
@@ -514,7 +716,9 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
             continue
         cur = nxt
         step += 1
-    filters.append(f"[{cur}]null[v]" if step else "[0:v]null[v]")
+    # yuv420p pinned: RGBA overlays (text sprites, PNG ads) can otherwise make
+    # the graph output gbrp, which x264 encodes as RGB 4:4:4.
+    filters.append(f"[{cur}]scale=out_range=tv,format=yuv420p[v]" if step else "[0:v]null[v]")
     run(["ffmpeg", "-y", *inputs2, "-filter_complex", ";".join(filters),
          "-map", "[v]", "-map", "0:a",
          *reenc, "-c:a", "copy",

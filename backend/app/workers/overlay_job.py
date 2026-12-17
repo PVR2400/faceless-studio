@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
-from app.render.assemble import OVERLAY_POSITIONS, build_scorebug_filter, build_static_text_filter, build_ticker_filter
+from app.render.assemble import OVERLAY_POSITIONS, text_layer
 from app.services.overlay import effective_items
 from app.storage import get_storage
 from app.workers.render_job import _key_from_url, _localize
@@ -89,17 +89,18 @@ def _apply_overlays(video_in: Path, out: Path, items: list[dict]) -> None:
         secs = int(it.get("seconds") or 30)
         win = _window(total, starts[i], secs)
         nxt = f"v{step}"
-        if kind == "scroll" and (it.get("text") or "").strip():
+        if kind in ("scroll", "text") and (it.get("text") or "").strip():
             pos = "top" if str(it.get("position") or "").startswith("top") else "bottom"
-            filters.append(f"[{cur}]{build_ticker_filter(it['text'], pos)}:{win}[{nxt}]")
-            cur = nxt
-            step += 1
-        elif kind == "text" and (it.get("text") or "").strip():
-            if str(it.get("style") or "banner").strip().lower() == "scorebug":
-                filters.append(f"[{cur}]{build_scorebug_filter(it['text'], it.get('position') or 'top-left')}:{win}[{nxt}]")
+            if kind == "scroll":
+                tkind, tpos = "ticker", pos
+            elif str(it.get("style") or "banner").strip().lower() == "scorebug":
+                tkind, tpos = "scorebug", it.get("position") or "top-left"
             else:
-                pos = "top" if str(it.get("position") or "").startswith("top") else "bottom"
-                filters.append(f"[{cur}]{build_static_text_filter(it['text'], pos)}:{win}[{nxt}]")
+                tkind, tpos = "static", pos
+            # Indic text -> shaped PNG sprite (drawtext can't shape Telugu etc.)
+            pre, flt = text_layer(tkind, it["text"], tpos, out.parent / ".text_sprites", f"ad{i}")
+            filters.extend(pre)
+            filters.append(f"[{cur}]{flt}:{win}[{nxt}]")
             cur = nxt
             step += 1
         elif kind == "image" and it.get("image_path"):
@@ -116,7 +117,9 @@ def _apply_overlays(video_in: Path, out: Path, items: list[dict]) -> None:
             next_idx += 1
 
     if cur != "v":
-        filters.append(f"[{cur}]null[v]")
+        # TV-range yuv420p: RGBA overlays (text sprites, PNG ads) otherwise
+        # pull newer ffmpeg to full-range output.
+        filters.append(f"[{cur}]scale=out_range=tv,format=yuv420p[v]")
     cmd = [
         "ffmpeg", "-y", *inputs,
         "-filter_complex", ";".join(filters),
