@@ -19,10 +19,16 @@ from ..config import settings
 
 AUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+CAPTIONS_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
+    CAPTIONS_SCOPE,  # captions.insert (connections made before this need a reconnect)
 ]
+
+
+def has_captions_scope(scopes: str | None) -> bool:
+    return CAPTIONS_SCOPE in (scopes or "").split()
 _CHUNK = 8 * 1024 * 1024
 
 
@@ -364,6 +370,44 @@ async def find_recent_upload(
         if len(in_window) == 1:
             return in_window[0]
     return None
+
+
+async def upload_caption(
+    video_id: str,
+    access_token: str,
+    srt: bytes,
+    *,
+    language: str,
+    name: str = "",
+    _transport=None,
+) -> dict:
+    """captions.insert (multipart: JSON snippet + SRT). 400 quota units.
+    Needs the youtube.force-ssl scope; raises RuntimeError on failure
+    (caller treats it as non-fatal)."""
+    boundary = "fs" + secrets.token_hex(12)
+    meta = json.dumps(
+        {"snippet": {"videoId": video_id, "language": language or "en", "name": name, "isDraft": False}}
+    ).encode()
+    body = (
+        f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode()
+        + meta
+        + f"\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n".encode()
+        + srt
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    async with httpx.AsyncClient(timeout=120, transport=_transport) as client:
+        resp = await client.post(
+            "https://www.googleapis.com/upload/youtube/v3/captions",
+            params={"part": "snippet", "uploadType": "multipart"},
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": f"multipart/related; boundary={boundary}",
+            },
+            content=body,
+        )
+        if resp.status_code not in (200, 201):
+            raise RuntimeError(f"captions.insert failed ({resp.status_code}): {resp.text[:300]}")
+        return resp.json() or {}
 
 
 async def set_thumbnail(video_id: str, access_token: str, image_path: Path, _transport=None) -> dict:

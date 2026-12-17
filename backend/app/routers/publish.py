@@ -26,6 +26,7 @@ def _conn_out(c: PlatformConnection) -> dict:
         "external_id": c.external_id,
         "display_name": c.display_name,
         "has_refresh_token": bool(c.refresh_token_enc),
+        "can_upload_captions": youtube_pub.has_captions_scope(c.scopes),
         "token_expires_at": c.token_expires_at,
         "created_at": c.created_at,
         "updated_at": c.updated_at,
@@ -168,6 +169,7 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
         "made_for_kids": opts.get("made_for_kids") is True,
         # Disclosure defaults ON (AI voice/visuals); only an explicit false turns it off.
         "contains_synthetic_media": opts.get("contains_synthetic_media") is not False,
+        "captions": opts.get("captions") is not False,
         "category_id": _cat if _cat.isdigit() else "24",
         "thumbnail_choice": str(opts.get("thumbnail_choice") or "generated"),
     })

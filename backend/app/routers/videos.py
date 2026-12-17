@@ -556,18 +556,21 @@ async def render_video(video_id: int, payload: dict | None = None, db: AsyncSess
             )
 
     opts = payload or {}
-    arg = None
+    render_opts: dict = {}
     if opts.get("social_shots"):
         try:
             shots_count = int(opts.get("shots_count") or 0)
         except (TypeError, ValueError):
             shots_count = 0
-        arg = json.dumps(
+        render_opts.update(
             {
                 "social_shots": True,
                 "shots_count": shots_count,
                 "burn_part_label": opts.get("burn_part_label", True) is not False,
             }
         )
+    if opts.get("burn_subs") is True:
+        render_opts["burn_subs"] = True
+    arg = json.dumps(render_opts) if render_opts else None
     job_id = await enqueue_job(video_id, "render", arg=arg)
     return {"job_id": job_id, "status": "queued"}

@@ -71,6 +71,7 @@ class VideoOut(BaseModel):
     thumbnail_url: Optional[str] = None
     final_url: Optional[str] = None
     short_url: Optional[str] = None
+    subtitles_url: Optional[str] = None
     music_url: Optional[str] = None
     music_volume: Optional[float] = None
     music_enabled: Optional[bool] = None

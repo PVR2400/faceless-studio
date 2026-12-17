@@ -27,8 +27,10 @@ from app.db import AsyncSessionLocal
 from app.models import Channel, Job, Video
 from app.render.assemble import _WATERMARK_FONT_CANDIDATES
 from app.render.assemble import assemble as assemble_project
+from app.render.assemble import duration as probe_duration
 from app.render.assemble import make_short
 from app.services.overlay import effective_items
+from app.services.subtitles import build_ass, build_srt, font_for_language
 from app.services.thumbnail import compose_thumbnail, generate_base_image
 from app.storage import LocalStorage, get_storage
 
@@ -261,6 +263,34 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     session, job,
                     f"Music: {music_url} (volume {music_volume}) — looped + ducked",
                 )
+            # Script-aligned subtitles: exact narration, timed from the same
+            # probed voice durations assemble.py uses for the scene timeline.
+            srt_path = tmpdir / "subtitles.srt"
+            burn_subs = opts.get("burn_subs") is True
+            sub_font = font_for_language(channel.language if channel else None)
+            try:
+                _timed = []
+                for s, e in zip(scenes, entries):
+                    try:
+                        _d = probe_duration(tmpdir / e["audio"])
+                    except (Exception, SystemExit):
+                        _d = float(s.audio_duration or 0.0)
+                    _timed.append((s.narration or "", _d))
+                srt_text = build_srt(_timed)
+                if srt_text.strip():
+                    srt_path.write_text(srt_text, encoding="utf-8")
+                    if burn_subs:
+                        (tmpdir / "subtitles.ass").write_text(
+                            build_ass(_timed, sub_font), encoding="utf-8"
+                        )
+                    await _log(
+                        session, job,
+                        f"Subtitles: {srt_text.count(' --> ')} cues"
+                        + (f" (burning in, font {sub_font})" if burn_subs else " (SRT only)"),
+                    )
+            except Exception as _se:
+                burn_subs = False
+                await _log(session, job, f"Subtitle build failed (non-fatal): {str(_se)[:200]}")
             watermark_text = (channel.watermark_text or "").strip() if channel else ""
             watermark_motion = bool(channel and channel.watermark_type == "motion")
             strip_pct = (channel.strip_watermark_pct or 0.0) if channel else 0.0
@@ -368,7 +398,8 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 with contextlib.redirect_stdout(buf):
                     outs = assemble_project(
                         project_dir=str(tmpdir),
-                        burn_subs=False,
+                        burn_subs=burn_subs and srt_path.exists(),
+                        font=sub_font,
                         short_seconds=55,
                         crf=21,
                         music_volume=music_volume,
@@ -408,6 +439,14 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     video.short_url = storage.put_file(
                         f"videos/{video.id}/short.mp4", f, "video/mp4"
                     )
+            if srt_path.exists():
+                try:
+                    with open(srt_path, "rb") as f:
+                        video.subtitles_url = storage.put_file(
+                            f"videos/{video.id}/subtitles.srt", f, "application/x-subrip"
+                        )
+                except Exception as _ue:
+                    await _log(session, job, f"Subtitle upload failed (non-fatal): {str(_ue)[:200]}")
 
             # Clean masters: from this render's clean pass when ads were
             # burned in, otherwise the render itself is clean (flag only).

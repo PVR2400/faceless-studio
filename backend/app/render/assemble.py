@@ -405,7 +405,13 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
 
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
     base_chain = []
-    if args.burn_subs and subs.exists():
+    subs_ass = proj / "subtitles.ass"
+    if args.burn_subs and subs_ass.exists():
+        # Pre-styled ASS + complex (HarfBuzz) shaping: required for correct
+        # Telugu/Indic conjuncts; the subtitles filter has no shaping option.
+        ass_path = subs_ass.as_posix().replace(":", "\\:")
+        base_chain.append(f"ass='{ass_path}':shaping=complex")
+    elif args.burn_subs and subs.exists():
         sub_path = subs.as_posix().replace(":", "\\:")
         style = (f"FontName={args.font},FontSize=15,PrimaryColour=&H00FFFFFF,"
                  "OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,MarginV=40")

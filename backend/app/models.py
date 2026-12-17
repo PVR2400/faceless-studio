@@ -59,6 +59,7 @@ class Video(Base):
     thumbnail_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     final_url: Mapped[str] = mapped_column(String(1024), nullable=True)
     short_url: Mapped[str] = mapped_column(String(1024), nullable=True)
+    subtitles_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)  # script-aligned SRT from the last render
     music_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     music_volume: Mapped[float | None] = mapped_column(nullable=True)
     music_enabled: Mapped[bool | None] = mapped_column(nullable=True)

@@ -14,6 +14,7 @@ type Connection = {
   external_id?: string | null;
   display_name?: string | null;
   has_refresh_token: boolean;
+  can_upload_captions?: boolean;
 };
 
 export default function PublishPage() {
@@ -132,12 +133,31 @@ export default function PublishPage() {
                         <p className="mt-1 text-sm text-gray-600">
                           Connected: <b>{yt.display_name || yt.external_id}</b>
                         </p>
-                        <button
-                          onClick={() => disconnect(yt.id)}
-                          className="mt-2 rounded-md border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
-                        >
-                          Disconnect
-                        </button>
+                        {yt.can_upload_captions === false && (
+                          <p className="mt-1 text-xs font-semibold text-amber-600">
+                            Reconnect once to allow subtitle (caption) uploads.
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            onClick={() => connectYouTube(ch.id)}
+                            disabled={busyChannel === ch.id}
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                              yt.can_upload_captions === false
+                                ? "bg-red-600 text-white hover:bg-red-700"
+                                : "border border-gray-300 text-slate-600 hover:bg-gray-50"
+                            }`}
+                            title="Sign in again (refreshes access, e.g. after the 7-day testing-mode expiry)"
+                          >
+                            {busyChannel === ch.id ? "Redirecting…" : "Reconnect"}
+                          </button>
+                          <button
+                            onClick={() => disconnect(yt.id)}
+                            className="rounded-md border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                          >
+                            Disconnect
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <>

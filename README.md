@@ -147,7 +147,9 @@ Google sign-in on the **Publish** page.
 1. console.cloud.google.com → create a project (e.g. `faceless-studio`).
 2. **APIs & Services → Library** → enable **YouTube Data API v3**.
 3. **OAuth consent screen** → User type **External** → app name, support email,
-   developer email. Scopes: `youtube.upload` and `youtube.readonly`.
+   developer email. Scopes: `youtube.upload`, `youtube.readonly` and `youtube.force-ssl`
+   (needed to upload subtitles as captions; channels connected before it was added show a
+   **Reconnect** prompt on the Publish page).
    Under **Test users**, add the Google account that owns each YouTube channel.
 4. **Credentials → Create credentials → OAuth client ID** → type **Web application**.
    Authorized redirect URI: `https://<api-domain>/publish/youtube/callback`
@@ -164,8 +166,9 @@ Limits to know:
 - **Testing mode**: refresh tokens expire after 7 days → reconnect the channel weekly
   until you submit the app for Google verification (needed for the `youtube.upload` scope
   in production, and to lift the 100-test-user cap).
-- **Quota**: 10,000 units/day per project; one upload ≈ 1,600 units → about 6 uploads/day
-  (thumbnail set adds 50). Request more in the Cloud Console if needed.
+- **Quota**: 10,000 units/day per project; one upload ≈ 1,600 units, thumbnail +50,
+  captions +400 → about 4 full publishes/day with captions (6 without). Request more in the
+  Cloud Console if needed.
 - **Custom thumbnails** need a phone-verified YouTube channel; otherwise the upload still
   succeeds and the thumbnail step is skipped (logged on the job).
 - Videos uploaded through unverified API projects may be locked to **private** by YouTube
@@ -232,10 +235,13 @@ Since then: auto-pipeline wizard, visual beats (new visual every ~5 s), social
 shots (9:16 Part clips), generated thumbnails, ad/overlay playlists, quick music
 remix, render resume, and **YouTube publishing** (OAuth connect per channel,
 resumable upload with progress, custom thumbnail, stuck-upload reconciliation,
-scheduled publish via `publishAt`, altered/synthetic-content disclosure on by default).
+scheduled publish via `publishAt`, altered/synthetic-content disclosure on by default),
+and **subtitles**: every render writes a script-aligned `subtitles.srt` (exact narration,
+timed from the voice durations — no speech-to-text needed), optionally burned into the 16:9
+video, and uploaded to YouTube as captions on publish.
 
-Not built yet: Sarvam STT subtitles, Facebook/Instagram publishing, batch mode and
-analytics.
+Not built yet: vertical-friendly captions for Shorts/social Parts, Facebook/Instagram
+publishing, batch mode and analytics.
 
 ## License
 

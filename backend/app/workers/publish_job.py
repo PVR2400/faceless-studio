@@ -273,6 +273,25 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except Exception as _te:
                     await _log(session, job, f"Thumbnail upload failed (non-fatal): {str(_te)[:200]}")
 
+            # Captions: the SRT written by the render that produced this
+            # final.mp4 (best-effort, like the thumbnail).
+            if opts.get("captions") is not False:
+                if not video.subtitles_url:
+                    await _log(session, job, "Captions skipped: no subtitles yet — click Generate Video once to create them")
+                elif not youtube_pub.has_captions_scope(conn.scopes):
+                    await _log(session, job, "Captions skipped: reconnect this channel on the Publish page to allow caption uploads")
+                else:
+                    try:
+                        _srt = tmpdir / "subtitles.srt"
+                        _localize(storage, video.subtitles_url, _srt)
+                        _lang = (channel.language.split("-")[0] if channel and channel.language else "en")
+                        await youtube_pub.upload_caption(
+                            ext_id, access, _srt.read_bytes(), language=_lang,
+                        )
+                        await _log(session, job, f"Captions uploaded ({_lang})")
+                    except Exception as _ce:
+                        await _log(session, job, f"Caption upload failed (non-fatal): {str(_ce)[:200]}")
+
             pub.external_id = ext_id
             pub.url = f"https://youtu.be/{ext_id}"
             pub.status = "done"

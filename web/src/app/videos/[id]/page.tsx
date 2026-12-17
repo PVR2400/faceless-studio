@@ -27,6 +27,7 @@ type Video = {
   tags?: string[] | null;
   final_url?: string | null;
   short_url?: string | null;
+  subtitles_url?: string | null;
   social_shots?: string | null;
   youtube_url?: string | null;
   music_url?: string | null;
@@ -74,6 +75,7 @@ type ConnLite = {
   platform: string;
   external_id?: string | null;
   display_name?: string | null;
+  can_upload_captions?: boolean;
 };
 
 type PubLite = {
@@ -704,6 +706,7 @@ export default function VideoEditorPage() {
   const [pTags, setPTags] = useState("");
   const [pKids, setPKids] = useState(false);
   const [pSynthetic, setPSynthetic] = useState(true);
+  const [pCaptions, setPCaptions] = useState(true);
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
@@ -779,6 +782,7 @@ export default function VideoEditorPage() {
       tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
       made_for_kids: pKids,
       contains_synthetic_media: pSynthetic,
+      captions: pCaptions,
       category_id: pCategory,
       thumbnail_choice: pThumb,
     });
@@ -817,6 +821,7 @@ export default function VideoEditorPage() {
   const [socialShots, setSocialShots] = useState(true);
   const [shotsCount, setShotsCount] = useState("");
   const [burnLabel, setBurnLabel] = useState(true);
+  const [burnSubs, setBurnSubs] = useState(false);
 
   const openRenderModal = () => {
     if (!data) return;
@@ -868,6 +873,7 @@ export default function VideoEditorPage() {
       social_shots: socialShots,
       shots_count: shotsCount ? Number(shotsCount) : 0,
       burn_part_label: burnLabel,
+      burn_subs: burnSubs,
     });
   };
 
@@ -1049,6 +1055,7 @@ export default function VideoEditorPage() {
           social_shots: socialShots,
           shots_count: shotsCount ? Number(shotsCount) : 0,
           burn_part_label: burnLabel,
+          burn_subs: burnSubs,
         });
         const det = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
         const rj = (det.jobs || []).find(
@@ -1113,6 +1120,7 @@ export default function VideoEditorPage() {
     social_shots: boolean;
     shots_count: number;
     burn_part_label: boolean;
+    burn_subs?: boolean;
   }) => {
     setError(null);
     const res = await fetch(`${API}/videos/${videoId}/render`, {
@@ -1835,6 +1843,16 @@ export default function VideoEditorPage() {
                 >
                   Download final.mp4
                 </a>
+                {video.subtitles_url && (
+                  <a
+                    href={absUrl(video.subtitles_url)}
+                    download="subtitles.srt"
+                    className="ml-4 mt-2 inline-block text-blue-600 underline"
+                    title="Exact script text timed to the voice — uploaded to YouTube as captions when you publish"
+                  >
+                    💬 Download subtitles.srt
+                  </a>
+                )}
               </div>
               {video.short_url && (
                 <div>
@@ -2084,6 +2102,38 @@ export default function VideoEditorPage() {
                         </span>
                       </span>
                     </label>
+                  </div>
+                  <div>
+                    <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={pCaptions}
+                        onChange={(e) => setPCaptions(e.target.checked)}
+                        className="mt-0.5 h-4 w-4"
+                      />
+                      <span>
+                        <b>💬 Upload subtitles as YouTube captions</b>
+                        <span className="block text-xs text-gray-500">
+                          Exact script text, viewers can switch on/off (helps search too).
+                          Uses 400 extra API quota units per publish.
+                        </span>
+                      </span>
+                    </label>
+                    {pCaptions && !video.subtitles_url && (
+                      <p className="mt-1 text-xs font-semibold text-amber-600">
+                        No subtitles for this video yet — click Generate Video once (they&apos;re made
+                        during render); until then the publish skips captions.
+                      </p>
+                    )}
+                    {pCaptions && ytConn && ytConn.can_upload_captions === false && (
+                      <p className="mt-1 text-xs font-semibold text-amber-600">
+                        This channel was connected before captions were supported —{" "}
+                        <Link href="/publish" className="underline">
+                          reconnect it on the Publish page
+                        </Link>{" "}
+                        to allow caption uploads. Publishing still works; captions are skipped.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-sm font-medium">Thumbnail</p>
@@ -2946,6 +2996,24 @@ export default function VideoEditorPage() {
                   </label>
                 </div>
               )}
+            </div>
+
+            <div className="rounded-xl border border-gray-200 p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={burnSubs}
+                  onChange={(e) => setBurnSubs(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                💬 Burn subtitles into the video {burnSubs ? "ON" : "OFF"}
+              </label>
+              <p className="mt-1 text-xs text-gray-400">
+                A subtitles .srt (exact script text) is always created and uploaded to YouTube
+                as switchable captions. Burn in only if you want them always visible on the
+                16:9 video. The vertical Short and social Parts are centre-cropped from it, so
+                burned lines get clipped there — leave this off if you post the Parts.
+              </p>
             </div>
 
             <div className="rounded-xl border border-gray-200 p-3">
