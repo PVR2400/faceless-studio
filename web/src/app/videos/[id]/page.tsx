@@ -1572,6 +1572,107 @@ export default function VideoEditorPage() {
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       </div>
 
+      {/* Auto-pipeline: visible on every tab */}
+      <div className="mb-4 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-bold text-indigo-900">
+            ⚡ Auto-pipeline{" "}
+            <span className="text-xs font-normal text-indigo-500">
+              (channel settings apply to every step)
+            </span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={wizSource}
+              onChange={(e) => setWizSource(e.target.value as "ai" | "fetch")}
+              className="rounded-md border border-gray-300 bg-white p-1.5 text-sm"
+              title="Visual source used by the pipeline"
+            >
+              <option value="ai">🎨 Generate AI visuals</option>
+              <option value="fetch">📸 Fetch stock photos (free)</option>
+            </select>
+            {wizRunning ? (
+              <button
+                onClick={() => {
+                  wizStopRef.current = true;
+                }}
+                className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50"
+              >
+                ⏹ Stop pipeline
+              </button>
+            ) : (
+              <button
+                onClick={runPipeline}
+                className="rounded-md bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow hover:opacity-90"
+              >
+                {wizPartial ? "▶ Resume — run remaining steps" : "▶ Run all steps"}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+          {[
+            { key: "scenes", label: "1 · Scenes converted", sub: wizScenesDone ? `${data?.scenes.length || 0} scenes` : "no scenes yet", done: wizScenesDone },
+            { key: "voice", label: "2 · Voiceover", sub: wizVoiceDone ? "all scenes voiced" : "channel voice", done: wizVoiceDone },
+            { key: "visual", label: "3 · Visuals", sub: wizVisualDone ? "all scenes have visuals" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
+            { key: "render", label: "4 · Final video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
+            { key: "publish", label: "5 · Publish to YouTube", sub: wizPublishDone ? "published ✓" : ytConn ? `to ${ytConn.display_name || "your channel"}` : "connect on Publish page", done: wizPublishDone },
+          ].map((st) => (
+            <div
+              key={st.key}
+              className={`rounded-lg border p-2 text-sm ${
+                wizStep === st.key
+                  ? "border-indigo-400 bg-white shadow-sm"
+                  : st.done
+                    ? "border-green-200 bg-green-50"
+                    : "border-gray-200 bg-white/60"
+              }`}
+            >
+              <p className="font-semibold">
+                {st.done ? "✅" : wizStep === st.key ? "⏳" : "○"} {st.label}
+              </p>
+              <p className="text-xs text-gray-500">
+                {st.sub}
+                {wizTimes[st.key] != null
+                  ? ` · took ${fmtStepDur(wizTimes[st.key])}`
+                  : wizStep === st.key
+                    ? ` · running ${fmtStepDur(wizElapsed)}${wizPct != null ? ` · ${wizPct}%` : ""}`
+                    : ""}
+              </p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={wizAutoPublish}
+              onChange={(e) => setWizAutoPublish(e.target.checked)}
+              className="h-4 w-4"
+            />
+            Auto-publish after render (uses privacy/metadata from the Publish tab)
+          </label>
+          {wizRenderDone && ytConn && !wizPublishDone && !wizRunning && (
+            <button
+              onClick={runPublishStep}
+              className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+            >
+              🚀 Publish to YouTube now
+            </button>
+          )}
+          {wizRenderDone && !ytConn && (
+            <Link href="/publish" className="text-sm font-semibold text-blue-600 underline">
+              Connect YouTube to enable Step 5 →
+            </Link>
+          )}
+        </div>
+        {wizMsg && <p className="mt-2 text-sm font-semibold text-indigo-800">{wizMsg}</p>}
+        <p className="mt-1 text-xs text-gray-400">
+          Voice uses channel voice/model/pace · Visuals use channel style lock + beat splits ·
+          Video uses channel music, watermark &amp; ads · Finished steps are skipped automatically.
+        </p>
+      </div>
+
       {tab === "script" ? (
         <div className="space-y-4">
           {/* Metadata card */}
@@ -2290,105 +2391,6 @@ export default function VideoEditorPage() {
           {bulkMsg && (
             <p className="text-xs font-semibold text-indigo-700">{bulkMsg}</p>
           )}
-          <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-bold text-indigo-900">
-                ⚡ Auto-pipeline{" "}
-                <span className="text-xs font-normal text-indigo-500">
-                  (channel settings apply to every step)
-                </span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={wizSource}
-                  onChange={(e) => setWizSource(e.target.value as "ai" | "fetch")}
-                  className="rounded-md border border-gray-300 bg-white p-1.5 text-sm"
-                  title="Visual source used by the pipeline"
-                >
-                  <option value="ai">🎨 Generate AI visuals</option>
-                  <option value="fetch">📸 Fetch stock photos (free)</option>
-                </select>
-                {wizRunning ? (
-                  <button
-                    onClick={() => {
-                      wizStopRef.current = true;
-                    }}
-                    className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50"
-                  >
-                    ⏹ Stop pipeline
-                  </button>
-                ) : (
-                  <button
-                    onClick={runPipeline}
-                    className="rounded-md bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow hover:opacity-90"
-                  >
-                    {wizPartial ? "▶ Resume — run remaining steps" : "▶ Run all steps"}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-              {[
-                { key: "scenes", label: "1 · Scenes converted", sub: wizScenesDone ? `${data?.scenes.length || 0} scenes` : "no scenes yet", done: wizScenesDone },
-                { key: "voice", label: "2 · Voiceover", sub: wizVoiceDone ? "all scenes voiced" : "channel voice", done: wizVoiceDone },
-                { key: "visual", label: "3 · Visuals", sub: wizVisualDone ? "all scenes have visuals" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
-                { key: "render", label: "4 · Final video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
-                { key: "publish", label: "5 · Publish to YouTube", sub: wizPublishDone ? "published ✓" : ytConn ? `to ${ytConn.display_name || "your channel"}` : "connect on Publish page", done: wizPublishDone },
-              ].map((st) => (
-                <div
-                  key={st.key}
-                  className={`rounded-lg border p-2 text-sm ${
-                    wizStep === st.key
-                      ? "border-indigo-400 bg-white shadow-sm"
-                      : st.done
-                        ? "border-green-200 bg-green-50"
-                        : "border-gray-200 bg-white/60"
-                  }`}
-                >
-                  <p className="font-semibold">
-                    {st.done ? "✅" : wizStep === st.key ? "⏳" : "○"} {st.label}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {st.sub}
-                    {wizTimes[st.key] != null
-                      ? ` · took ${fmtStepDur(wizTimes[st.key])}`
-                      : wizStep === st.key
-                        ? ` · running ${fmtStepDur(wizElapsed)}${wizPct != null ? ` · ${wizPct}%` : ""}`
-                        : ""}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={wizAutoPublish}
-                  onChange={(e) => setWizAutoPublish(e.target.checked)}
-                  className="h-4 w-4"
-                />
-                Auto-publish after render (uses privacy/metadata from the Publish panel below)
-              </label>
-              {wizRenderDone && ytConn && !wizPublishDone && !wizRunning && (
-                <button
-                  onClick={runPublishStep}
-                  className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
-                >
-                  🚀 Publish to YouTube now
-                </button>
-              )}
-              {wizRenderDone && !ytConn && (
-                <Link href="/publish" className="text-sm font-semibold text-blue-600 underline">
-                  Connect YouTube to enable Step 5 →
-                </Link>
-              )}
-            </div>
-            {wizMsg && <p className="mt-2 text-sm font-semibold text-indigo-800">{wizMsg}</p>}
-            <p className="mt-1 text-xs text-gray-400">
-              Voice uses channel voice/model/pace · Visuals use channel style lock + beat splits ·
-              Video uses channel music, watermark &amp; ads · Finished steps are skipped automatically.
-            </p>
-          </div>
           <div className="space-y-2.5 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
