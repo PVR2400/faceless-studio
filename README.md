@@ -130,8 +130,46 @@ docker compose up --build
 | `IMAGE_PROVIDER` | worker | `pollinations` (free, no key) \| `fal` \| `gemini` for image/GIF kinds |
 | `FAL_API_KEY`, `FAL_IMAGE_MODEL`, `FAL_VIDEO_MODEL` | worker | fal.ai (image ~₹0.25, video clips pricier) |
 | `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL` | worker | Google AI Studio key (image models need billing for quota) |
+| `OPENAI_API_KEY`, `OPENAI_IMAGE_MODEL` | worker | OpenAI images (`IMAGE_PROVIDER=openai`); retired model names auto-map |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api, worker | YouTube OAuth client (worker needs them to refresh tokens) |
+| `GOOGLE_REDIRECT_URI` | api | `https://<api-domain>/publish/youtube/callback` — must match the OAuth client exactly |
+| `WEB_BASE_URL` | api | Public web origin; the OAuth callback redirects back to `<web>/publish` |
+| `SECRET_KEY` | api, worker | Encrypts stored YouTube tokens — **same value on both services** |
+| `TOKEN_ENCRYPTION_KEY` | api, worker | Optional ready Fernet key; overrides `SECRET_KEY` |
 | `NEXT_PUBLIC_API_URL` | web | Public API origin — **baked in at build time** (Dockerfile declares ARG+ENV) |
 | `PORT` | injected | Railway assigns; api/worker/image containers listen on it |
+
+## YouTube publishing setup (one-time)
+
+One Google Cloud OAuth client serves every channel; each channel connects with its own
+Google sign-in on the **Publish** page.
+
+1. console.cloud.google.com → create a project (e.g. `faceless-studio`).
+2. **APIs & Services → Library** → enable **YouTube Data API v3**.
+3. **OAuth consent screen** → User type **External** → app name, support email,
+   developer email. Scopes: `youtube.upload` and `youtube.readonly`.
+   Under **Test users**, add the Google account that owns each YouTube channel.
+4. **Credentials → Create credentials → OAuth client ID** → type **Web application**.
+   Authorized redirect URI: `https://<api-domain>/publish/youtube/callback`
+   (local dev: `http://localhost:8000/publish/youtube/callback`).
+5. Copy the Client ID + Client secret into Railway:
+   - **api**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
+     `WEB_BASE_URL`, `SECRET_KEY`
+   - **worker**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SECRET_KEY` (same value as api)
+6. In the app: **Publish → Connect YouTube** for each channel, approve the consent
+   screen. ("Google hasn't verified this app" is expected in testing mode → Continue.)
+7. Publish from a video's **Publish** tab (private by default).
+
+Limits to know:
+- **Testing mode**: refresh tokens expire after 7 days → reconnect the channel weekly
+  until you submit the app for Google verification (needed for the `youtube.upload` scope
+  in production, and to lift the 100-test-user cap).
+- **Quota**: 10,000 units/day per project; one upload ≈ 1,600 units → about 6 uploads/day
+  (thumbnail set adds 50). Request more in the Cloud Console if needed.
+- **Custom thumbnails** need a phone-verified YouTube channel; otherwise the upload still
+  succeeds and the thumbnail step is skipped (logged on the job).
+- Videos uploaded through unverified API projects may be locked to **private** by YouTube
+  until the project passes an audit.
 
 ## Testing
 
@@ -178,6 +216,10 @@ REDIS_URL=redis://localhost:6380/0 FS_RUN_DB_TESTS=1 \
 | fal "Exhausted balance / locked" | Top up at fal.ai/dashboard/billing; if locked, contact fal support (don't retry payments repeatedly) |
 | Render 409 | A scene is missing voice or visual — the editor banner names the scene |
 | Job stuck queued | Worker service down or `REDIS_URL` wrong on worker |
+| Connect YouTube: "GOOGLE_CLIENT_ID is not configured" | Set the Google vars on **api** (see YouTube publishing setup) |
+| Google `redirect_uri_mismatch` | `GOOGLE_REDIRECT_URI` on api must equal the OAuth client's redirect URI character-for-character |
+| Google "access blocked / app not verified" | Add that Google account under OAuth consent screen → **Test users** |
+| Publish fails with 401 / `invalid_grant` | Testing-mode token expired (7 days) or `SECRET_KEY` differs api vs worker → fix the key, then reconnect |
 
 ## Status
 
@@ -186,8 +228,13 @@ Phase 1 complete: scaffold/deploy → DB + CRUD → Claude script job → Sarvam
 voice picker with previews, job stop, bulk visual-kind, premium dashboard UI,
 pytest suite.
 
-Later phases (not built): Sarvam STT subtitles, thumbnails, YouTube OAuth upload
-with synthetic-content disclosure, music library, batch mode and analytics.
+Since then: auto-pipeline wizard, visual beats (new visual every ~5 s), social
+shots (9:16 Part clips), generated thumbnails, ad/overlay playlists, quick music
+remix, render resume, and **YouTube publishing** (OAuth connect per channel,
+resumable upload with progress, custom thumbnail, stuck-upload reconciliation).
+
+Not built yet: scheduled publishing, synthetic-content disclosure flag, Sarvam STT
+subtitles, Facebook/Instagram publishing, batch mode and analytics.
 
 ## License
 
