@@ -9,7 +9,7 @@ import asyncio
 import json
 import subprocess
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -87,6 +87,14 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
     privacy = str(opts.get("privacy") or "private")
     if privacy not in ("private", "unlisted", "public"):
         privacy = "private"
+    publish_at = None
+    if opts.get("publish_at"):
+        try:
+            publish_at = datetime.fromisoformat(str(opts["publish_at"]).replace("Z", "+00:00"))
+            if publish_at.tzinfo is None:
+                publish_at = publish_at.replace(tzinfo=timezone.utc)
+        except ValueError:
+            publish_at = None
 
     async with AsyncSessionLocal() as session:
         job = await session.get(Job, job_id)
@@ -147,6 +155,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             pub.status = "uploading"
             pub.error = None
             pub.privacy = privacy
+            pub.publish_at = publish_at
             await session.commit()
 
         storage = get_storage()
@@ -194,6 +203,18 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             _cat = str(opts.get("category_id") or "24")
             if not _cat.isdigit():
                 _cat = "24"
+            if publish_at is not None:
+                if publish_at <= datetime.now(timezone.utc) + timedelta(minutes=2):
+                    # Retry ran past the slot: YouTube rejects a past publishAt,
+                    # and the user wanted it public by now -> publish now.
+                    await _log(session, job, f"Scheduled time {publish_at.isoformat()} already passed — publishing as public now")
+                    publish_at = None
+                    privacy = "public"
+                    pub.privacy = "public"
+                    pub.publish_at = None
+                    await session.commit()
+                else:
+                    await _log(session, job, f"Scheduled: private until {publish_at.isoformat()} (YouTube makes it public then)")
             result = await youtube_pub.upload_video(
                 local,
                 access,
@@ -203,6 +224,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 privacy=privacy,
                 category_id=_cat,
                 made_for_kids=opts.get("made_for_kids") is True,
+                publish_at=publish_at,
                 language=((channel.language.split("-")[0] if channel and channel.language else "")),
                 on_progress=_cb,
             )
@@ -256,7 +278,8 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             job.status = "done"
             job.progress = 100
             job.finished_at = datetime.now(timezone.utc)
-            await _log(session, job, f"Done — published: {pub.url} ({privacy})")
+            _when = f"scheduled for {publish_at.isoformat()}" if publish_at else privacy
+            await _log(session, job, f"Done — published: {pub.url} ({_when})")
             await session.commit()
         except Exception as e:
             msg = str(e)

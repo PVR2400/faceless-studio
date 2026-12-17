@@ -68,6 +68,50 @@ def test_resumable_upload_mocked(tmp_path):
     assert progress == [(1000, 1000)]
 
 
+def test_parse_publish_at_rules():
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    assert youtube_pub.parse_publish_at(None, now=now) is None
+    assert youtube_pub.parse_publish_at("", now=now) is None
+    ok = youtube_pub.parse_publish_at("2026-12-18T12:30:00Z", now=now)
+    assert ok == datetime(2026, 12, 18, 12, 30, tzinfo=timezone.utc)
+    # offset normalised to UTC; naive treated as UTC
+    ist = youtube_pub.parse_publish_at("2026-12-18T18:00:00+05:30", now=now)
+    assert ist == datetime(2026, 12, 18, 12, 30, tzinfo=timezone.utc)
+    assert youtube_pub.parse_publish_at("2026-12-18T12:30:00", now=now).tzinfo is not None
+    for bad in ("not-a-date", (now + timedelta(minutes=5)).isoformat(),
+                (now - timedelta(days=1)).isoformat(), (now + timedelta(days=400)).isoformat()):
+        with pytest.raises(ValueError):
+            youtube_pub.parse_publish_at(bad, now=now)
+
+
+def test_upload_with_publish_at_forces_private_and_sets_publish_at(tmp_path):
+    import json as _json
+    from datetime import datetime, timezone
+
+    video = tmp_path / "final.mp4"
+    video.write_bytes(b"\x00" * 10)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            seen["meta"] = _json.loads(request.content.decode())
+            return httpx.Response(200, headers={"Location": "https://upload.example/s"}, json={})
+        return httpx.Response(201, json={"id": "SCHED1"})
+
+    asyncio.run(
+        youtube_pub.upload_video(
+            video, "tok", title="T", privacy="public",
+            publish_at=datetime(2026, 12, 18, 12, 30, tzinfo=timezone.utc),
+            _transport=httpx.MockTransport(handler),
+        )
+    )
+    st = seen["meta"]["status"]
+    assert st["privacyStatus"] == "private"
+    assert st["publishAt"] == "2026-12-18T12:30:00.000Z"
+
+
 @pytest.mark.skipif(
     os.environ.get("FS_RUN_DB_TESTS") != "1",
     reason="set FS_RUN_DB_TESTS=1 with a migrated test DB to run",

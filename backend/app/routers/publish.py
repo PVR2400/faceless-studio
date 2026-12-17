@@ -107,11 +107,20 @@ async def youtube_callback(code: str = "", state: str = "", error: str = "", db:
 
 @router.post("/video/{video_id}", status_code=202)
 async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
-    """Queue a YouTube upload of the video's final.mp4 (privacy: private|unlisted|public)."""
+    """Queue a YouTube upload of the video's final.mp4 (privacy: private|unlisted|public).
+
+    Optional publish_at (ISO 8601) schedules it: uploaded private now, YouTube
+    makes it public at that time."""
     opts = payload or {}
     privacy = str(opts.get("privacy") or "private")
     if privacy not in ("private", "unlisted", "public"):
         raise HTTPException(status_code=400, detail="privacy must be private, unlisted or public")
+    try:
+        publish_at = youtube_pub.parse_publish_at(opts.get("publish_at"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if publish_at is not None:
+        privacy = "private"  # YouTube requires private for scheduled videos
     video = await db.get(Video, video_id)
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
@@ -143,6 +152,7 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
     pub = Publication(
         video_id=video.id, connection_id=conn.id, platform="youtube",
         asset_kind="video", privacy=privacy, status="queued",
+        publish_at=publish_at,
     )
     db.add(pub)
     await db.commit()
@@ -150,6 +160,7 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
     _cat = str(opts.get("category_id") or "24")
     arg = json.dumps({
         "privacy": privacy,
+        "publish_at": publish_at.isoformat() if publish_at else None,
         "publication_id": pub.id,
         "title": str(opts.get("title") or ""),
         "description": str(opts.get("description") or ""),
@@ -270,6 +281,7 @@ async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
             "external_id": p.external_id,
             "url": p.url,
             "privacy": p.privacy,
+            "publish_at": p.publish_at,
             "status": p.status,
             "error": p.error,
             "created_at": p.created_at,

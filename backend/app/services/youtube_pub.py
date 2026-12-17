@@ -129,6 +129,35 @@ def sanitize_tags(tags: list[str] | None) -> list[str]:
     return out
 
 
+SCHEDULE_MIN_LEAD = timedelta(minutes=15)
+SCHEDULE_MAX_AHEAD = timedelta(days=365)
+
+
+def parse_publish_at(value, *, now: datetime | None = None) -> datetime | None:
+    """Parse a scheduled publish time (ISO 8601). Empty -> None.
+    Naive values are treated as UTC. Raises ValueError when invalid, less
+    than 15 minutes ahead (the upload itself needs time), or > 1 year out."""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("publish_at must be an ISO 8601 date-time")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone(timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if dt < now + SCHEDULE_MIN_LEAD:
+        raise ValueError("Scheduled time must be at least 15 minutes from now")
+    if dt > now + SCHEDULE_MAX_AHEAD:
+        raise ValueError("Scheduled time must be within one year")
+    return dt
+
+
+def _rfc3339(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 async def upload_video(
     file_path: Path,
     access_token: str,
@@ -140,10 +169,14 @@ async def upload_video(
     category_id: str = "24",
     made_for_kids: bool = False,
     language: str = "",
+    publish_at: datetime | None = None,
     on_progress=None,
     _transport=None,
 ) -> dict:
-    """Resumable upload. Returns the created video resource (id, snippet...)."""
+    """Resumable upload. Returns the created video resource (id, snippet...).
+
+    publish_at schedules the video: YouTube requires privacyStatus=private,
+    then flips it to public at that time on its own (no scheduler on our side)."""
     total = file_path.stat().st_size
     snippet = {
         "title": (title or "Untitled").strip()[:100],
@@ -154,10 +187,11 @@ async def upload_video(
     if language:
         snippet["defaultLanguage"] = language
         snippet["defaultAudioLanguage"] = language
-    metadata = {
-        "snippet": snippet,
-        "status": {"privacyStatus": privacy, "madeForKids": bool(made_for_kids)},
-    }
+    status = {"privacyStatus": privacy, "madeForKids": bool(made_for_kids)}
+    if publish_at is not None:
+        status["privacyStatus"] = "private"
+        status["publishAt"] = _rfc3339(publish_at)
+    metadata = {"snippet": snippet, "status": status}
     async with httpx.AsyncClient(timeout=300, transport=_transport, follow_redirects=True) as client:
         init = await client.post(
             "https://www.googleapis.com/upload/youtube/v3/videos",

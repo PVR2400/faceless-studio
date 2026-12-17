@@ -159,6 +159,7 @@ class Publication(Base):
     external_id: Mapped[str] = mapped_column(String(255), nullable=True)
     url: Mapped[str] = mapped_column(String(1024), nullable=True)
     privacy: Mapped[str] = mapped_column(String(20), nullable=True)
+    publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # scheduled go-public time (YouTube flips it)
     status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|uploading|done|failed
     error: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")

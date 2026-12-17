@@ -82,8 +82,22 @@ type PubLite = {
   url?: string | null;
   external_id?: string | null;
   privacy?: string | null;
+  publish_at?: string | null;
   error?: string | null;
   created_at?: string | null;
+};
+
+// <input type="datetime-local"> value (local time, minute precision)
+const toLocalInput = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+// Default slot: tomorrow 18:00 local (prime time)
+const defaultScheduleSlot = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(18, 0, 0, 0);
+  return toLocalInput(d);
 };
 
 type SceneDraft = {
@@ -682,6 +696,7 @@ export default function VideoEditorPage() {
   const [ytConn, setYtConn] = useState<ConnLite | null>(null);
   const [pubs, setPubs] = useState<PubLite[]>([]);
   const [privacySel, setPrivacySel] = useState("private");
+  const [pSchedule, setPSchedule] = useState("");
   const [publishing, setPublishing] = useState(false);
   // Studio-style publish editor (drafts init once from the video's metadata)
   const [pTitle, setPTitle] = useState("");
@@ -743,6 +758,30 @@ export default function VideoEditorPage() {
     return () => clearInterval(t);
   }, [pubBusy, loadPublish]);
 
+  // Shared by the Publish button and the wizard's publish step.
+  // "schedule" = upload private now, YouTube makes it public at publish_at.
+  const publishBody = () => {
+    let publish_at: string | null = null;
+    if (privacySel === "schedule") {
+      const when = pSchedule ? new Date(pSchedule) : null;
+      if (!when || isNaN(when.getTime()))
+        throw new Error("Pick a date and time to schedule the video");
+      if (when.getTime() < Date.now() + 15 * 60 * 1000)
+        throw new Error("Scheduled time must be at least 15 minutes from now");
+      publish_at = when.toISOString();
+    }
+    return JSON.stringify({
+      privacy: privacySel === "schedule" ? "private" : privacySel,
+      publish_at,
+      title: pTitle,
+      description: pDesc,
+      tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
+      made_for_kids: pKids,
+      category_id: pCategory,
+      thumbnail_choice: pThumb,
+    });
+  };
+
   const publishToYouTube = async () => {
     setError(null);
     setPublishing(true);
@@ -750,15 +789,7 @@ export default function VideoEditorPage() {
       const res = await fetch(`${API}/publish/video/${videoId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          privacy: privacySel,
-          title: pTitle,
-          description: pDesc,
-          tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
-          made_for_kids: pKids,
-          category_id: pCategory,
-          thumbnail_choice: pThumb,
-        }),
+        body: publishBody(),
       });
       if (!res.ok) {
         let msg = `Publish failed (${res.status})`;
@@ -899,15 +930,7 @@ export default function VideoEditorPage() {
     const res = await fetch(`${API}/publish/video/${videoId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        privacy: privacySel,
-        title: pTitle,
-        description: pDesc,
-        tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
-        made_for_kids: pKids,
-        category_id: pCategory,
-        thumbnail_choice: pThumb,
-      }),
+      body: publishBody(),
     });
     if (!res.ok) {
       let msg = `Publish failed (${res.status})`;
@@ -1976,13 +1999,33 @@ export default function VideoEditorPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <select
                       value={privacySel}
-                      onChange={(e) => setPrivacySel(e.target.value)}
+                      onChange={(e) => {
+                        setPrivacySel(e.target.value);
+                        if (e.target.value === "schedule" && !pSchedule)
+                          setPSchedule(defaultScheduleSlot());
+                      }}
                       className="rounded-md border border-gray-300 p-2 text-sm"
                     >
                       <option value="private">Private (only you)</option>
                       <option value="unlisted">Unlisted</option>
                       <option value="public">Public</option>
+                      <option value="schedule">🗓 Schedule (public later)</option>
                     </select>
+                    {privacySel === "schedule" && (
+                      <label className="flex items-center gap-1.5 text-sm">
+                        <span className="font-medium">Goes public at</span>
+                        <input
+                          type="datetime-local"
+                          value={pSchedule}
+                          min={toLocalInput(new Date(Date.now() + 15 * 60 * 1000))}
+                          onChange={(e) => setPSchedule(e.target.value)}
+                          className="rounded-md border border-gray-300 p-1.5 text-sm"
+                        />
+                        <span className="text-xs text-gray-400">
+                          your local time · uploads now as private
+                        </span>
+                      </label>
+                    )}
                     <select
                       value={pCategory}
                       onChange={(e) => setPCategory(e.target.value)}
@@ -2050,7 +2093,11 @@ export default function VideoEditorPage() {
                       disabled={publishing || pubBusy}
                       className="rounded-md bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      {publishing ? "Starting…" : "▶ Publish video"}
+                      {publishing
+                        ? "Starting…"
+                        : privacySel === "schedule"
+                          ? "🗓 Upload & schedule"
+                          : "▶ Publish video"}
                     </button>
                     <span className="text-xs text-gray-400">
                       Progress in Jobs below. End screens/cards can&apos;t be created via API —
@@ -2085,7 +2132,14 @@ export default function VideoEditorPage() {
                     >
                       {p.status}
                     </span>
-                    <span className="text-gray-500">{p.privacy}</span>
+                    {p.publish_at ? (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+                        🗓 {new Date(p.publish_at).getTime() > Date.now() ? "Scheduled: public" : "Went public"}{" "}
+                        {new Date(p.publish_at).toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="text-gray-500">{p.privacy}</span>
+                    )}
                     {p.url && (
                       <a
                         href={p.url}
