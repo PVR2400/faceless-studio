@@ -225,6 +225,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 category_id=_cat,
                 made_for_kids=opts.get("made_for_kids") is True,
                 publish_at=publish_at,
+                contains_synthetic_media=opts.get("contains_synthetic_media") is not False,
                 language=((channel.language.split("-")[0] if channel and channel.language else "")),
                 on_progress=_cb,
             )
@@ -279,6 +280,8 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             job.progress = 100
             job.finished_at = datetime.now(timezone.utc)
             _when = f"scheduled for {publish_at.isoformat()}" if publish_at else privacy
+            if opts.get("contains_synthetic_media") is not False:
+                _when += ", altered/synthetic content disclosed"
             await _log(session, job, f"Done — published: {pub.url} ({_when})")
             await session.commit()
         except Exception as e:

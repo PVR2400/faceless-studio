@@ -110,6 +110,30 @@ def test_upload_with_publish_at_forces_private_and_sets_publish_at(tmp_path):
     st = seen["meta"]["status"]
     assert st["privacyStatus"] == "private"
     assert st["publishAt"] == "2026-12-18T12:30:00.000Z"
+    assert st["containsSyntheticMedia"] is True  # disclosure defaults on
+
+
+def test_upload_synthetic_media_flag_can_be_turned_off(tmp_path):
+    import json as _json
+
+    video = tmp_path / "final.mp4"
+    video.write_bytes(b"\x00" * 10)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            seen["meta"] = _json.loads(request.content.decode())
+            return httpx.Response(200, headers={"Location": "https://upload.example/s"}, json={})
+        return httpx.Response(201, json={"id": "X"})
+
+    asyncio.run(
+        youtube_pub.upload_video(
+            video, "tok", title="T", contains_synthetic_media=False,
+            _transport=httpx.MockTransport(handler),
+        )
+    )
+    assert seen["meta"]["status"]["containsSyntheticMedia"] is False
+    assert "publishAt" not in seen["meta"]["status"]
 
 
 @pytest.mark.skipif(

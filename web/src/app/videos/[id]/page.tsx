@@ -703,6 +703,7 @@ export default function VideoEditorPage() {
   const [pDesc, setPDesc] = useState("");
   const [pTags, setPTags] = useState("");
   const [pKids, setPKids] = useState(false);
+  const [pSynthetic, setPSynthetic] = useState(true);
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
@@ -777,6 +778,7 @@ export default function VideoEditorPage() {
       description: pDesc,
       tags: pTags.split(",").map((t) => t.trim()).filter(Boolean),
       made_for_kids: pKids,
+      contains_synthetic_media: pSynthetic,
       category_id: pCategory,
       thumbnail_choice: pThumb,
     });
@@ -2063,6 +2065,25 @@ export default function VideoEditorPage() {
                         </label>
                       </div>
                     </div>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+                    <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={pSynthetic}
+                        onChange={(e) => setPSynthetic(e.target.checked)}
+                        className="mt-0.5 h-4 w-4"
+                      />
+                      <span>
+                        <b>Altered or synthetic content</b> — disclose that this video uses
+                        AI-generated voice and visuals
+                        <span className="block text-xs text-gray-500">
+                          Same as YouTube Studio&apos;s &quot;Altered content: Yes&quot;. YouTube requires
+                          this for realistic AI content; leaving it on is the safe default.
+                          Untick only if nothing in the video is AI-generated.
+                        </span>
+                      </span>
+                    </label>
                   </div>
                   <div>
                     <p className="text-sm font-medium">Thumbnail</p>

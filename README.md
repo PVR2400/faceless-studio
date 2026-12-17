@@ -231,10 +231,11 @@ pytest suite.
 Since then: auto-pipeline wizard, visual beats (new visual every ~5 s), social
 shots (9:16 Part clips), generated thumbnails, ad/overlay playlists, quick music
 remix, render resume, and **YouTube publishing** (OAuth connect per channel,
-resumable upload with progress, custom thumbnail, stuck-upload reconciliation).
+resumable upload with progress, custom thumbnail, stuck-upload reconciliation,
+scheduled publish via `publishAt`, altered/synthetic-content disclosure on by default).
 
-Not built yet: scheduled publishing, synthetic-content disclosure flag, Sarvam STT
-subtitles, Facebook/Instagram publishing, batch mode and analytics.
+Not built yet: Sarvam STT subtitles, Facebook/Instagram publishing, batch mode and
+analytics.
 
 ## License
 

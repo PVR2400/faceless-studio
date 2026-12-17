@@ -170,6 +170,7 @@ async def upload_video(
     made_for_kids: bool = False,
     language: str = "",
     publish_at: datetime | None = None,
+    contains_synthetic_media: bool = True,
     on_progress=None,
     _transport=None,
 ) -> dict:
@@ -187,7 +188,14 @@ async def upload_video(
     if language:
         snippet["defaultLanguage"] = language
         snippet["defaultAudioLanguage"] = language
-    status = {"privacyStatus": privacy, "madeForKids": bool(made_for_kids)}
+    # containsSyntheticMedia = YouTube's "altered or synthetic content"
+    # disclosure (Studio's "Altered content: Yes"). AI voice + AI visuals ->
+    # default True.
+    status = {
+        "privacyStatus": privacy,
+        "madeForKids": bool(made_for_kids),
+        "containsSyntheticMedia": bool(contains_synthetic_media),
+    }
     if publish_at is not None:
         status["privacyStatus"] = "private"
         status["publishAt"] = _rfc3339(publish_at)

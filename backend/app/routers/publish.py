@@ -166,6 +166,8 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
         "description": str(opts.get("description") or ""),
         "tags": opts.get("tags") if isinstance(opts.get("tags"), list) else None,
         "made_for_kids": opts.get("made_for_kids") is True,
+        # Disclosure defaults ON (AI voice/visuals); only an explicit false turns it off.
+        "contains_synthetic_media": opts.get("contains_synthetic_media") is not False,
         "category_id": _cat if _cat.isdigit() else "24",
         "thumbnail_choice": str(opts.get("thumbnail_choice") or "generated"),
     })
