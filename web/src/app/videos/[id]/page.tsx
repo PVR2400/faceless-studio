@@ -2671,21 +2671,40 @@ export default function VideoEditorPage() {
                       </span>
                     ) : null}
                   </div>
-                  {scene.visual_url &&
-                    (scene.visual_type === "video" ? (
-                      <video
-                        controls
-                        src={absUrl(scene.visual_url)}
-                        className="mb-2 w-full rounded-xl shadow-sm"
-                      />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={absUrl(scene.visual_url)}
-                        alt=""
-                        className="mb-2 w-full rounded-xl shadow-sm"
-                      />
-                    ))}
+                  {scene.visual_url && (
+                    <div className="group relative mb-2 w-full max-w-xs">
+                      {scene.visual_type === "video" ? (
+                        <video
+                          controls
+                          muted
+                          src={absUrl(scene.visual_url)}
+                          className="aspect-video w-full rounded-xl bg-black object-cover shadow-sm"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={absUrl(scene.visual_url)}
+                          alt={`Scene ${scene.order} visual`}
+                          onClick={() => setLightbox({ src: absUrl(scene.visual_url!) || "", kind: "image", caption: `Scene ${scene.order}` })}
+                          className="aspect-video w-full cursor-zoom-in rounded-xl object-cover shadow-sm"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightbox({
+                            src: absUrl(scene.visual_url!) || "",
+                            kind: scene.visual_type === "video" ? "video" : "image",
+                            caption: `Scene ${scene.order}`,
+                          })
+                        }
+                        title="View large"
+                        className="absolute right-2 top-2 rounded-lg bg-black/60 px-2 py-1 text-xs font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
+                      >
+                        🔍 Zoom
+                      </button>
+                    </div>
+                  )}
                   {scene.visual_url && (
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       {subCount(scene) > 1 && (
@@ -3238,12 +3257,23 @@ export default function VideoEditorPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
           onClick={() => setLightbox(null)}
         >
-          <button
-            className="absolute right-4 top-4 rounded-md bg-white px-3 py-1 text-sm"
-            onClick={() => setLightbox(null)}
-          >
-            ✕ Close (Esc)
-          </button>
+          <div className="absolute right-4 top-4 flex gap-2">
+            <a
+              href={lightbox.src}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="rounded-md bg-white/90 px-3 py-1 text-sm font-semibold hover:bg-white"
+            >
+              Open original ↗
+            </a>
+            <button
+              className="rounded-md bg-white px-3 py-1 text-sm font-semibold"
+              onClick={() => setLightbox(null)}
+            >
+              ✕ Close (Esc)
+            </button>
+          </div>
           <div
             className="flex max-h-[92vh] flex-col items-center"
             onClick={(e) => e.stopPropagation()}
