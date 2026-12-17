@@ -2388,135 +2388,235 @@ export default function VideoEditorPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {bulkMsg && (
-            <p className="text-xs font-semibold text-indigo-700">{bulkMsg}</p>
-          )}
-          <div className="space-y-2.5 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-                ⚙️ Bulk actions — apply to all scenes
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={splitAllBeats}
-                  disabled={splittingAll}
-                  title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). If beats are already saved, you'll be asked before overwriting them."
-                  className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+          {(() => {
+            const total = data.scenes.length;
+            const voiced = data.scenes.filter((s) => s.audio_url).length;
+            const visuals = data.scenes.filter((s) => s.visual_url).length;
+            const missingVoice = total - voiced;
+            const missingVisual = total - visuals;
+            const ready = total > 0 && missingVoice === 0 && missingVisual === 0;
+            const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+            const status = (label: string, n: number) => {
+              const done = total > 0 && n === total;
+              return (
+                <div
+                  className={`min-w-40 flex-1 rounded-xl border px-3 py-2 ${
+                    done ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"
+                  }`}
                 >
-                  {splittingAll ? "Splitting…" : "▦ Split all scenes into visual beats"}
-                </button>
-                <button
-                  onClick={fetchAllVisuals}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
-                >
-                  Fetch all visuals
-                </button>
-                <button
-                  onClick={generateAllVisuals}
-                  className="rounded-lg border px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-gray-50"
-                  title="Generate missing visuals with AI — respects each scene's Image/Video choice"
-                >
-                  Generate all (AI)
-                </button>
-                <button
-                  onClick={() => addSceneAfter(undefined)}
-                  className="rounded-lg border px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-gray-50"
-                >
-                  ➕ Add scene at end
-                </button>
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className={done ? "text-emerald-800" : "text-amber-800"}>
+                      {done ? "✓" : "●"} {label}
+                      {!done && (
+                        <span className="ml-1.5 rounded bg-amber-200 px-1 py-px text-[10px] uppercase tracking-wide text-amber-900">
+                          required
+                        </span>
+                      )}
+                    </span>
+                    <span className={done ? "text-emerald-700" : "text-amber-700"}>
+                      {n}/{total}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white">
+                    <div
+                      className={`h-full rounded-full ${done ? "bg-emerald-500" : "bg-amber-500"}`}
+                      style={{ width: `${pct(n)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            };
+            const fieldLabel = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
+            const selectCls =
+              "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-400";
+            const primaryBtn =
+              "rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-sm font-bold text-white shadow-sm shadow-indigo-500/20 transition hover:opacity-90 disabled:opacity-50";
+            const secondaryBtn =
+              "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
+            return (
+              <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+                {/* Header + readiness */}
+                <div className="border-b border-gray-100 bg-gradient-to-r from-slate-50 to-indigo-50/40 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900">🧰 Scene tools</h3>
+                      <p className="text-xs text-slate-500">
+                        Apply settings to all {total} scenes at once — fine-tune any single scene on
+                        its card below.
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        ready ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {ready
+                        ? "✓ Ready to Generate Video"
+                        : `Needs ${[
+                            missingVoice ? `${missingVoice} voice${missingVoice > 1 ? "s" : ""}` : "",
+                            missingVisual ? `${missingVisual} visual${missingVisual > 1 ? "s" : ""}` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" + ") || "scenes"} before Generate Video`}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {status("Voiceover", voiced)}
+                    {status("Visuals", visuals)}
+                  </div>
+                  {bulkMsg && (
+                    <p className="mt-2 text-xs font-semibold text-indigo-700">{bulkMsg}</p>
+                  )}
+                </div>
+
+                <div className="grid gap-px bg-gray-100 lg:grid-cols-2">
+                  {/* Voice */}
+                  <section className="bg-white p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h4 className="text-sm font-extrabold text-slate-800">🎙️ Voice</h4>
+                      <span className="text-[11px] text-gray-400">optional · blank = channel default</span>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <label>
+                        <span className={fieldLabel}>Model</span>
+                        <select
+                          className={selectCls}
+                          value={bulkVoiceModel}
+                          onChange={(e) => {
+                            setBulkVoiceModel(e.target.value);
+                            setBulkVoice("");
+                          }}
+                        >
+                          <option value="">Channel default</option>
+                          <option value="bulbul:v3">Bulbul v3</option>
+                          <option value="bulbul:v4-flash">Bulbul v4 Flash</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className={fieldLabel}>Speaker</span>
+                        <select
+                          className={selectCls}
+                          value={bulkVoice}
+                          onChange={(e) => setBulkVoice(e.target.value)}
+                          disabled={!bulkVoiceModel}
+                          title={bulkVoiceModel ? "Voice for every scene" : "Pick a model first"}
+                        >
+                          <option value="">{bulkVoiceModel ? "Choose a speaker…" : "Channel default"}</option>
+                          {bulkVoiceModel &&
+                            voicesForModel(bulkVoiceModel).map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                                {v.recommended ? " ★" : ""}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span className={fieldLabel}>Pace</span>
+                        <select
+                          className={selectCls}
+                          value={bulkPace}
+                          onChange={(e) => setBulkPace(e.target.value)}
+                        >
+                          <option value="">Channel default</option>
+                          {PACE_PRESETS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={testBulkVoice}
+                        disabled={bulkPreviewing}
+                        title="Hear a short sample of the selected model/speaker/pace"
+                        className={secondaryBtn}
+                      >
+                        {bulkPreviewing ? "Generating sample…" : bulkPreviewPlaying ? "⏹ Stop" : "🔊 Preview"}
+                      </button>
+                      <button onClick={applyVoicesToAll} className={primaryBtn}>
+                        Apply to all scenes
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[11px] text-gray-400">
+                      Multiple speakers (dialogue, guests)? Apply here, then change single scenes below.
+                      Then use 🎙 Generate voice at the top.
+                    </p>
+                  </section>
+
+                  {/* Visuals */}
+                  <section className="bg-white p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h4 className="text-sm font-extrabold text-slate-800">🖼️ Visuals</h4>
+                      {estBulkImages > 0 && (
+                        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                          ≈ {estBulkImages} images to make · one every ~{segSeconds}s
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-40 flex-1">
+                        <span className={fieldLabel}>Visual type</span>
+                        <select
+                          className={selectCls}
+                          value={bulkKind}
+                          onChange={(e) => setBulkKind(e.target.value)}
+                        >
+                          <option value="image">🖼 Image</option>
+                          <option value="gif">🎞 GIF (AI)</option>
+                          <option value="video">🎬 Video clip (AI)</option>
+                        </select>
+                      </label>
+                      <button onClick={applyKindToAll} className={secondaryBtn}>
+                        Set type for all
+                      </button>
+                    </div>
+                    <p className={`${fieldLabel} mt-3`}>Create missing visuals</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={generateAllVisuals}
+                        title="Generate missing visuals with AI — respects each scene's visual type"
+                        className={primaryBtn}
+                      >
+                        ✨ Generate with AI
+                      </button>
+                      <button
+                        onClick={fetchAllVisuals}
+                        title="Fill missing visuals with free stock photos"
+                        className={secondaryBtn}
+                      >
+                        📸 Fetch stock photos
+                      </button>
+                      <button
+                        onClick={splitAllBeats}
+                        disabled={splittingAll}
+                        title="Auto-split every scene into ~5s visual beats and save the prompts (free — no images generated yet). If beats are already saved, you'll be asked before overwriting them."
+                        className={secondaryBtn}
+                      >
+                        {splittingAll ? "Splitting…" : "▦ Split into beats"}
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[11px] text-gray-400">
+                      Split into beats first (free) to review one prompt per ~{segSeconds}s before
+                      generating.
+                    </p>
+                  </section>
+                </div>
+
+                {/* Footer: structure */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 bg-slate-50/60 px-4 py-2.5">
+                  <span className="text-xs text-gray-500">
+                    Drag an image or clip onto any scene card to use your own visual.
+                  </span>
+                  <button onClick={() => addSceneAfter(undefined)} className={secondaryBtn}>
+                    ➕ Add scene at end
+                  </button>
+                </div>
               </div>
-            </div>
-            <p className="text-xs text-gray-400">
-              {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals ready
-              {estBulkImages > 0 && (
-                <span className="ml-1 font-semibold text-indigo-600">
-                  · Generate all ≈ {estBulkImages} images (new visual every ~{segSeconds}s)
-                </span>
-              )}
-            </p>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-            <label className="text-sm font-medium">Visual type for all scenes:</label>
-            <select
-              className="rounded-md border border-gray-300 p-1.5 text-sm"
-              value={bulkKind}
-              onChange={(e) => setBulkKind(e.target.value)}
-            >
-              <option value="image">🖼 Image</option>
-              <option value="gif">🎞 GIF (AI)</option>
-              <option value="video">🎬 Video (AI)</option>
-            </select>
-            <button
-              onClick={applyKindToAll}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
-            >
-              Apply to all scenes
-            </button>
-            <span className="text-xs text-gray-400">
-              …then change any single scene with its own dropdown on its card.
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
-            <label className="text-sm font-medium">🎙 Voice for all scenes:</label>
-            <select
-              className="rounded-md border border-gray-300 p-1.5 text-sm"
-              value={bulkVoiceModel}
-              onChange={(e) => {
-                setBulkVoiceModel(e.target.value);
-                setBulkVoice("");
-              }}
-            >
-              <option value="">Channel model</option>
-              <option value="bulbul:v3">Bulbul v3</option>
-              <option value="bulbul:v4-flash">Bulbul v4 Flash</option>
-            </select>
-            <select
-              className="max-w-52 rounded-md border border-gray-300 p-1.5 text-sm disabled:opacity-50"
-              value={bulkVoice}
-              onChange={(e) => setBulkVoice(e.target.value)}
-              disabled={!bulkVoiceModel}
-              title={bulkVoiceModel ? "Voice for every scene" : "Pick a model first — or set voices per scene below"}
-            >
-              <option value="">Channel default voice</option>
-              {bulkVoiceModel &&
-                voicesForModel(bulkVoiceModel).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.gender === "Female" ? "♀" : "♂"} {v.label}
-                    {v.recommended ? " ★" : ""}
-                  </option>
-                ))}
-            </select>
-            <select
-              className="rounded-md border border-gray-300 p-1.5 text-sm"
-              value={bulkPace}
-              onChange={(e) => setBulkPace(e.target.value)}
-              title="Pace for every scene"
-            >
-              <option value="">Channel pace</option>
-              {PACE_PRESETS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={testBulkVoice}
-              disabled={bulkPreviewing}
-              title="Hear a short sample of the model/voice/pace selected above (channel defaults for fields left as 'Channel …')"
-              className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-            >
-              {bulkPreviewing ? "Generating sample…" : bulkPreviewPlaying ? "⏹ Stop" : "🔊 Test voice"}
-            </button>
-            <button
-              onClick={applyVoicesToAll}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
-            >
-              Apply voices to all
-            </button>
-            <span className="text-xs text-gray-400">
-              Multi-speaker: then override individual scenes below (dialogue, guests, characters).
-            </span>
-          </div>
-          </div>
+            );
+          })()}
           {data.scenes.length === 0 ? (
             <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
               <p>No scenes yet.</p>
