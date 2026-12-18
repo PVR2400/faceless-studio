@@ -1750,6 +1750,55 @@ export default function VideoEditorPage() {
 
             {/* Right: metadata + SEO */}
             <div className="space-y-3 lg:col-span-2">
+              <section className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="text-sm font-bold text-slate-800"
+                    title="Click a title to use it, then Save."
+                  >
+                    🚀 Viral titles + SEO
+                  </span>
+                  <button
+                    onClick={generateSeo}
+                    disabled={seoBusy}
+                    className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {seoBusy ? "Writing…" : seoMeta ? "✨ Regenerate" : "✨ Generate"}
+                  </button>
+                </div>
+                {seoMeta && (
+                  <>
+                    <div className="space-y-1">
+                      {seoMeta.titles.map((t, i) => (
+                        <button
+                          key={i}
+                          onClick={() => applyTitle(t)}
+                          title="Use this title"
+                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:bg-white ${
+                            dTitle === t
+                              ? "border-indigo-400 bg-white font-bold text-indigo-700"
+                              : "border-gray-200 bg-white/70 text-slate-800"
+                          }`}
+                        >
+                          {dTitle === t ? "✓ " : `${i + 1}. `}
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-gray-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
+                      {seoMeta.description}
+                    </pre>
+                    <button
+                      onClick={applyDescription}
+                      title={`Tags: ${seoMeta.tags.join(", ")}`}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:border-indigo-300 hover:text-indigo-700"
+                    >
+                      Apply description + {seoMeta.tags.length} tags
+                    </button>
+                  </>
+                )}
+              </section>
+
               <section className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
                 <div>
                   <div className="flex items-center justify-between">
@@ -1806,55 +1855,6 @@ export default function VideoEditorPage() {
                     placeholder="telugu, documentary, isro"
                   />
                 </div>
-              </section>
-
-              <section className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="text-sm font-bold text-slate-800"
-                    title="Click a title to use it, then Save."
-                  >
-                    🚀 Viral titles + SEO
-                  </span>
-                  <button
-                    onClick={generateSeo}
-                    disabled={seoBusy}
-                    className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-                  >
-                    {seoBusy ? "Writing…" : seoMeta ? "✨ Regenerate" : "✨ Generate"}
-                  </button>
-                </div>
-                {seoMeta && (
-                  <>
-                    <div className="space-y-1">
-                      {seoMeta.titles.map((t, i) => (
-                        <button
-                          key={i}
-                          onClick={() => applyTitle(t)}
-                          title="Use this title"
-                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:bg-white ${
-                            dTitle === t
-                              ? "border-indigo-400 bg-white font-bold text-indigo-700"
-                              : "border-gray-200 bg-white/70 text-slate-800"
-                          }`}
-                        >
-                          {dTitle === t ? "✓ " : `${i + 1}. `}
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-gray-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
-                      {seoMeta.description}
-                    </pre>
-                    <button
-                      onClick={applyDescription}
-                      title={`Tags: ${seoMeta.tags.join(", ")}`}
-                      className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:border-indigo-300 hover:text-indigo-700"
-                    >
-                      Apply description + {seoMeta.tags.length} tags
-                    </button>
-                  </>
-                )}
               </section>
             </div>
           </div>
