@@ -2703,7 +2703,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
                         title="Whiteboard: handwriting fonts + a marker pen writes each point while the voice speaks. Chalkboard: clean fonts, points appear instantly."
                       >
                         📐 Board
@@ -2725,7 +2725,7 @@ export default function VideoEditorPage() {
                             setBulkMsg("Board style changed — click ② 📐 Generate slides to redraw (free, instant).");
                             await load();
                           }}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition ${
                             (data.lesson_theme || "whiteboard") === th
                               ? "border-emerald-500 bg-emerald-50 text-emerald-800"
                               : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
@@ -2751,7 +2751,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
                         title="A printable A4 handout built from this lesson: points with explanations, every worked example step by step, common mistakes, practice with solutions and a summary — branded with the channel name. Always matches the current lesson (fixes included)."
                       >
                         📄 Notes
@@ -2760,7 +2760,7 @@ export default function VideoEditorPage() {
                         <>
                           <a
                             href={`${API}/videos/${videoId}/lesson/notes.pdf`}
-                            className="rounded-lg border border-emerald-500 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            className="rounded-lg border border-emerald-500 bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
                             download
                           >
                             ⬇ Download PDF notes
@@ -2788,19 +2788,19 @@ export default function VideoEditorPage() {
                                   setNotesLinkBusy(false);
                                 }
                               }}
-                              className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
+                              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
                               title="Upload the latest notes to public hosting and copy a link to share (YouTube, WhatsApp, Telegram). The link never changes; clicking again refreshes the PDF."
                             >
                               {notesLinkBusy ? "Uploading…" : data.lesson_notes.url ? "🔗 Refresh & copy public link" : "🔗 Get public link"}
                             </button>
                           ) : (
-                            <span className="text-xs text-slate-500" title="Needs a separate public R2 bucket — see README">
+                            <span className="text-sm text-slate-500" title="Needs a separate public R2 bucket — see README">
                               Free · English · public link needs notes hosting set up
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-slate-500">
+                        <span className="text-sm text-slate-500">
                           PDF notes are available for English lessons — create the next lesson in English.
                         </span>
                       )}
@@ -2823,7 +2823,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
                         title="A cartoon teacher stands in the bottom-right corner and talks along with the voice (lip-sync + blinks). Slides leave room for them."
                       >
                         🧑‍🏫 Teacher
@@ -2851,7 +2851,7 @@ export default function VideoEditorPage() {
                             setBulkMsg("Teacher changed — click ② 📐 Generate slides to redraw (free, instant), then render.");
                             await load();
                           }}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition ${
                             (data.lesson_teacher || "none") === tv
                               ? "border-emerald-500 bg-emerald-50 text-emerald-800"
                               : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"

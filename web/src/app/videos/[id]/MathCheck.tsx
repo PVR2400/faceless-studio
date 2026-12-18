@@ -21,7 +21,7 @@ export type LessonCheck = {
 };
 
 const field =
-  "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-mono text-sm text-slate-800 focus:border-emerald-400 focus:outline-none";
+  "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-mono text-base text-slate-800 focus:border-emerald-400 focus:outline-none";
 
 function IssueRow({
   api,
@@ -57,7 +57,7 @@ function IssueRow({
 
   return (
     <li className="space-y-1.5 rounded-xl border border-rose-200 bg-rose-50/60 p-2.5">
-      <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+      <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <span className="font-extrabold text-rose-700">
           ✗ Slide {issue.slide + 1} · line {issue.item + 1}
         </span>
@@ -74,7 +74,7 @@ function IssueRow({
         />
         <SaveButton
           onSave={save}
-          className="rounded-lg border border-emerald-500 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+          className="rounded-lg border border-emerald-500 bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
         >
           Save fix & re-check
         </SaveButton>
@@ -126,7 +126,7 @@ export function MathCheckPanel({
     <section className="space-y-2 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <h4
-          className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+          className="w-20 shrink-0 text-base font-extrabold text-slate-800"
           title="Every maths line is verified with SymPy: arithmetic, algebra identities, and that each solving step keeps the right answers. Lines it can't decide (geometry, inequalities, first lines) are 'not checkable', never marked wrong."
         >
           🧮 Maths
@@ -147,7 +147,7 @@ export function MathCheckPanel({
         <button
           onClick={run}
           disabled={running}
-          className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
+          className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
         >
           {running ? "Checking…" : check.checked ? "↻ Re-check" : "Run maths check"}
         </button>
