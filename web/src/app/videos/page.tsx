@@ -38,6 +38,7 @@ export default function VideosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const pid = Number(new URLSearchParams(window.location.search).get("channel_id"));
@@ -62,6 +63,14 @@ export default function VideosPage() {
   const visible = channelFilter
     ? videos.filter((v) => v.channel_id === channelFilter)
     : videos;
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? visible.filter((v) =>
+        `${v.title || ""} ${v.topic} ${v.status} ${channelNames[v.channel_id ?? -1] || ""}`
+          .toLowerCase()
+          .includes(q)
+      )
+    : visible;
 
   const deleteVideo = async (v: Video) => {
     const name = v.title || v.topic;
@@ -82,13 +91,19 @@ export default function VideosPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-6">
+    <div className="mx-auto w-full max-w-6xl p-6">
       <PageHeader
         icon="🎬"
         title="Videos"
-        subtitle={`${visible.length} shown · ${videos.length} total`}
+        subtitle={`${shown.length} shown · ${videos.length} total`}
         actions={
           <>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="🔍 Search title, status, channel…"
+              className="w-56 rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
             <select
               value={channelFilter ?? ""}
               onChange={(e) => onChannelChange(e.target.value)}
@@ -135,57 +150,64 @@ export default function VideosPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-          <table className="min-w-[1080px] text-sm">
+        <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <table className="w-full table-fixed text-sm">
             <thead>
-              <tr className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                <th className="px-4 py-3">S.No</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Title</th>
-                <th className="px-4 py-3">Channel</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3" />
+              <tr className="bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <th className="w-10 px-3 py-2">#</th>
+                <th className="hidden w-32 px-3 py-2 sm:table-cell">Date</th>
+                <th className="px-3 py-2">Title</th>
+                {!channelFilter && <th className="hidden w-48 px-3 py-2 md:table-cell">Channel</th>}
+                <th className="w-36 px-3 py-2">Status</th>
+                <th className="w-16 px-3 py-2" />
               </tr>
             </thead>
             <tbody>
-              {visible.map((v, i) => (
+              {shown.map((v, i) => (
                 <tr
                   key={v.id}
                   onClick={() => router.push(`/videos/${v.id}`)}
-                  className="cursor-pointer border-t border-gray-100 transition hover:bg-indigo-50/50"
+                  className="group cursor-pointer border-t border-gray-100 transition hover:bg-indigo-50/50"
                 >
-                  <td className="px-4 py-3.5 font-semibold text-slate-400">{i + 1}</td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-gray-500">
+                  <td className="px-3 py-2 text-xs font-semibold text-slate-400">{i + 1}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-gray-500 sm:table-cell">
                     {fmtDate(v.created_at)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-slate-800" title={v.title || v.topic}>
+                  <td className="truncate px-3 py-2 font-semibold text-slate-800" title={v.title || v.topic}>
                     {v.title || v.topic}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3.5">
-                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
-                      📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5">
+                  {!channelFilter && (
+                    <td className="hidden truncate px-3 py-2 md:table-cell">
+                      <span className="inline-block max-w-full truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                        📺 {channelNames[v.channel_id ?? -1] || (v.channel_id ? `#${v.channel_id}` : "—")}
+                      </span>
+                    </td>
+                  )}
+                  <td className="whitespace-nowrap px-3 py-2">
                     <StatusPill status={v.status} youtubeUrl={v.youtube_url} />
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         deleteVideo(v);
                       }}
                       title="Delete this video"
-                      className="mr-2 rounded-lg px-2 py-1 text-sm text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                      className="rounded-md px-1.5 py-0.5 text-sm text-gray-300 transition hover:bg-red-50 hover:text-red-600 group-hover:text-gray-500"
                     >
                       🗑
                     </button>
-                    <span className="text-lg text-gray-300">›</span>
+                    <span className="ml-1 text-gray-300">›</span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {shown.length === 0 && (
+            <p className="border-t border-gray-100 px-4 py-6 text-center text-sm text-gray-500">
+              No videos match “{query}”.
+            </p>
+          )}
         </div>
       )}
     </div>
