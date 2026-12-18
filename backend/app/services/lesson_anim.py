@@ -8,14 +8,18 @@ The board reserves a panel beside the text (left of the teacher). While the
 item is spoken the panel plays the animation (or slowly zooms the picture);
 afterwards the final frame stays on the board.
 
-Everything is drawn with Pillow — free, exact and fast. Labels are Latin
-(English words / chemical formulas): Pillow can't shape Indic scripts.
+Everything is drawn with Pillow — free, exact and fast. Telugu / Hindi (any
+Indic) labels are shaped by libass (ffmpeg's ass filter) once per label and
+pasted as a sprite, because Pillow here has no complex-text shaping.
 """
 from __future__ import annotations
 
+import functools
 import io
 import math
 import random
+import subprocess
+import tempfile
 from pathlib import Path
 
 ANIM_SECONDS = 3.6        # animation length; the last frame then holds
@@ -50,6 +54,14 @@ COLOURS = {
     "green": (67, 160, 71), "blue": (30, 136, 229), "purple": (142, 36, 170), "violet": (126, 87, 194),
     "colourless": (220, 235, 245), "colorless": (220, 235, 245), "white": (240, 240, 240),
     "brown": (141, 110, 99), "black": (40, 40, 40), "grey": (158, 158, 158), "gray": (158, 158, 158),
+    # Telugu
+    "ఎరుపు": (229, 57, 53), "నీలం": (30, 136, 229), "ఆకుపచ్చ": (67, 160, 71), "పసుపు": (255, 235, 59),
+    "గులాబీ": (240, 98, 146), "ఊదా": (142, 36, 170), "నారింజ": (255, 152, 0), "తెలుపు": (240, 240, 240),
+    "నలుపు": (40, 40, 40), "గోధుమ": (141, 110, 99), "రంగులేని": (220, 235, 245),
+    # Hindi
+    "लाल": (229, 57, 53), "नीला": (30, 136, 229), "हरा": (67, 160, 71), "पीला": (255, 235, 59),
+    "गुलाबी": (240, 98, 146), "बैंगनी": (142, 36, 170), "नारंगी": (255, 152, 0), "सफ़ेद": (240, 240, 240),
+    "सफेद": (240, 240, 240), "काला": (40, 40, 40), "भूरा": (141, 110, 99), "रंगहीन": (220, 235, 245),
 }
 
 # Panel colours per board theme: (panel fill, frame, text, accent)
@@ -70,7 +82,7 @@ def parse_anim(spec: str | None) -> tuple[str, list[str]] | None:
     if name not in LIBRARY:
         return None
     args = [a.strip()[:28] for a in rest.split("|")] if rest.strip() else []
-    return name, [a if _latin(a) else "" for a in args]
+    return name, args
 
 
 def _latin(text: str) -> bool:
@@ -94,7 +106,73 @@ def _ease(t: float) -> float:
     return t * t * (3 - 2 * t)
 
 
+@functools.lru_cache(maxsize=256)
+def _indic_sprite(text: str, size: int, fill: tuple):
+    """Shaped Indic text as a tight RGBA PIL image (None if libass is unavailable)."""
+    from PIL import Image
+
+    from app.render.assemble import _script_font
+
+    fonts = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+    pad = size
+    cw = max(64, int(len(text) * size * 0.9) + 2 * pad)
+    cw += cw % 2
+    ch = int(size * 2.6) + 2 * pad
+    ch += ch % 2
+    safe = text.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
+    ass = "\n".join([
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {cw}", f"PlayResY: {ch}", "WrapStyle: 2", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+        "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
+        "MarginR, MarginV, Encoding",
+        f"Style: S,{_script_font(text)},{round(size * 1.25)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,"
+        "100,100,0,0,1,0,0,7,0,0,0,1",
+        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        f"Dialogue: 0,0:00:00.00,0:00:05.00,S,,0,0,0,,{{\\pos({pad},{pad})}}{safe}", "",
+    ])
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            ap = Path(td) / "l.ass"
+            ap.write_text(ass, encoding="utf-8")
+            esc = lambda q: q.as_posix().replace(":", "\\:")
+            r = subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c=black:s={cw}x{ch}:d=1",
+                 "-vf", f"ass='{esc(ap)}':fontsdir='{esc(fonts)}':shaping=complex,format=gray",
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                capture_output=True, stdin=subprocess.DEVNULL, timeout=60,
+            )
+        if r.returncode != 0 or len(r.stdout) < cw * ch:
+            return None
+        mask = Image.frombytes("L", (cw, ch), r.stdout[: cw * ch])
+        box = mask.point(lambda v: 255 if v > 8 else 0).getbbox()
+        if not box:
+            return None
+        mask = mask.crop(box)
+        img = Image.new("RGBA", mask.size, tuple(fill[:3]) + (255,))
+        img.putalpha(mask)
+        return img
+    except Exception:
+        return None
+
+
 def _label(d, xy, text, size, fill, anchor="mm", maxw: float | None = None):
+    if text and not _latin(text):
+        spr = _indic_sprite(text, int(size), tuple(fill))
+        if spr is None:
+            return
+        if maxw and spr.width > maxw:
+            from PIL import Image
+
+            k = maxw / spr.width
+            spr = spr.resize((max(1, int(spr.width * k)), max(1, int(spr.height * k))), Image.LANCZOS)
+        img = d._image  # the panel being drawn on
+        x, y = int(xy[0] - spr.width / 2), int(xy[1] - spr.height / 2)
+        # Keep inside the panel frame (Indic letters are taller than Latin).
+        x = max(10, min(img.width - 10 - spr.width, x))
+        y = max(8, min(img.height - 8 - spr.height, y))
+        img.alpha_composite(spr, (max(0, x), max(0, y)))
+        return
     if text:
         f = _font(size)
         while maxw and size > 14 and d.textlength(text, font=f) > maxw:

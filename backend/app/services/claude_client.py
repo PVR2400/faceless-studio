@@ -366,7 +366,7 @@ Speech rules (say):
 - Friendly, clear, classroom tone; short sentences; address the student directly.
 
 Visual aids beside the board (optional, per item — never both on one item, at most one per slide). Students remember what they SEE, so use them in EVERY subject:
-- anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (short English labels, names, dates or formulas):
+- anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (the animation name in English; labels short — names, dates, words or formulas — in the lesson's language, Telugu/Hindi script is fine):
 {anim_library}
   Use where it really shows a process, sequence, journey or result; about 3-6 per lesson; "" otherwise.
 - picture: a short English description of a scene to draw as a simple 2D cartoon (no text in it). About 3-8 per lesson on explanation items; never on pure maths steps; "" otherwise.

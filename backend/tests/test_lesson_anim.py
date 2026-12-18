@@ -14,7 +14,7 @@ def test_parse_anim_accepts_library_only():
     assert parse_anim("Color: blue | red") == ("colour", ["blue", "red"])
     assert parse_anim("factor tree: 60") == ("factor_tree", ["60"])
     assert parse_anim("explosion: big") is None and parse_anim("") is None
-    assert parse_anim("bubbles: జింక్ | H2")[1] == ["", "H2"]  # non-Latin labels dropped
+    assert parse_anim("bubbles: జింక్ | H2")[1] == ["జింక్", "H2"]  # Telugu/Hindi labels kept
 
 
 @pytest.mark.parametrize("name", sorted(LIBRARY))
@@ -75,3 +75,16 @@ def test_subject_animations_parse_and_editor_list():
     assert vis["0:1"]["kind"] == "anim" and "Ganga" in vis["0:1"]["label"]
     assert vis["0:2"] == {"kind": "picture", "label": "a Mughal emperor in his court", "ready": False, "url": None}
     assert "0:3" not in vis
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_indic_labels_are_drawn():
+    from app.services.lesson_anim import _indic_sprite
+
+    spr = _indic_sprite("గంగా నది", 30, (255, 213, 79))
+    assert spr is not None and spr.width > 40 and spr.height > 15
+    assert _indic_sprite("नीला", 30, (255, 255, 255)) is not None
+    # The label really lands on the panel: Telugu label differs from an empty one.
+    a = anim_frame("growth: విత్తనం | మొక్క", 460, 345, 1.0, "colour")
+    b = anim_frame("growth: | ", 460, 345, 1.0, "colour")
+    assert a.tobytes() != b.tobytes()
