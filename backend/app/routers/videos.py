@@ -40,7 +40,12 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
         target_words=payload.target_words,
         kind="lesson" if is_lesson else None,
         lesson=json.dumps(
-            {"class_name": (payload.class_name or "").strip(), "subject": (payload.subject or "").strip(), "slides": []},
+            {
+                "class_name": (payload.class_name or "").strip(),
+                "subject": (payload.subject or "").strip(),
+                "theme": payload.theme if payload.theme in ("whiteboard", "board") else "whiteboard",
+                "slides": [],
+            },
             ensure_ascii=False,
         ) if is_lesson else None,
     )
@@ -155,8 +160,15 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
+    lesson_theme = None
+    if v.kind == "lesson":
+        try:
+            lesson_theme = (json.loads(v.lesson or "{}") or {}).get("theme") or "whiteboard"
+        except Exception:
+            lesson_theme = "whiteboard"
     return {
         "video": video_out,
+        "lesson_theme": lesson_theme,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
@@ -181,6 +193,24 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)[:300])
+    if "lesson_theme" in payload and v.kind == "lesson":
+        theme = payload["lesson_theme"]
+        if theme not in ("whiteboard", "board"):
+            raise HTTPException(status_code=400, detail="lesson_theme must be 'whiteboard' or 'board'")
+        try:
+            data = json.loads(v.lesson or "{}") or {}
+        except Exception:
+            data = {}
+        if data.get("theme") != theme:
+            data["theme"] = theme
+            v.lesson = json.dumps(data, ensure_ascii=False)
+            # Slides must be redrawn in the new style (free, instant).
+            await db.execute(
+                update(Scene).where(Scene.video_id == v.id, Scene.slide.isnot(None))
+                .values(visual_url=None, visual_type=None)
+            )
+            if v.status in ("visuals_ready",):
+                v.status = "voiced"
     for field in ("script", "title", "description", "tags", "music_volume", "music_enabled", "overlay_type", "overlay_text", "overlay_position", "overlay_playlist"):
         if field in payload:
             new_val = payload[field]

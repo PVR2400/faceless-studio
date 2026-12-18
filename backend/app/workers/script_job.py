@@ -210,6 +210,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         style_prompt=channel.style_prompt or "",
     )
     lesson = normalize_lesson({
+        "theme": meta.get("theme"),
         "title": result.lesson_title or result.title,
         "subject": result.subject or subject,
         "class_name": result.class_name or class_name,

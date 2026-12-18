@@ -78,6 +78,7 @@ export default function NewVideoPage() {
   const [lClass, setLClass] = useState("10వ తరగతి");
   const [lSubject, setLSubject] = useState("గణితం");
   const [lMinutes, setLMinutes] = useState(10);
+  const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
   const [topic, setTopic] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
@@ -180,6 +181,7 @@ export default function NewVideoPage() {
             kind: "lesson",
             class_name: lClass,
             subject: lSubject,
+            theme: lTheme,
             // Teaching pace + a short pause after every board item ≈ 110 words/min.
             target_words: Math.round((Number(lMinutes) || 10) * 110),
           }),
@@ -342,6 +344,27 @@ export default function NewVideoPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+              <div>
+                <label className={lbl}>Board style</label>
+                <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setLTheme("whiteboard")}
+                    className={segBtn(lTheme === "whiteboard")}
+                    title="Handwriting fonts; a marker pen writes each point while the voice speaks"
+                  >
+                    ✍️ Whiteboard · handwriting
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLTheme("board")}
+                    className={segBtn(lTheme === "board")}
+                    title="Green chalkboard with clean fonts; points appear instantly"
+                  >
+                    🟩 Chalkboard
+                  </button>
                 </div>
               </div>
               <div>

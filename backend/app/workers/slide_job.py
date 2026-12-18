@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
-from app.services.lesson_slides import normalize_lesson, render_slide_png
+from app.services.lesson_slides import normalize_lesson, render_slide, theme_bg
 from app.storage import get_storage
 
 
@@ -54,9 +54,10 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                 targets = [s for s in scenes if s.id == scene_id and s.slide]
             else:
                 targets = [s for s in scenes if s.slide and not s.visual_url]
-            await _log(session, job, f"Rendering {len(targets)} slide(s)…")
+            await _log(session, job, f"Rendering {len(targets)} slide(s) · theme {lesson['theme']}…")
             storage = get_storage()
-            cache: dict[tuple[int, int], str] = {}
+            cache: dict[tuple[int, int], tuple[str, list]] = {}
+            bg = theme_bg(lesson)
             done = 0
             for s in targets:
                 await session.refresh(job)
@@ -70,12 +71,15 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                 if key[0] >= len(lesson["slides"]):
                     await _log(session, job, f"Scene {s.order}: slide {key[0] + 1} not found — skipped")
                     continue
-                url = cache.get(key)
-                if url is None:
-                    png = await asyncio.to_thread(render_slide_png, lesson, key[0], key[1])
+                hit = cache.get(key)
+                if hit is None:
+                    png, ink = await asyncio.to_thread(render_slide, lesson, key[0], key[1])
                     storage_key = f"videos/{video.id}/slides/{s.order:03d}_{uuid.uuid4().hex[:8]}.png"
-                    url = storage.put_bytes(storage_key, png, "image/png")
-                    cache[key] = url
+                    hit = (storage.put_bytes(storage_key, png, "image/png"), ink)
+                    cache[key] = hit
+                url, ink = hit
+                # Ink boxes drive the handwriting animation at render (whiteboard).
+                s.slide = json.dumps({"slide": key[0], "reveal": key[1], **({"write": ink, "bg": bg} if ink else {})})
                 s.visual_url = url
                 s.visual_type = "image"
                 s.sub_visuals = None

@@ -164,6 +164,58 @@ def _render_visual_clip(visual: Path, seconds: float, motion: str, out: Path, cr
 
 XFADE = 0.4  # seconds of crossfade overlap between sub-visuals in one scene
 
+PEN_PNG = Path(__file__).resolve().parent.parent / "assets" / "pen.png"
+PEN_TIP = (10, 190)  # felt-tip pixel inside pen.png
+
+
+def write_timeline(boxes: list, dur: float) -> list[tuple[float, float]]:
+    """(start, end) per ink box: writing speed ~1100 px/s, 0.8–3.2 s total,
+    never more than ~65% of the narration so the finished line is read."""
+    widths = [max(1.0, float(b[2])) for b in boxes]
+    total = sum(widths)
+    t_all = min(max(0.8, total / 1100.0), 3.2, max(0.5, dur * 0.65))
+    out, t = [], 0.0
+    for w in widths:
+        d = t_all * w / total
+        out.append((t, t + d))
+        t += d
+    return out
+
+
+def write_filter(boxes: list, dur: float, bg: str, pen: bool) -> str:
+    """filter_complex animating handwriting on a still board: each ink box
+    is hidden by a board-coloured cover that slides right (revealing the
+    ink left-to-right), and a marker pen follows the reveal edge.
+    Inputs: [0:v] board image (looped), [2:v] pen sprite (looped)."""
+    times = write_timeline(boxes, dur)
+    fc = [f"[0:v]scale={W}:{H},setsar=1,fps={FPS},format=rgb24[b0]"]
+    for i, (box, (s0, s1)) in enumerate(zip(boxes, times)):
+        x, y, w, h = box[:4]
+        cbg = box[4] if len(box) > 4 and box[4] else bg  # exact board colour sampled at slide render
+        span = max(0.001, s1 - s0)
+        fc.append(f"color=c=0x{cbg}:s={int(w)}x{int(h)}:r={FPS}:d={dur:.3f},format=rgb24[c{i}]")
+        fc.append(
+            f"[b{i}][c{i}]overlay=x='{int(x)}+{int(w)}*clip((t-{s0:.3f})/{span:.3f},0,1)':y={int(y)}"
+            f":eval=frame:enable='lt(t,{s1:.3f})'[b{i + 1}]"
+        )
+    last = f"b{len(boxes)}"
+    if pen and boxes:
+        xs, ys = [], []
+        for box, (s0, s1) in zip(boxes, times):
+            x, y, w, h = box[:4]
+            span = max(0.001, s1 - s0)
+            on = f"gte(t,{s0:.3f})*lt(t,{s1:.3f})"
+            xs.append(f"{on}*({int(x)}+{int(w)}*(t-{s0:.3f})/{span:.3f})")
+            ys.append(f"{on}*({int(y)}+{int(h)}*(0.5+0.18*sin(t*29)))")
+        end = times[-1][1]
+        fc.append(
+            f"[{last}][2:v]overlay=x='{'+'.join(xs)}-{PEN_TIP[0]}':y='{'+'.join(ys)}-{PEN_TIP[1]}'"
+            f":eval=frame:enable='lt(t,{end:.3f})'[bp]"
+        )
+        last = "bp"
+    fc.append(f"[{last}]format=yuv420p[vout]")
+    return ";".join(fc)
+
 
 def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bottom_pct: float = 0.0):
     audio = proj / scene["audio"]
@@ -243,6 +295,18 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
     if not visual.exists():
         sys.exit(f"Missing file for scene {scene.get('id', idx)}: {visual}")
     frames = int(round(dur * FPS))
+
+    if scene.get("write") and visual.suffix.lower() not in VIDEO_EXT:
+        # Whiteboard lesson: the new item is handwritten while the voice speaks.
+        pen = PEN_PNG.exists()
+        inputs = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(visual), "-i", str(audio)]
+        if pen:
+            inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(PEN_PNG)]
+        fc = write_filter(scene["write"], dur, scene.get("write_bg") or "FBFBF8", pen)
+        run(["ffmpeg", "-y", *inputs, "-filter_complex", fc,
+             "-map", "[vout]", "-map", "1:a:0", *afilter,
+             "-t", f"{dur:.3f}", *enc, str(out)])
+        return out, dur
 
     if visual.suffix.lower() in VIDEO_EXT:
         _p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))

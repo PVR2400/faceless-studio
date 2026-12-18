@@ -220,6 +220,14 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 }
                 if s.motion:
                     entry["motion"] = s.motion
+                # Whiteboard lessons: ink boxes of the newly written item.
+                try:
+                    _sl = json.loads(s.slide) if getattr(s, "slide", None) else {}
+                except Exception:
+                    _sl = {}
+                if isinstance(_sl, dict) and _sl.get("write"):
+                    entry["write"] = _sl["write"]
+                    entry["write_bg"] = _sl.get("bg") or "FBFBF8"
                 # Sub-visuals: cut to a new image every few seconds within
                 # this scene (weighted by narration chunk word counts).
                 try:
@@ -338,6 +346,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "strip": strip_pct,
                     "crf": 21,
                     "weights": [_v.get("weight") for _v in _entry.get("visuals", [])],
+                    "write": _entry.get("write"),
                 }
                 try:
                     _ckey = _scene_cache_key(_files, _params)

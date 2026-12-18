@@ -47,6 +47,7 @@ class VideoCreate(BaseModel):
     kind: Optional[str] = None  # "lesson" = board-slide educational video
     class_name: Optional[str] = None  # lesson only, e.g. "10వ తరగతి"
     subject: Optional[str] = None  # lesson only, e.g. "గణితం"
+    theme: Optional[str] = None  # lesson only: whiteboard (handwriting) | board (chalkboard)
 
 
 class ManualVideoCreate(BaseModel):

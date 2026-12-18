@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 
-from app.render.assemble import motion_filter
+from app.render.assemble import motion_filter, write_filter, write_timeline
 from app.services.lesson_slides import (
     _layout,
     _runs,
@@ -12,6 +12,7 @@ from app.services.lesson_slides import (
     math_ok,
     math_to_plain,
     normalize_lesson,
+    render_slide,
     render_slide_png,
     sanitize_math,
 )
@@ -81,7 +82,8 @@ def test_mixed_script_runs_switch_fonts_only_at_script_boundaries():
 
 def test_layout_highlights_newest_item_and_overlays_math():
     L = normalize_lesson(RAW)
-    events, overlays = _layout(L, 1, 2, None)
+    L["theme"] = "board"
+    events, overlays, ink = _layout(L, 1, 2, None)
     assert len(overlays) == 2  # two math PNGs
     text = "\n".join(events)
     assert "Noto Sans Telugu" in text and "1." in text and "2." in text
@@ -97,3 +99,33 @@ def test_render_slide_png():
     png = render_slide_png(normalize_lesson(RAW), 1, 2)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert int.from_bytes(png[16:20], "big") == 1920
+
+
+def test_whiteboard_is_default_theme_and_ink_marks_only_the_new_item():
+    L = normalize_lesson(RAW)
+    assert L["theme"] == "whiteboard"
+    _, _, ink = _layout(L, 1, 2, None)
+    assert ink and all(b[1] > 200 for b in ink)  # body rows, not the earlier item/title
+    _, _, ink0 = _layout(L, 1, 0, None)
+    assert ink0 and ink0[0][1] < 160  # reveal 0 writes the slide title
+
+
+def test_write_timeline_bounds_and_order():
+    tl = write_timeline([[0, 0, 1100, 50], [0, 60, 1100, 50]], dur=10)
+    assert tl[0][0] == 0 and abs(tl[-1][1] - 2.0) < 1e-6 and tl[0][1] == tl[1][0]
+    short = write_timeline([[0, 0, 5000, 50]], dur=1.0)
+    assert short[-1][1] <= 0.65 + 1e-9  # never longer than ~65% of the line's voice
+
+
+def test_write_filter_covers_each_box_and_moves_pen():
+    fc = write_filter([[100, 200, 300, 60, "FBFBF8"], [100, 280, 200, 60]], 4.0, "FFFFFF", pen=True)
+    assert "color=c=0xFBFBF8:s=300x60" in fc and "color=c=0xFFFFFF:s=200x60" in fc
+    assert "[2:v]overlay" in fc and fc.endswith("[vout]")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not on PATH")
+def test_whiteboard_render_returns_tight_ink_boxes_with_board_colour():
+    png, ink = render_slide(normalize_lesson(RAW), 1, 2)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and ink
+    x, y, w, h, bg = ink[0]
+    assert w > 20 and h > 20 and len(bg) == 6

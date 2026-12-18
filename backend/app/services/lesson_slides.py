@@ -1,17 +1,21 @@
-"""Lesson slides — 1920x1080 "board" slides for educational videos.
+"""Lesson slides — 1920x1080 board slides for educational videos.
 
 A lesson is structured data (see `normalize_lesson`): slides, each with items
 (a Telugu/English text point, or a math expression) and the exact words the
 voice speaks for each item. Every item becomes ONE scene whose slide shows the
-items revealed so far, so a point appears exactly when its voice starts (the
-renderer hard-cuts scenes back to back — the classic animated-PPT reveal).
+items revealed so far, so a point appears exactly when its voice starts.
+
+Themes:
+- "board": green chalkboard, clean Noto fonts; the new item appears with a cut.
+- "whiteboard": white board, handwriting fonts (Timmana Telugu + Kalam Latin
+  and maths) and a marker pen that WRITES the new item while the voice speaks
+  (`render_slide` returns the ink boxes; assemble.py animates the reveal).
 
 Rendering (no AI, no cost, deterministic):
 - text: an ASS script drawn by ffmpeg's `ass` filter with shaping=complex
-  (libass + HarfBuzz) — the same path that renders Telugu thumbnails/subtitles
-  correctly in production;
-- math: matplotlib mathtext (LaTeX subset: fractions, roots, powers…) to
-  transparent PNGs, overlaid by ffmpeg at positions we lay out here.
+  (libass + HarfBuzz), which shapes Telugu conjuncts correctly;
+- math: matplotlib mathtext (fractions, roots, powers…) to transparent PNGs,
+  overlaid by ffmpeg at positions laid out here.
 """
 from __future__ import annotations
 
@@ -25,15 +29,38 @@ from functools import lru_cache
 from pathlib import Path
 
 W, H = 1920, 1080
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+FONTS_DIR = ASSETS / "fonts"  # bundled OFL handwriting fonts (Timmana, Kalam)
+PEN_PNG = ASSETS / "pen.png"
+PEN_TIP = (10, 190)  # felt-tip pixel inside pen.png
 
-# Board theme (chalkboard green, chalk white, yellow highlight).
-BG = "#10261C"
-TITLE = "#FFE082"
-TEXT = "#F2F2EC"
-DIM = "#B9C6BF"
-HILITE = "#FFD54F"
-NOTE = "#80DEEA"
-RULE = "#FFD54F"
+THEMES: dict[str, dict] = {
+    "board": {
+        "bg": "#10261C", "title": "#FFE082", "text": "#F2F2EC", "dim": "#B9C6BF",
+        "current": "#FFD54F", "bar": "#FFD54F", "note": "#80DEEA", "rule": "#FFD54F",
+        "te": "Noto Sans Telugu", "la": "Noto Sans", "math_font": None, "title_bold": True,
+        "files": {
+            ("te", False): ["NotoSansTelugu-Regular.ttf", "Nirmala.ttf", "gautami.ttf"],
+            ("te", True): ["NotoSansTelugu-Bold.ttf", "NirmalaB.ttf", "gautamib.ttf"],
+            ("la", False): ["NotoSans-Regular.ttf", "arial.ttf", "DejaVuSans.ttf"],
+            ("la", True): ["NotoSans-Bold.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"],
+        },
+        "animate": False,
+    },
+    "whiteboard": {
+        "bg": "#FBFBF8", "title": "#1A3A8F", "text": "#1F1F1F", "dim": "#3A3A3A",
+        "current": "#1565C0", "bar": "#E53935", "note": "#2E7D32", "rule": "#E53935",
+        "te": "Timmana", "la": "Kalam", "math_font": "Kalam", "title_bold": False,
+        "files": {
+            ("te", False): ["Timmana-Regular.ttf"],
+            ("te", True): ["Timmana-Regular.ttf"],
+            ("la", False): ["Kalam-Regular.ttf"],
+            ("la", True): ["Kalam-Bold.ttf"],
+        },
+        "animate": True,
+    },
+}
+DEFAULT_THEME = "whiteboard"
 
 X0, X1 = 130, 1790          # body left/right
 TITLE_Y = 56
@@ -46,17 +73,11 @@ GAP = 26                    # vertical gap between items
 
 SLIDE_TYPES = {"title", "points", "steps", "question", "summary", "cta"}
 
-_FONT_DIRS = [
+_SYSTEM_FONT_DIRS = [
     "/usr/share/fonts/truetype/noto",
     "/usr/share/fonts/opentype/noto",
     "C:/Windows/Fonts",
 ]
-_FONT_FILES = {
-    ("te", False): ["NotoSansTelugu-Regular.ttf", "Nirmala.ttf", "gautami.ttf"],
-    ("te", True): ["NotoSansTelugu-Bold.ttf", "NirmalaB.ttf", "gautamib.ttf"],
-    ("la", False): ["NotoSans-Regular.ttf", "arial.ttf", "DejaVuSans.ttf"],
-    ("la", True): ["NotoSans-Bold.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"],
-}
 
 
 # ---------------------------------------------------------------- lesson data
@@ -67,7 +88,7 @@ def _clean(s) -> str:
 
 def normalize_lesson(raw) -> dict:
     """Coerce a lesson (dict or JSON string) into the canonical shape:
-    {title, subject, class_name, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
+    {title, subject, class_name, theme, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
     data = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
     slides = []
     for s in data.get("slides") or []:
@@ -87,10 +108,12 @@ def normalize_lesson(raw) -> dict:
                 show = f"${show.strip('$')}$"
             items.append({"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say})
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
+    theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     return {
         "title": _clean(data.get("title")),
         "subject": _clean(data.get("subject")),
         "class_name": _clean(data.get("class_name")),
+        "theme": theme,
         "slides": slides,
     }
 
@@ -118,18 +141,16 @@ def add_channel_cta(lesson: dict, intro: str | None, mid: str | None, end: str |
     slides = out["slides"]
     intro, mid, end = (intro or "").strip(), (mid or "").strip(), (end or "").strip()
     cta_title = "Like • Share • Subscribe"
+    name_items = [{"kind": "text", "show": channel_name, "note": "", "say": ""}] if channel_name else []
     if intro:
         if slides and slides[0]["type"] == "title":
             slides[0]["say"] = f"{intro} {slides[0]['say']}".strip()
         else:
             slides.insert(0, {"type": "title", "title": out["title"], "say": intro, "items": []})
     if mid and len(slides) > 2:
-        at = len(slides) // 2
-        slides.insert(at, {"type": "cta", "title": cta_title, "say": mid,
-                           "items": [{"kind": "text", "show": channel_name, "note": "", "say": ""}] if channel_name else []})
+        slides.insert(len(slides) // 2, {"type": "cta", "title": cta_title, "say": mid, "items": list(name_items)})
     if end:
-        slides.append({"type": "cta", "title": cta_title, "say": end,
-                       "items": [{"kind": "text", "show": channel_name, "note": "", "say": ""}] if channel_name else []})
+        slides.append({"type": "cta", "title": cta_title, "say": end, "items": list(name_items)})
     return out
 
 
@@ -148,24 +169,43 @@ def sanitize_math(lesson: dict) -> list[str]:
 
 # ---------------------------------------------------------------- math
 
-def _mathtext_png(tex: str, color: str, pt: float) -> bytes:
+@lru_cache(maxsize=4)
+def _register_font_file(path: str) -> None:
+    from matplotlib import font_manager
+
+    font_manager.fontManager.addfont(path)
+
+
+def _mathtext_png(tex: str, color: str, pt: float, font: str | None = None) -> bytes:
     import matplotlib
 
     matplotlib.use("Agg")
-    from matplotlib import mathtext
-    from matplotlib.font_manager import FontProperties
-
+    from matplotlib import mathtext, rc_context
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
+    from matplotlib.font_manager import FontProperties
 
     # Display-size fractions (inline \frac renders tiny numerators on video).
     tex = re.sub(r"\\(?:t)?frac(?=\s*\{)", r"\\dfrac", tex)
-    mathtext.MathTextParser("path").parse(tex)  # raises ValueError on bad TeX
-    fig = Figure(figsize=(1, 1))
-    FigureCanvasAgg(fig)
-    fig.text(0, 0, tex, fontproperties=FontProperties(size=pt), color=color)
-    buf = io.BytesIO()
-    fig.savefig(buf, dpi=100, format="png", transparent=True, bbox_inches="tight", pad_inches=0.08)
+    rc = {}
+    if font:
+        for f in FONTS_DIR.glob(f"{font}-*.ttf"):
+            _register_font_file(str(f))
+        rc = {
+            "mathtext.fontset": "custom",
+            "mathtext.rm": font,
+            "mathtext.it": font,
+            "mathtext.bf": f"{font}:bold",
+            "mathtext.sf": font,
+            "mathtext.fallback": "stixsans",
+        }
+    with rc_context(rc):
+        mathtext.MathTextParser("path").parse(tex)  # raises ValueError on bad TeX
+        fig = Figure(figsize=(1, 1))
+        FigureCanvasAgg(fig)
+        fig.text(0, 0, tex, fontproperties=FontProperties(size=pt), color=color)
+        buf = io.BytesIO()
+        fig.savefig(buf, dpi=100, format="png", transparent=True, bbox_inches="tight", pad_inches=0.08)
     return buf.getvalue()
 
 
@@ -181,8 +221,10 @@ def math_ok(tex: str) -> bool:
 def math_to_plain(tex: str) -> str:
     """Readable fallback for an expression mathtext can't parse."""
     s = tex.strip("$")
-    s = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", s)
-    s = re.sub(r"\\sqrt\{([^{}]*)\}", r"√(\1)", s)
+    for _ in range(4):  # innermost first, so nested groups resolve
+        s = re.sub(r"\\sqrt\{([^{}]*)\}", r"√(\1)", s)
+        s = re.sub(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r"(\1)/(\2)", s)
+    s = re.sub(r"\\mathrm\{([^{}]*)\}", r"\1", s).replace(r"\quad", "  ").replace(r"\,", " ")
     for a, b in {r"\pm": "±", r"\times": "×", r"\div": "÷", r"\cdot": "·", r"\leq": "≤",
                  r"\geq": "≥", r"\neq": "≠", r"\pi": "π", r"\theta": "θ", r"\Rightarrow": "⇒",
                  r"\circ": "°", "^2": "²", "^3": "³", r"\left": "", r"\right": ""}.items():
@@ -200,21 +242,6 @@ def _is_telugu(text: str) -> bool:
     return any(0x0C00 <= ord(c) <= 0x0C7F for c in text)
 
 
-def font_name(text: str, bold: bool = False) -> str:
-    return "Noto Sans Telugu" if _is_telugu(text) else "Noto Sans"
-
-
-@lru_cache(maxsize=8)
-def _font_path(script: str, bold: bool, extra_dir: str | None) -> str | None:
-    dirs = ([extra_dir] if extra_dir else []) + _FONT_DIRS
-    for name in _FONT_FILES[(script, bold)]:
-        for d in dirs:
-            p = Path(d) / name
-            if p.exists():
-                return str(p)
-    return None
-
-
 def _runs(text: str) -> list[tuple[bool, str]]:
     """Split into (is_telugu, segment) runs; spaces/punctuation stay with the
     current run so fonts only switch at real script boundaries."""
@@ -229,7 +256,18 @@ def _runs(text: str) -> list[tuple[bool, str]]:
     return runs
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=32)
+def _font_path(theme: str, script: str, bold: bool, extra_dir: str | None) -> str | None:
+    dirs = ([extra_dir] if extra_dir else []) + [str(FONTS_DIR)] + _SYSTEM_FONT_DIRS
+    for name in THEMES[theme]["files"][(script, bold)]:
+        for d in dirs:
+            p = Path(d) / name
+            if p.exists():
+                return str(p)
+    return None
+
+
+@lru_cache(maxsize=16)
 def _ft_metrics(path: str) -> tuple[int, int]:
     from matplotlib.ft2font import FT2Font
 
@@ -237,11 +275,11 @@ def _ft_metrics(path: str) -> tuple[int, int]:
     return f.units_per_EM, max(1, f.ascender - f.descender)
 
 
-def latin_scale(bold: bool = False, fonts_dir: str | None = None) -> float:
+def latin_scale(theme: str = "board", bold: bool = False, fonts_dir: str | None = None) -> float:
     """ASS size factor for Latin runs so their em matches the Telugu em
     (libass sizes each font by its own ascender+descender)."""
-    te = _font_path("te", bold, fonts_dir)
-    la = _font_path("la", bold, fonts_dir)
+    te = _font_path(theme, "te", bold, fonts_dir)
+    la = _font_path(theme, "la", bold, fonts_dir)
     if not te or not la:
         return 0.8
     try:
@@ -252,8 +290,8 @@ def latin_scale(bold: bool = False, fonts_dir: str | None = None) -> float:
         return 0.8
 
 
-def _run_width(seg: str, te: bool, size: float, bold: bool, fonts_dir: str | None) -> float:
-    path = _font_path("te" if te else "la", bold, fonts_dir)
+def _run_width(seg: str, te: bool, size: float, theme: str, bold: bool, fonts_dir: str | None) -> float:
+    path = _font_path(theme, "te" if te else "la", bold, fonts_dir)
     if path:
         try:
             import warnings
@@ -273,20 +311,21 @@ def _run_width(seg: str, te: bool, size: float, bold: bool, fonts_dir: str | Non
     return base * size * 0.62
 
 
-def text_width(text: str, size: float, bold: bool = False, fonts_dir: str | None = None) -> float:
+def text_width(text: str, size: float, theme: str = "board", bold: bool = False, fonts_dir: str | None = None) -> float:
     """Pixel width of `text` at Telugu ASS size `size` (unshaped advances,
     which slightly over-estimate shaped Telugu — safe for layout)."""
-    ls = latin_scale(bold, fonts_dir)
+    ls = latin_scale(theme, bold, fonts_dir)
     return sum(
-        _run_width(seg, te, size if te else size * ls, bold, fonts_dir) for te, seg in _runs(text)
+        _run_width(seg, te, size if te else size * ls, theme, bold, fonts_dir) for te, seg in _runs(text)
     )
 
 
-def wrap_text(text: str, size: float, width: float, bold: bool = False, fonts_dir: str | None = None) -> list[str]:
+def wrap_text(text: str, size: float, width: float, theme: str = "board", bold: bool = False,
+              fonts_dir: str | None = None) -> list[str]:
     lines, cur = [], ""
     for w in text.split():
         cand = f"{cur} {w}".strip()
-        if cur and text_width(cand, size, bold, fonts_dir) > width:
+        if cur and text_width(cand, size, theme, bold, fonts_dir) > width:
             lines.append(cur)
             cur = w
         else:
@@ -312,19 +351,6 @@ def _esc(text: str) -> str:
     return text.replace("\\", "/").replace("{", "(").replace("}", ")")
 
 
-_FONTS_DIR: str | None = None  # set per render (local test fonts)
-
-
-def _event(x: float, y: float, text: str, size: float, color: str, bold: bool = False, align: int = 7) -> str:
-    ls = latin_scale(bold, _FONTS_DIR)
-    body = "".join(
-        f"{{\\fn{'Noto Sans Telugu' if te else 'Noto Sans'}\\fs{int(round(size if te else size * ls))}}}{_esc(seg)}"
-        for te, seg in _runs(text)
-    )
-    tags = f"{{\\an{align}\\pos({int(x)},{int(y)})\\b{1 if bold else 0}\\c{_ass_color(color)}}}"
-    return f"Dialogue: 1,0:00:00.00,0:00:05.00,Board,,0,0,0,,{tags}{body}"
-
-
 def _rect(x: float, y: float, w: float, h: float, color: str, alpha: int = 0) -> str:
     return (
         f"Dialogue: 0,0:00:00.00,0:00:05.00,Board,,0,0,0,,"
@@ -333,7 +359,7 @@ def _rect(x: float, y: float, w: float, h: float, color: str, alpha: int = 0) ->
     )
 
 
-def _ass_doc(events: list[str]) -> str:
+def _ass_doc(events: list[str], shadow: bool) -> str:
     return "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -347,7 +373,7 @@ def _ass_doc(events: list[str]) -> str:
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         "Style: Board,Noto Sans,54,&H00FFFFFF,&H00FFFFFF,&H80000000,&H00000000,"
-        "0,0,0,0,100,100,0,0,1,0,2,7,0,0,0,1",
+        f"0,0,0,0,100,100,0,0,1,0,{2 if shadow else 0},7,0,0,0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -358,94 +384,133 @@ def _ass_doc(events: list[str]) -> str:
 
 # ---------------------------------------------------------------- layout
 
+class _Ctx:
+    """Per-render theme + font lookup (keeps helper signatures short)."""
+
+    def __init__(self, theme: str, fonts_dir: str | None):
+        self.name = theme
+        self.t = THEMES[theme]
+        self.fonts_dir = fonts_dir
+
+    def width(self, text: str, size: float, bold: bool = False) -> float:
+        return text_width(text, size, self.name, bold, self.fonts_dir)
+
+    def wrap(self, text: str, size: float, width: float, bold: bool = False) -> list[str]:
+        return wrap_text(text, size, width, self.name, bold, self.fonts_dir)
+
+    def event(self, x: float, y: float, text: str, size: float, color: str, bold: bool = False, align: int = 7) -> str:
+        ls = latin_scale(self.name, bold, self.fonts_dir)
+        body = "".join(
+            f"{{\\fn{self.t['te'] if te else self.t['la']}\\fs{int(round(size if te else size * ls))}}}{_esc(seg)}"
+            for te, seg in _runs(text)
+        )
+        tags = f"{{\\an{align}\\pos({int(x)},{int(y)})\\b{1 if bold else 0}\\c{_ass_color(color)}}}"
+        return f"Dialogue: 1,0:00:00.00,0:00:05.00,Board,,0,0,0,,{tags}{body}"
+
+
+def _box(x: float, y: float, w: float, h: float) -> list[int]:
+    """Ink box for the writing animation, padded so the cover hides every
+    glyph (Telugu vowel signs reach well below the line)."""
+    x0, y0 = int(x - 8), int(y - 4)
+    return [max(0, x0), max(0, y0), int(min(W - max(0, x0), w + 24)), int(min(H - max(0, y0), h + 12))]
+
+
 def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
-    """Returns (ass_events, overlays[(png_bytes, x, y)])."""
+    """Returns (ass_events, overlays[(png_bytes, x, y)], ink_boxes).
+
+    ink_boxes are the [x, y, w, h] regions of what is NEW on this board
+    (the newest item, or the title when nothing is revealed yet), in writing
+    order — assemble.py uncovers them left-to-right to animate handwriting."""
+    c = _Ctx(lesson.get("theme") or DEFAULT_THEME, fonts_dir)
+    t = c.t
     slide = lesson["slides"][slide_idx]
     typ = slide["type"]
     events: list[str] = []
     overlays: list[tuple[bytes, int, int]] = []
+    ink: list[list[int]] = []
+    tb = t["title_bold"]
 
     if typ in ("title", "cta"):
         heading = slide["title"] or lesson["title"]
         sub = " · ".join(p for p in (lesson.get("class_name"), lesson.get("subject")) if p)
-        lines = wrap_text(heading, 96, 1500, True, fonts_dir)[:3]
-        block = len(lines) * line_height(96)
-        y = H / 2 - block / 2 - 40
+        size = 96
+        lines = c.wrap(heading, size, 1500, tb)[:3]
+        y = H / 2 - len(lines) * line_height(size) / 2 - 40
         for ln in lines:
-            events.append(_event(W / 2, y, ln, 96, TITLE, True, align=8))
-            y += line_height(96)
-        events.append(_rect(W / 2 - 220, y + 18, 440, 6, RULE))
+            events.append(c.event(W / 2, y, ln, size, t["title"], tb, align=8))
+            w = c.width(ln, size, tb)
+            ink.append(_box(W / 2 - w / 2, y, w, line_height(size)))
+            y += line_height(size)
+        events.append(_rect(W / 2 - 220, y + 18, 440, 6, t["rule"]))
         y += 50
-        shown = slide["items"] if typ == "cta" else []
-        for it in shown:
-            for ln in wrap_text(it["show"], 52, 1500, False, fonts_dir)[:2]:
-                events.append(_event(W / 2, y, ln, 52, TEXT, False, align=8))
+        for it in (slide["items"] if typ == "cta" else []):
+            for ln in c.wrap(it["show"], 52, 1500)[:2]:
+                events.append(c.event(W / 2, y, ln, 52, t["text"], False, align=8))
                 y += line_height(52)
         if sub and typ == "title":
-            events.append(_event(W / 2, y + 10, sub, 56, NOTE, False, align=8))
-        return events, overlays
+            events.append(c.event(W / 2, y + 10, sub, 56, t["note"], False, align=8))
+        return events, overlays, (ink if reveal == 0 else [])
 
     # Header
     title = slide["title"] or lesson["title"]
-    t_lines = wrap_text(title, TITLE_SIZE, 1480, True, fonts_dir)[:2]
     y = TITLE_Y
-    for ln in t_lines:
-        events.append(_event(X0 - 20, y, ln, TITLE_SIZE, TITLE, True))
+    title_ink = []
+    for ln in c.wrap(title, TITLE_SIZE, 1480, tb)[:2]:
+        events.append(c.event(X0 - 20, y, ln, TITLE_SIZE, t["title"], tb))
+        title_ink.append(_box(X0 - 20, y, c.width(ln, TITLE_SIZE, tb), line_height(TITLE_SIZE)))
         y += line_height(TITLE_SIZE)
     rule_y = max(int(y) + 14, 160)
-    events.append(_rect(X0 - 20, rule_y, X1 - X0 + 40, 5, RULE))
+    events.append(_rect(X0 - 20, rule_y, X1 - X0 + 40, 5, t["rule"]))
     body_y0 = rule_y + 40
+    if reveal == 0:
+        ink = title_ink
 
     # Items 1..reveal, newest highlighted. Build blocks first, then keep the
     # newest ones that fit (older ones scroll off the top like a real board).
     blocks = []
     for j, it in enumerate(slide["items"][:reveal]):
         current = j == reveal - 1
-        color = HILITE if current else (TEXT if typ != "summary" else TEXT)
-        if not current:
-            color = DIM if typ == "steps" else TEXT
+        color = t["current"] if current else (t["dim"] if typ == "steps" else t["text"])
         prefix = f"{j + 1}." if typ == "steps" else ("•" if typ in ("points", "summary") else "")
         indent = 70 if prefix else 0
         avail = X1 - X0 - indent
-        parts = []  # (kind, payload, dx, dy, h)
+        parts = []  # (kind, payload, dx, dy, w, h)
         h = 0.0
         if it["kind"] == "math" and it["show"]:
             pt = MATH_PT
             png = None
             try:
-                png = _mathtext_png(it["show"], color, pt)
+                png = _mathtext_png(it["show"], color, pt, t["math_font"])
                 w_, h_ = _png_size(png)
                 if w_ > avail:
                     pt = max(18, pt * avail / w_ * 0.98)
-                    png = _mathtext_png(it["show"], color, pt)
+                    png = _mathtext_png(it["show"], color, pt, t["math_font"])
                     w_, h_ = _png_size(png)
             except Exception:
                 png = None
             if png is not None:
-                parts.append(("png", png, 0, 0, h_))
+                parts.append(("png", png, 0, 0, w_, h_))
                 h = max(h_, line_height(TEXT_SIZE) * 0.8)
                 if it["note"]:
-                    nw = text_width(it["note"], NOTE_SIZE, False, fonts_dir)
+                    nw = c.width(it["note"], NOTE_SIZE)
                     if w_ + 60 + nw <= avail:
-                        parts.append(("note", it["note"], w_ + 60, max(0, (h_ - line_height(NOTE_SIZE)) / 2), 0))
+                        parts.append(("note", it["note"], w_ + 60, max(0, (h_ - line_height(NOTE_SIZE)) / 2),
+                                      nw, line_height(NOTE_SIZE)))
                     else:
-                        lines = wrap_text(it["note"], NOTE_SIZE, avail, False, fonts_dir)
-                        for ln in lines:
-                            parts.append(("note", ln, 0, h + 6, 0))
+                        for ln in c.wrap(it["note"], NOTE_SIZE, avail):
+                            parts.append(("note", ln, 0, h + 6, c.width(ln, NOTE_SIZE), line_height(NOTE_SIZE)))
                             h += line_height(NOTE_SIZE)
             else:
-                lines = wrap_text(math_to_plain(it["show"]), TEXT_SIZE, avail, False, fonts_dir)
-                for ln in lines:
-                    parts.append(("text", ln, 0, h, 0))
+                for ln in c.wrap(math_to_plain(it["show"]), TEXT_SIZE, avail):
+                    parts.append(("text", ln, 0, h, c.width(ln, TEXT_SIZE), line_height(TEXT_SIZE)))
                     h += line_height(TEXT_SIZE)
         else:
-            lines = wrap_text(it["show"], TEXT_SIZE, avail, False, fonts_dir)
-            for ln in lines:
-                parts.append(("text", ln, 0, h, 0))
+            for ln in c.wrap(it["show"], TEXT_SIZE, avail):
+                parts.append(("text", ln, 0, h, c.width(ln, TEXT_SIZE), line_height(TEXT_SIZE)))
                 h += line_height(TEXT_SIZE)
             if it["note"]:
-                for ln in wrap_text(it["note"], NOTE_SIZE, avail, False, fonts_dir):
-                    parts.append(("note", ln, 0, h + 4, 0))
+                for ln in c.wrap(it["note"], NOTE_SIZE, avail):
+                    parts.append(("note", ln, 0, h + 4, c.width(ln, NOTE_SIZE), line_height(NOTE_SIZE)))
                     h += line_height(NOTE_SIZE)
         blocks.append({"prefix": prefix, "indent": indent, "parts": parts, "h": h, "color": color, "current": current})
 
@@ -461,39 +526,71 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
     y = body_y0
     for b in keep:
         if b["current"]:
-            events.append(_rect(X0 - 34, y + 4, 8, max(40, b["h"] - 8), HILITE))
+            events.append(_rect(X0 - 34, y + 4, 8, max(40, b["h"] - 8), t["bar"]))
         if b["prefix"]:
-            events.append(_event(X0, y, b["prefix"], TEXT_SIZE, b["color"], True))
-        for kind, payload, dx, dy, _ in b["parts"]:
+            events.append(c.event(X0, y, b["prefix"], TEXT_SIZE, b["color"], True))
+        for n, (kind, payload, dx, dy, pw, ph) in enumerate(b["parts"]):
             x = X0 + b["indent"] + dx
             if kind == "png":
                 overlays.append((payload, int(x), int(y + dy)))
             elif kind == "text":
-                events.append(_event(x, y + dy, payload, TEXT_SIZE, b["color"]))
+                events.append(c.event(x, y + dy, payload, TEXT_SIZE, b["color"]))
             else:
-                events.append(_event(x, y + dy, payload, NOTE_SIZE, NOTE))
+                events.append(c.event(x, y + dy, payload, NOTE_SIZE, t["note"]))
+            if b["current"]:
+                # The number/bullet is written together with the first line.
+                bx = X0 if (n == 0 and b["prefix"]) else x
+                ink.append(_box(bx, y + dy, (x - bx) + pw, ph))
         y += b["h"] + GAP
-    return events, overlays
+    return events, overlays, ink
 
 
-def render_slide_png(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> bytes:
-    """Render one board state (slide `slide_idx`, items 1..`reveal`) to PNG bytes."""
-    global _FONTS_DIR
-    _FONTS_DIR = fonts_dir
-    events, overlays = _layout(lesson, slide_idx, reveal, fonts_dir)
+def _tighten(png: bytes, boxes: list[list[int]]) -> tuple[list[list[int]], str]:
+    """Trim estimated ink boxes to the pixels actually drawn (text widths are
+    estimates) and sample the exact board colour, so the writing cover is
+    invisible and the pen stops where the ink ends."""
+    import matplotlib.image as mpimg
+    import numpy as np
+
+    img = mpimg.imread(io.BytesIO(png), format="png")[..., :3]
+    img = (img * 255).round().astype(np.int16) if img.dtype != np.uint8 else img.astype(np.int16)
+    bg = img[3, 3]
+    out = []
+    for x, y, w, h in boxes:
+        region = img[y:y + h, x:x + w]
+        if region.size == 0:
+            continue
+        ink = np.abs(region - bg).max(axis=2) > 24
+        cols = np.where(ink.any(axis=0))[0]
+        rows = np.where(ink.any(axis=1))[0]
+        if not len(cols):
+            continue
+        x0, x1 = x + int(cols[0]) - 4, x + int(cols[-1]) + 6
+        y0, y1 = y + int(rows[0]) - 4, y + int(rows[-1]) + 6
+        x0, y0 = max(0, x0), max(0, y0)
+        out.append([x0, y0, min(W, x1) - x0, min(H, y1) - y0])
+    return out, "{:02X}{:02X}{:02X}".format(*(int(v) for v in bg))
+
+
+def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> tuple[bytes, list[list[int]]]:
+    """Render one board state (slide `slide_idx`, items 1..`reveal`).
+    Returns (png_bytes, ink_boxes) — ink boxes are only meaningful for
+    animated themes (whiteboard handwriting)."""
+    theme = lesson.get("theme") or DEFAULT_THEME
+    events, overlays, ink = _layout(lesson, slide_idx, reveal, fonts_dir)
+    bg = THEMES[theme]["bg"]
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
         ass = tdp / "slide.ass"
-        ass.write_text(_ass_doc(events), encoding="utf-8")
-        inputs = ["-f", "lavfi", "-i", f"color=c=0x{BG.lstrip('#')}:s={W}x{H}:d=1"]
+        ass.write_text(_ass_doc(events, shadow=theme == "board"), encoding="utf-8")
+        inputs = ["-f", "lavfi", "-i", f"color=c=0x{bg.lstrip('#')}:s={W}x{H}:d=1"]
         for n, (png, _, _) in enumerate(overlays):
             p = tdp / f"m{n}.png"
             p.write_bytes(png)
             inputs += ["-i", str(p)]
         ass_path = ass.as_posix().replace(":", "\\:")
-        fd = ""
-        if fonts_dir:
-            fd = ":fontsdir='" + Path(fonts_dir).as_posix().replace(":", "\\:") + "'"
+        fdir = Path(fonts_dir) if fonts_dir else FONTS_DIR
+        fd = ":fontsdir='" + fdir.as_posix().replace(":", "\\:") + "'"
         chain = [f"[0:v]ass='{ass_path}':shaping=complex{fd}[b0]"]
         prev = "b0"
         for n, (_, x, y) in enumerate(overlays, start=1):
@@ -507,4 +604,16 @@ def render_slide_png(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str |
         )
         if r.returncode != 0 or not out.exists():
             raise RuntimeError(f"Slide render failed: {r.stderr[-800:]}")
-        return out.read_bytes()
+        png = out.read_bytes()
+    if not THEMES[theme]["animate"] or not ink:
+        return png, []
+    boxes, bg_hex = _tighten(png, ink)
+    return png, [b + [bg_hex] for b in boxes]
+
+
+def render_slide_png(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> bytes:
+    return render_slide(lesson, slide_idx, reveal, fonts_dir)[0]
+
+
+def theme_bg(lesson: dict) -> str:
+    return THEMES[lesson.get("theme") or DEFAULT_THEME]["bg"].lstrip("#")

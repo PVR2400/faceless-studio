@@ -73,7 +73,7 @@ type Job = {
   error?: string | null;
 };
 
-type Detail = { video: Video; scenes: Scene[]; jobs: Job[] };
+type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null };
 
 type ConnLite = {
   id: number;
@@ -2632,6 +2632,43 @@ export default function VideoEditorPage() {
                 </div>
 
                 <div className="divide-y divide-gray-100">
+                  {/* Lesson board style — one line */}
+                  {isLessonVideo && (
+                    <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <h4
+                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        title="Whiteboard: handwriting fonts + a marker pen writes each point while the voice speaks. Chalkboard: clean fonts, points appear instantly."
+                      >
+                        📐 Board
+                      </h4>
+                      {(["whiteboard", "board"] as const).map((th) => (
+                        <button
+                          key={th}
+                          onClick={async () => {
+                            if ((data.lesson_theme || "whiteboard") === th) return;
+                            const res = await fetch(`${API}/videos/${videoId}`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ lesson_theme: th }),
+                            });
+                            if (!res.ok) {
+                              setError(`Style change failed (${res.status})`);
+                              return;
+                            }
+                            setBulkMsg("Board style changed — click ② 📐 Generate slides to redraw (free, instant).");
+                            await load();
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                            (data.lesson_theme || "whiteboard") === th
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                              : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
+                          }`}
+                        >
+                          {th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
+                        </button>
+                      ))}
+                    </section>
+                  )}
                   {/* Voice — one line */}
                   <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                     <h4
