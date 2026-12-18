@@ -590,11 +590,11 @@ export default function ChannelsPage() {
       {loading ? (
         <p>Loading…</p>
       ) : channels.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-gray-300 bg-white/60 p-10 text-center">
-          <p className="text-4xl">📺</p>
-          <p className="mt-3 font-bold text-slate-800">No channels yet</p>
+        <div className="rounded-xl border border-dashed border-gray-300 bg-white/60 p-6 text-center">
+          <p className="text-2xl">📺</p>
+          <p className="mt-1.5 font-bold text-slate-800">No channels yet</p>
           <p className="mt-1 text-sm text-gray-500">Create your first channel to start publishing faceless videos.</p>
-          <Link href="/channels/new" className="mt-5 inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90">
+          <Link href="/channels/new" className="mt-3 inline-block rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90">
             ➕ Create New Channel
           </Link>
         </div>

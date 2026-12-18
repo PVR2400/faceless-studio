@@ -230,7 +230,7 @@ export default function NewVideoPage() {
       {loadingChannels ? (
         <p>Loading channels…</p>
       ) : channels.length === 0 ? (
-        <div className="rounded-xl border bg-white p-8 text-center text-gray-500">
+        <div className="rounded-xl border bg-white p-6 text-center text-gray-500">
           <p>You need a channel first.</p>
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
           <div className="mt-3 flex justify-center gap-2">

@@ -143,7 +143,7 @@ export default function VideosPage() {
           action={
             <Link
               href={channelFilter ? `/videos/new?channel_id=${channelFilter}` : "/videos/new"}
-              className="inline-block rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+              className="inline-block rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
             >
               ➕ Create a video
             </Link>

@@ -30,16 +30,16 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-xl shadow-md shadow-indigo-500/25">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-base shadow-md shadow-indigo-500/25">
           {icon}
         </div>
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="truncate text-xl font-extrabold tracking-tight text-slate-900">
             {title}
           </h1>
-          {subtitle && <p className="truncate text-sm text-gray-500">{subtitle}</p>}
+          {subtitle && <p className="truncate text-xs text-gray-500">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -191,11 +191,11 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-gray-300 bg-white/60 p-10 text-center">
-      <p className="text-4xl">{icon}</p>
-      <p className="mt-3 font-extrabold text-slate-800">{title}</p>
+    <div className="rounded-xl border border-dashed border-gray-300 bg-white/60 p-6 text-center">
+      <p className="text-2xl">{icon}</p>
+      <p className="mt-1.5 font-extrabold text-slate-800">{title}</p>
       {desc && <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">{desc}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
