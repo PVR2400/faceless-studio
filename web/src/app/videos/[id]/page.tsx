@@ -1638,44 +1638,48 @@ export default function VideoEditorPage() {
         )}
       </div>
 
-      {/* Video header: title, status, tabs (actions live in their tabs) */}
-      <div className="mb-4 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      {/* Video header: one row — back, title, status, channel, tabs */}
+      <div className="mb-3 rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <Link
             href="/videos"
             title="All videos"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gray-200 text-sm text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
           >
             ←
           </Link>
           <h1
-            className="min-w-0 max-w-full flex-1 truncate text-lg font-extrabold text-slate-900 sm:flex-none sm:max-w-[60%]"
-            title={video.title || video.topic}
+            className="min-w-0 flex-1 truncate text-base font-extrabold text-slate-900"
+            title={
+              video.title && video.topic && video.topic.trim() !== video.title.trim()
+                ? `${video.title}\nTopic: ${video.topic}`
+                : video.title || video.topic
+            }
           >
             {video.title || video.topic}
           </h1>
           <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
           {renderProgress != null && video.status === "rendering" && (
-            <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
+            <span className="text-xs font-bold text-indigo-600">{renderProgress}%</span>
           )}
           {channelName && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
+            <span className="inline-flex max-w-48 items-center gap-1 truncate rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
               📺 {channelName}
             </span>
           )}
-        </div>
-        {video.title && video.topic && video.topic.trim() !== video.title.trim() && (
-          <p className="ml-11 mt-0.5 truncate text-xs text-gray-400" title={video.topic}>
-            Topic: {video.topic}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-slate-50 p-1">
+          <span
+            className="hidden text-[11px] font-semibold text-gray-400 md:inline"
+            title="Scenes with a voice / with a visual"
+          >
+            🎧 {data.scenes.filter((s) => s.audio_url).length}/{data.scenes.length} · 🖼{" "}
+            {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length}
+          </span>
+          <div className="inline-flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-slate-50 p-0.5">
             {(["script", "scenes", "output", "publish"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
-                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                   tab === t
                     ? "bg-slate-900 text-white shadow-sm"
                     : "text-slate-500 hover:bg-white hover:text-slate-800"
@@ -1691,12 +1695,8 @@ export default function VideoEditorPage() {
               </button>
             ))}
           </div>
-          <span className="text-xs font-semibold text-gray-400">
-            🎧 {data.scenes.filter((s) => s.audio_url).length}/{data.scenes.length} voiced · 🖼{" "}
-            {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals
-          </span>
         </div>
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {error && <p className="mt-1.5 text-sm text-red-600">{error}</p>}
       </div>
 
       {tab === "script" ? (
