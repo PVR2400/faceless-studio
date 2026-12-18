@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Button, Input, StatusPill } from "../../../components/ui";
+import { Button, Input, SaveButton, StatusPill } from "../../../components/ui";
 import MusicPicker from "../../../components/MusicPicker";
 import OverlayPlaylistEditor, {
   legacyToItems,
@@ -149,7 +149,6 @@ export default function VideoEditorPage() {
   // Scene drafts keyed by scene id
   const [sceneDrafts, setSceneDrafts] = useState<Record<number, SceneDraft>>({});
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [savedSceneId, setSavedSceneId] = useState<number | null>(null);
 
   // Script drafts sync from server until the user edits (dirty flag), so a
   // job completing via polling populates the form without clobbering typing.
@@ -312,7 +311,7 @@ export default function VideoEditorPage() {
     }
   };
 
-  const saveScript = async () => {
+  const saveScript = async (): Promise<boolean> => {
     setSavedMsg(null);
     try {
       const res = await fetch(`${API}/videos/${videoId}`, {
@@ -329,11 +328,12 @@ export default function VideoEditorPage() {
         }),
       });
       if (!res.ok) throw new Error(await res.text());
-      setSavedMsg("Saved ✓");
       scriptDirtyRef.current = false;
       await load();
+      return true;
     } catch (e) {
       setSavedMsg(e instanceof Error ? e.message : "Save failed");
+      return false;
     }
   };
 
@@ -353,9 +353,8 @@ export default function VideoEditorPage() {
       [scene.id]: { ...draftOf(scene), ...patch },
     }));
 
-  const saveScene = async (scene: Scene) => {
+  const saveScene = async (scene: Scene): Promise<boolean> => {
     const d = draftOf(scene);
-    setSavedSceneId(null);
     try {
       const res = await fetch(`${API}/scenes/${scene.id}`, {
         method: "PATCH",
@@ -368,10 +367,11 @@ export default function VideoEditorPage() {
         }),
       });
       if (!res.ok) throw new Error(await res.text());
-      setSavedSceneId(scene.id);
       await load();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scene save failed");
+      return false;
     }
   };
 
@@ -713,15 +713,19 @@ export default function VideoEditorPage() {
     }
   };
 
-  const saveMusicVolume = async () => {
-    if (musicVolPct === null) return;
+  const saveMusicVolume = async (): Promise<boolean> => {
+    if (musicVolPct === null) return false;
     const res = await fetch(`${API}/videos/${videoId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ music_volume: musicVolPct / 100 }),
     });
-    if (res.ok) await load();
-    else setError(`Volume save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Volume save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
   const stopJob = async (jobId: number) => {
@@ -1357,15 +1361,19 @@ export default function VideoEditorPage() {
     setBeatsOpen((prev) => ({ ...prev, [scene.id]: true }));
   };
 
-  const saveBeats = async (scene: Scene) => {
+  const saveBeats = async (scene: Scene): Promise<boolean> => {
     setError(null);
     const res = await fetch(`${API}/scenes/${scene.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ visual_beats: JSON.stringify(beatsDrafts[scene.id] || []) }),
     });
-    if (res.ok) await load();
-    else setError(`Save beats failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Save beats failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
   // Bulk: auto-split every scene (that has no saved beats yet) in one go.
@@ -1709,7 +1717,7 @@ export default function VideoEditorPage() {
               {fmtT((dScript.trim() ? dScript.trim().split(/\s+/).length : 0) / 2.17)} spoken ·{" "}
               {data.scenes.length} scenes
             </span>
-            {savedMsg && <span className="text-xs font-semibold text-green-600">{savedMsg}</span>}
+            {savedMsg && <span className="text-xs font-semibold text-red-600">{savedMsg}</span>}
             <span className="ml-auto flex flex-wrap items-center gap-2">
               <button
                 onClick={regenerateScript}
@@ -1718,13 +1726,13 @@ export default function VideoEditorPage() {
               >
                 ↺ Regenerate script
               </button>
-              <button
-                onClick={saveScript}
+              <SaveButton
+                onSave={saveScript}
                 title="Saves the script, title, description and tags"
                 className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-1.5 text-sm font-bold text-white shadow-sm shadow-indigo-500/20 transition hover:opacity-90"
               >
                 💾 Save
-              </button>
+              </SaveButton>
             </span>
           </div>
 
@@ -1973,9 +1981,9 @@ export default function VideoEditorPage() {
                 onUploadImage={uploadOverlayImage}
               />
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <button onClick={saveAdPlaylist} className={outBtnSm}>
+                <SaveButton onSave={saveAdPlaylist} className={outBtnSm}>
                   💾 Save
-                </button>
+                </SaveButton>
                 <button
                   onClick={() => quickOverlay("apply")}
                   disabled={overlayBusy || !video.final_url}
@@ -2060,9 +2068,9 @@ export default function VideoEditorPage() {
                 >
                   {musicVolPct ?? 22}%
                 </span>
-                <button onClick={saveMusicVolume} className={outBtnSm}>
-                  Save
-                </button>
+                <SaveButton onSave={saveMusicVolume} className={outBtnSm}>
+                  💾 Save
+                </SaveButton>
               </div>
               {(musicVolPct ?? 22) < 10 && (
                 <p className="text-xs font-semibold text-amber-600">
@@ -2779,9 +2787,6 @@ export default function VideoEditorPage() {
                         ⏱ {scene.audio_duration.toFixed(1)}s
                       </span>
                     ) : null}
-                    {savedSceneId === scene.id && (
-                      <span className="font-semibold text-green-600">Saved ✓</span>
-                    )}
                     <span className="ml-auto flex flex-wrap items-center gap-1.5">
                       <select
                         className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs"
@@ -2795,13 +2800,13 @@ export default function VideoEditorPage() {
                           </option>
                         ))}
                       </select>
-                      <button
-                        onClick={() => saveScene(scene)}
+                      <SaveButton
+                        onSave={() => saveScene(scene)}
                         className="rounded-md bg-slate-900 px-2.5 py-1 font-bold text-white hover:bg-slate-700"
                         title="Save narration, visual prompt and motion"
                       >
                         💾 Save
-                      </button>
+                      </SaveButton>
                       <button
                         onClick={() => addSceneAfter(scene.id)}
                         className="rounded-md border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-gray-50"
@@ -3124,12 +3129,12 @@ export default function VideoEditorPage() {
                               ▦ Visual beats · {(beatsDrafts[scene.id] || []).filter((x) => x.enabled).length}/
                               {(beatsDrafts[scene.id] || []).length} on
                             </p>
-                            <button
-                              onClick={() => saveBeats(scene)}
+                            <SaveButton
+                              onSave={() => saveBeats(scene)}
                               className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-bold text-white hover:bg-slate-700"
                             >
                               💾 Save beats
-                            </button>
+                            </SaveButton>
                             <button
                               onClick={() =>
                                 setBeatsDrafts((prev) => ({

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Input } from "../../components/ui";
+import { Button, Input, SaveButton } from "../../components/ui";
 import MusicPicker from "../../components/MusicPicker";
 import OverlayPlaylistEditor, {
   legacyToItems,
@@ -212,7 +212,7 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
   const cardVoice = (ch: Channel) => voiceDrafts[ch.id] ?? ch.voice_id ?? "";
   const cardPace = (ch: Channel) => paceDrafts[ch.id] ?? ch.tts_pace ?? 1.0;
 
-  const saveVoice = async (ch: Channel) => {
+  const saveVoice = async (ch: Channel): Promise<boolean> => {
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}`, {
       method: "PATCH",
@@ -223,11 +223,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
         tts_pace: cardPace(ch),
       }),
     });
-    if (res.ok) {
-      await load();
-    } else {
+    if (!res.ok) {
       setError(`Save failed (${res.status})`);
+      return false;
     }
+    await load();
+    return true;
   };
 
   const startEdit = (ch: Channel) => {
@@ -242,20 +243,21 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
     }));
   };
 
-  const saveProfile = async (ch: Channel) => {
+  const saveProfile = async (ch: Channel): Promise<boolean> => {
     const d = profileDrafts[ch.id];
-    if (!d) return;
+    if (!d) return false;
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(d),
     });
-    if (res.ok) {
-      await load();
-    } else {
+    if (!res.ok) {
       setError(`Save failed (${res.status})`);
+      return false;
     }
+    await load();
+    return true;
   };
 
   const uploadChannelMusic = async (ch: Channel, file: File) => {
@@ -296,7 +298,7 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
       end: ch.subscribe_end_text || "",
     };
 
-  const saveCta = async (ch: Channel) => {
+  const saveCta = async (ch: Channel): Promise<boolean> => {
     const c = ctaOf(ch);
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}`, {
@@ -308,8 +310,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
         subscribe_end_text: c.end.trim() || null,
       }),
     });
-    if (res.ok) await load();
-    else setError(`Save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
   const generateCta = async (ch: Channel) => {
@@ -388,18 +394,22 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
   const [plDrafts, setPlDrafts] = useState<Record<number, OverlayItem[]>>({});
   const plOf = (ch: Channel): OverlayItem[] => plDrafts[ch.id] ?? legacyToItems(ch);
 
-  const saveOverlayPlaylist = async (ch: Channel) => {
+  const saveOverlayPlaylist = async (ch: Channel): Promise<boolean> => {
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ overlay_playlist: JSON.stringify(plOf(ch)) }),
     });
-    if (res.ok) await load();
-    else setError(`Overlay save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Overlay save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
-  const saveWatermark = async (ch: Channel) => {
+  const saveWatermark = async (ch: Channel): Promise<boolean> => {
     const wm = wmOf(ch);
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}`, {
@@ -411,8 +421,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
         strip_watermark_pct: wm.strip === "" ? null : Number(wm.strip),
       }),
     });
-    if (res.ok) await load();
-    else setError(`Watermark save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Watermark save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
   const fetchChannelMusic = async (ch: Channel) => {
@@ -463,7 +477,7 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
     else setError(`Remove failed (${res.status})`);
   };
 
-  const saveTranscript = async (ch: Channel) => {
+  const saveTranscript = async (ch: Channel): Promise<boolean> => {
     setError(null);
     const res = await fetch(`${API}/channels/${ch.id}/style-transcript`, {
       method: "POST",
@@ -472,11 +486,15 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
         transcript: transcriptDrafts[ch.id] ?? ch.style_transcript ?? "",
       }),
     });
-    if (res.ok) await load();
-    else setError(`Save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
-  const saveVisualStyle = async (ch: Channel) => {
+  const saveVisualStyle = async (ch: Channel): Promise<boolean> => {
     setError(null);
     const value = (visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? "").trim();
     const res = await fetch(`${API}/channels/${ch.id}`, {
@@ -488,8 +506,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
           visualSegDrafts[ch.id] ?? ch.visual_segment_seconds ?? 5,
       }),
     });
-    if (res.ok) await load();
-    else setError(`Save failed (${res.status})`);
+    if (!res.ok) {
+      setError(`Save failed (${res.status})`);
+      return false;
+    }
+    await load();
+    return true;
   };
 
   const fetchTranscriptFromUrl = async (ch: Channel) => {
@@ -623,9 +645,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           }
                           placeholder="Style prompt — tone, audience, format rules…"
                         />
-                        <button onClick={() => saveProfile(ch)} className={BTN_PRIMARY}>
+                        <SaveButton onSave={() => saveProfile(ch)} className={BTN_PRIMARY}>
                           💾 Save profile
-                        </button>
+                        </SaveButton>
                       </section>
                     )}
 
@@ -685,9 +707,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           >
                             {previewingKey === `ch-${ch.id}` ? "Playing…" : "🔊 Preview"}
                           </button>
-                          <button onClick={() => saveVoice(ch)} className={BTN_PRIMARY}>
+                          <SaveButton onSave={() => saveVoice(ch)} className={BTN_PRIMARY}>
                             💾 Save
-                          </button>
+                          </SaveButton>
                         </div>
                       </section>
                     )}
@@ -798,9 +820,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           <option value="0.12">Strip 12%</option>
                           <option value="0.15">Strip 15%</option>
                         </select>
-                        <button onClick={() => saveWatermark(ch)} className={BTN_PRIMARY}>
+                        <SaveButton onSave={() => saveWatermark(ch)} className={BTN_PRIMARY}>
                           💾 Save
-                        </button>
+                        </SaveButton>
                       </div>
                     </section>
                   </div>
@@ -856,9 +878,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           />
                         </div>
                       ))}
-                      <button onClick={() => saveCta(ch)} className={BTN_PRIMARY}>
+                      <SaveButton onSave={() => saveCta(ch)} className={BTN_PRIMARY}>
                         💾 Save notes
-                      </button>
+                      </SaveButton>
                     </section>
 
                     {/* Ads */}
@@ -874,9 +896,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                         onChange={(items) => setPlDrafts((prev) => ({ ...prev, [ch.id]: items }))}
                         onUploadImage={(file) => uploadChannelOverlay(ch, file)}
                       />
-                      <button onClick={() => saveOverlayPlaylist(ch)} className={BTN_PRIMARY}>
+                      <SaveButton onSave={() => saveOverlayPlaylist(ch)} className={BTN_PRIMARY}>
                         💾 Save ads
-                      </button>
+                      </SaveButton>
                     </section>
 
                     {/* Visual style */}
@@ -912,9 +934,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           <option value={8}>New visual every 8s (cheaper)</option>
                           <option value={10}>New visual every 10s (cheapest)</option>
                         </select>
-                        <button onClick={() => saveVisualStyle(ch)} className={BTN_PRIMARY}>
+                        <SaveButton onSave={() => saveVisualStyle(ch)} className={BTN_PRIMARY}>
                           💾 Save
-                        </button>
+                        </SaveButton>
                       </div>
                     </section>
 
@@ -989,9 +1011,9 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                         </button>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <button onClick={() => saveTranscript(ch)} className={BTN_PRIMARY}>
+                        <SaveButton onSave={() => saveTranscript(ch)} className={BTN_PRIMARY}>
                           💾 Save transcript
-                        </button>
+                        </SaveButton>
                         {(ch.style_transcript || transcriptDrafts[ch.id]) && (
                           <button onClick={() => removeTranscript(ch)} className={BTN_DANGER}>
                             Remove
