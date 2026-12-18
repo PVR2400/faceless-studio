@@ -67,3 +67,52 @@ def test_notes_refuse_telugu_text():
     with pytest.raises(ValueError):
         build_notes_pdf(te)
     assert notes_supported(normalize_lesson(EN))
+
+
+# ---------------------------------------------------------------- public link in descriptions
+
+def test_notes_line_goes_first_once():
+    from app.services.lesson_notes import with_notes_line
+
+    d = with_notes_line("Learn quadratics.\n#maths", "https://pub.r2.dev/notes/1-x/a.pdf")
+    assert d.startswith("📄 Free study notes (PDF): https://pub.r2.dev/notes/1-x/a.pdf\n\nLearn quadratics.")
+    assert with_notes_line(d, "https://pub.r2.dev/notes/1-x/a.pdf") == d
+    assert with_notes_line("", "https://u") == "📄 Free study notes (PDF): https://u"
+
+
+def test_public_hosting_off_by_default_and_never_the_main_bucket(monkeypatch):
+    from app import storage
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "r2")
+    monkeypatch.setattr(settings, "R2_PUBLIC_BUCKET_NAME", "")
+    monkeypatch.setattr(settings, "PUBLIC_FILES_BASE_URL", "")
+    assert not storage.public_files_ready()
+    with pytest.raises(storage.StorageError):
+        storage.put_public_bytes("notes/x.pdf", b"x", "application/pdf")
+
+
+def test_upload_keeps_a_stable_address(monkeypatch):
+    from app import storage
+    from app.config import settings
+    from app.services import lesson_notes
+
+    monkeypatch.setattr(settings, "PUBLIC_FILES_BASE_URL", "https://pub-abc.r2.dev")
+    puts = []
+    monkeypatch.setattr(storage, "put_public_bytes",
+                        lambda key, data, ct: puts.append((key, data[:5], ct)) or f"https://pub-abc.r2.dev/{key}")
+    lesson = normalize_lesson(EN)
+    url1 = lesson_notes.upload_public_notes(7, lesson, "Smart Study")
+    assert url1.startswith("https://pub-abc.r2.dev/notes/7-") and url1.endswith("/quadratic-equations-factorisation-notes.pdf")
+    assert puts[0][1] == b"%PDF-" and puts[0][2] == "application/pdf"
+    token = lesson["notes_token"]
+    assert len(token) >= 12  # unguessable
+
+    # Saved + reloaded lesson keeps the link; a renamed lesson still uploads to the same address.
+    import json
+
+    again = normalize_lesson(json.loads(json.dumps(lesson)))
+    assert again["notes_url"] == url1 and again["notes_token"] == token
+    again["title"] = "Renamed lesson"
+    assert lesson_notes.upload_public_notes(7, again, "Smart Study", "https://youtu.be/abc") == url1
+    assert puts[1][0] == puts[0][0]

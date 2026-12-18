@@ -188,6 +188,30 @@ class R2Storage:
         return tmp
 
 
+def public_files_ready() -> bool:
+    """True when a separate public bucket is configured for viewer-facing files."""
+    return bool(
+        settings.STORAGE_BACKEND.lower() == "r2"
+        and settings.R2_PUBLIC_BUCKET_NAME
+        and settings.PUBLIC_FILES_BASE_URL
+        and settings.R2_ENDPOINT_URL and settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY
+    )
+
+
+def put_public_bytes(key: str, data: bytes, content_type: str) -> str:
+    """Upload to the PUBLIC bucket; returns the absolute public URL."""
+    if not public_files_ready():
+        raise StorageError("Public file hosting is not set up (R2_PUBLIC_BUCKET_NAME + PUBLIC_FILES_BASE_URL)")
+    store = R2Storage(
+        endpoint=settings.R2_ENDPOINT_URL,
+        access_key=settings.R2_ACCESS_KEY_ID,
+        secret_key=settings.R2_SECRET_ACCESS_KEY,
+        bucket=settings.R2_PUBLIC_BUCKET_NAME,
+    )
+    store.put_bytes(key, data, content_type)
+    return f"{settings.PUBLIC_FILES_BASE_URL.rstrip('/')}/{key}"
+
+
 def get_storage() -> LocalStorage | R2Storage:
     backend = settings.STORAGE_BACKEND.lower()
     if backend == "r2":

@@ -78,6 +78,7 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_teacher?: string | null;
   lesson_check?: LessonCheck | null;
   lesson_language?: string | null;
+  lesson_notes?: { public_ready: boolean; url: string | null } | null;
 };
 
 type ConnLite = {
@@ -753,6 +754,8 @@ export default function VideoEditorPage() {
   const [pKids, setPKids] = useState(false);
   const [pSynthetic, setPSynthetic] = useState(true);
   const [pCaptions, setPCaptions] = useState(true);
+  const [pNotes, setPNotes] = useState(true); // lessons: free notes PDF link in the description
+  const [notesLinkBusy, setNotesLinkBusy] = useState(false);
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
@@ -831,6 +834,11 @@ export default function VideoEditorPage() {
       captions: pCaptions,
       category_id: pCategory,
       thumbnail_choice: pThumb,
+      notes_link:
+        pNotes &&
+        data?.video?.kind === "lesson" &&
+        data?.lesson_language === "en-IN" &&
+        !!data?.lesson_notes?.public_ready,
     });
   };
 
@@ -2390,6 +2398,30 @@ export default function VideoEditorPage() {
                           <b>💬 Upload subtitles as captions</b> ⓘ
                         </span>
                       </label>
+                      {isLessonVideo && data.lesson_language === "en-IN" && (
+                        <label
+                          className={`flex items-center gap-2 text-xs text-slate-700 ${
+                            data.lesson_notes?.public_ready ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                          }`}
+                          title="Adds '📄 Free study notes (PDF): <link>' as the first line of the description. The PDF is hosted on the public notes bucket and always shows the latest lesson (maths fixes included)."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={pNotes && !!data.lesson_notes?.public_ready}
+                            disabled={!data.lesson_notes?.public_ready}
+                            onChange={(e) => setPNotes(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <span>
+                            <b>📄 Add free notes PDF link</b> to the description ⓘ
+                            {!data.lesson_notes?.public_ready && (
+                              <span className="ml-1 font-semibold text-amber-600">
+                                — set up public notes hosting first (R2_PUBLIC_BUCKET_NAME + PUBLIC_FILES_BASE_URL)
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      )}
                       {pCaptions && !video.subtitles_url && (
                         <p className="text-[11px] font-semibold text-amber-600">
                           No subtitles yet — Generate Video once; until then captions are skipped.
@@ -2713,7 +2745,39 @@ export default function VideoEditorPage() {
                           >
                             ⬇ Download PDF notes
                           </a>
-                          <span className="text-xs text-slate-500">Free · built from the lesson · English</span>
+                          {data.lesson_notes?.public_ready ? (
+                            <button
+                              disabled={notesLinkBusy}
+                              onClick={async () => {
+                                setNotesLinkBusy(true);
+                                try {
+                                  const res = await fetch(`${API}/videos/${videoId}/lesson/notes/link`, { method: "POST" });
+                                  const body = await res.json().catch(() => ({}));
+                                  if (!res.ok) {
+                                    setError(String(body.detail || `Notes link failed (${res.status})`));
+                                    return;
+                                  }
+                                  try {
+                                    await navigator.clipboard.writeText(body.url);
+                                    setBulkMsg(`Public notes link copied: ${body.url}`);
+                                  } catch {
+                                    setBulkMsg(`Public notes link: ${body.url}`);
+                                  }
+                                  await load();
+                                } finally {
+                                  setNotesLinkBusy(false);
+                                }
+                              }}
+                              className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
+                              title="Upload the latest notes to public hosting and copy a link to share (YouTube, WhatsApp, Telegram). The link never changes; clicking again refreshes the PDF."
+                            >
+                              {notesLinkBusy ? "Uploading…" : data.lesson_notes.url ? "🔗 Refresh & copy public link" : "🔗 Get public link"}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-500" title="Needs a separate public R2 bucket — see README">
+                              Free · English · public link needs notes hosting set up
+                            </span>
+                          )}
                         </>
                       ) : (
                         <span className="text-xs text-slate-500">

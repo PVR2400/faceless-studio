@@ -133,7 +133,9 @@ def normalize_lesson(raw) -> dict:
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None
     language = data.get("language") if data.get("language") in LESSON_LANGUAGES else None
+    extra = {k: data[k] for k in ("notes_token", "notes_url") if isinstance(data.get(k), str) and data[k]}
     return {
+        **extra,
         "language": language,
         "title": _clean(data.get("title")),
         "subject": _clean(data.get("subject")),

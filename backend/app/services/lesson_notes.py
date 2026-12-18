@@ -233,6 +233,40 @@ def build_notes_pdf(lesson: dict, channel_name: str = "", video_url: str | None 
     return buf.getvalue()
 
 
+NOTES_LINE = "📄 Free study notes (PDF): {url}"
+
+
+def upload_public_notes(video_id: int, lesson: dict, channel_name: str = "", video_url: str | None = None) -> str:
+    """Build the notes PDF and put it on public hosting at a STABLE address
+    (re-uploads overwrite, so a link already in a description always serves
+    the latest notes). Sets lesson["notes_token"/"notes_url"]; the caller
+    saves the lesson."""
+    import secrets
+
+    from ..storage import put_public_bytes
+    from .math_check import summarize
+
+    token = lesson.get("notes_token") or secrets.token_urlsafe(9)
+    summary = summarize(lesson)
+    pdf = build_notes_pdf(lesson, channel_name, video_url, summary["ok"] > 0 and summary["error"] == 0)
+    from ..config import settings
+
+    base = settings.PUBLIC_FILES_BASE_URL.rstrip("/") + "/"
+    old = lesson.get("notes_url") or ""
+    # Keep the first address forever (title edits must not break old links).
+    key = old[len(base):] if old.startswith(base) else f"notes/{video_id}-{token}/{notes_filename(lesson)}"
+    url = put_public_bytes(key, pdf, "application/pdf")
+    lesson["notes_token"], lesson["notes_url"] = token, url
+    return url
+
+
+def with_notes_line(description: str, url: str) -> str:
+    """Description with the notes link as its first line (shown above the fold)."""
+    if url in (description or ""):
+        return description
+    return f"{NOTES_LINE.format(url=url)}\n\n{description or ''}".rstrip()
+
+
 def notes_filename(lesson: dict) -> str:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", lesson.get("title") or "lesson").strip("-").lower()[:60] or "lesson"
     return f"{slug}-notes.pdf"

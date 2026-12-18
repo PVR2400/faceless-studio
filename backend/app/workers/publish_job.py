@@ -201,6 +201,31 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except RuntimeError:
                     pass
 
+            # Lessons: free notes PDF link as the first description line
+            # (best-effort — a hosting problem must never block the upload).
+            _description = str(opts.get("description") or video.description or "")
+            _notes_lesson = None
+            if opts.get("notes_link") and video.kind == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_notes import notes_supported, upload_public_notes, with_notes_line
+                    from app.services.lesson_slides import normalize_lesson
+
+                    _notes_lesson = normalize_lesson(video.lesson)
+                    if notes_supported(_notes_lesson):
+                        _nurl = await asyncio.to_thread(
+                            upload_public_notes, video.id, _notes_lesson, channel.name if channel else "", None
+                        )
+                        _description = with_notes_line(_description, _nurl)
+                        video.lesson = json.dumps(_notes_lesson, ensure_ascii=False)
+                        await session.commit()
+                        await _log(session, job, f"Notes PDF link added to description: {_nurl}")
+                    else:
+                        _notes_lesson = None
+                        await _log(session, job, "Notes link skipped: PDF notes are for English lessons")
+                except Exception as _ne:
+                    _notes_lesson = None
+                    await _log(session, job, f"Notes link skipped ({str(_ne)[:200]})")
+
             _cat = str(opts.get("category_id") or "24")
             if not _cat.isdigit():
                 _cat = "24"
@@ -220,7 +245,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 local,
                 access,
                 title=str(opts.get("title") or video.title or video.topic or "Untitled video"),
-                description=str(opts.get("description") or video.description or ""),
+                description=_description,
                 tags=[str(t) for t in (opts.get("tags") or video.tags or [])],
                 privacy=privacy,
                 category_id=_cat,
@@ -234,6 +259,17 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             if not ext_id:
                 await _fail(session, job, pub, f"YouTube returned no video id: {str(result)[:200]}", arg=arg)
                 return
+            if _notes_lesson is not None:
+                # Same address, now with the "Watch the video lesson" link inside.
+                try:
+                    from app.services.lesson_notes import upload_public_notes
+
+                    await asyncio.to_thread(
+                        upload_public_notes, video.id, _notes_lesson, channel.name if channel else "",
+                        f"https://youtu.be/{ext_id}",
+                    )
+                except Exception as _ne:
+                    await _log(session, job, f"Notes PDF video-link refresh skipped ({str(_ne)[:200]})")
             # Optional custom thumbnail (best-effort: unverified channels and
             # bad images must not fail an otherwise successful upload).
             # Default: the generated thumbnail (auto-created after render).

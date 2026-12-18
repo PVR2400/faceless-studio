@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     R2_ACCESS_KEY_ID: str = Field(default="")
     R2_SECRET_ACCESS_KEY: str = Field(default="")
     R2_BUCKET_NAME: str = Field(default="faceless-studio")
+    # Separate PUBLIC bucket for files viewers may open (lesson notes PDFs in
+    # YouTube descriptions). Never the main bucket: its keys are guessable.
+    R2_PUBLIC_BUCKET_NAME: str = Field(default="")
+    PUBLIC_FILES_BASE_URL: str = Field(default="")  # e.g. https://pub-xxxx.r2.dev
     ANTHROPIC_API_KEY: str = Field(default="")
     ANTHROPIC_BASE_URL: str = Field(default="")  # e.g. https://openrouter.ai/api/v1
     CLAUDE_MODEL: str = Field(default="claude-sonnet-5-5")

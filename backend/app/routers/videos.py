@@ -163,7 +163,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
-    lesson_theme = lesson_teacher = lesson_check = lesson_language = None
+    lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -173,12 +173,16 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         lesson_teacher = _ld.get("teacher") if _ld.get("teacher") in ("female", "male") else "none"
         lesson_check = _lesson_check_payload(_ld)
         lesson_language = _ld.get("language") or None
+        from ..storage import public_files_ready
+
+        lesson_notes = {"public_ready": public_files_ready(), "url": _ld.get("notes_url") or None}
     return {
         "video": video_out,
         "lesson_theme": lesson_theme,
         "lesson_teacher": lesson_teacher,
         "lesson_check": lesson_check if v.kind == "lesson" else None,
         "lesson_language": lesson_language,
+        "lesson_notes": lesson_notes,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
@@ -248,6 +252,30 @@ async def lesson_notes_pdf(video_id: int, db: AsyncSession = Depends(get_db)):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{notes_filename(lesson)}"'},
     )
+
+
+@router.post("/{video_id}/lesson/notes/link")
+async def lesson_notes_link(video_id: int, db: AsyncSession = Depends(get_db)):
+    """Publish the notes PDF to public hosting; returns a stable link for
+    YouTube descriptions / WhatsApp / Telegram (re-running refreshes the PDF)."""
+    from ..services.lesson_notes import notes_supported, upload_public_notes
+    from ..storage import public_files_ready
+
+    v, lesson = await _load_lesson(db, video_id)
+    if not public_files_ready():
+        raise HTTPException(status_code=400, detail="Public notes hosting is not set up yet "
+                                                    "(R2_PUBLIC_BUCKET_NAME + PUBLIC_FILES_BASE_URL)")
+    if not lesson["slides"] or not notes_supported(lesson):
+        raise HTTPException(status_code=400, detail="PDF notes are available for English lessons with slides")
+    channel = await db.get(Channel, v.channel_id)
+    yt = (await _youtube_url_map(db, [v.id])).get(v.id)
+    try:
+        url = await asyncio.to_thread(upload_public_notes, v.id, lesson, channel.name if channel else "", yt)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Notes upload failed: {str(e)[:200]}")
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    await db.commit()
+    return {"url": url}
 
 
 @router.patch("/{video_id}/lesson/item")

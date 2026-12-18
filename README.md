@@ -86,6 +86,15 @@ docker compose up --build
      "AllowedMethods": ["PUT", "GET", "HEAD"],
      "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600}]
    ```
+5. **Public notes bucket** (optional — for lesson notes PDF links in YouTube descriptions):
+   - **Create bucket** → `faceless-notes` (a SEPARATE bucket: never make `faceless-studio`
+     public — its file paths are guessable).
+   - `faceless-notes` → **Settings → Public access → R2.dev subdomain → Allow**. Copy the
+     `https://pub-….r2.dev` URL (or connect a custom domain like `notes.yourdomain.com`).
+   - **R2 → API Tokens** → edit the token from step 2 → add bucket `faceless-notes`
+     (Object Read & Write).
+   - Set `R2_PUBLIC_BUCKET_NAME=faceless-notes` and `PUBLIC_FILES_BASE_URL=<that URL>`
+     on **api** and **worker**.
 
 ### 2. Railway project
 1. railway.app → **New Project** → **Deploy from GitHub repo** → `faceless-studio`
@@ -118,6 +127,8 @@ docker compose up --build
 | `R2_ENDPOINT_URL` | api, worker | `https://<account>.r2.cloudflarestorage.com` |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | api, worker | Account API token keys |
 | `R2_BUCKET_NAME` | api, worker | `faceless-studio` |
+| `R2_PUBLIC_BUCKET_NAME` | api, worker | Optional public bucket for lesson notes PDFs, e.g. `faceless-notes` |
+| `PUBLIC_FILES_BASE_URL` | api, worker | Its public URL, e.g. `https://pub-xxxx.r2.dev` |
 | `ANTHROPIC_API_KEY` | api, worker | Claude API key (`sk-ant-…`) |
 | `ANTHROPIC_BASE_URL` | api, worker | Optional gateway, e.g. `https://openrouter.ai/api/v1` (blank = direct) |
 | `CLAUDE_MODEL` | api, worker | e.g. `claude-sonnet-5-5` (OpenRouter: `anthropic/claude-sonnet-4.5`) |
