@@ -1631,9 +1631,9 @@ export default function VideoEditorPage() {
         )}
       </div>
 
-      {/* Video header: one row — back, title, status, channel, tabs */}
+      {/* Video header: row 1 = back + title, row 2 = status, channel, counts, tabs */}
       <div className="mb-3 rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <div className="flex items-center gap-2">
           <Link
             href="/videos"
             title="All videos"
@@ -1642,7 +1642,7 @@ export default function VideoEditorPage() {
             ←
           </Link>
           <h1
-            className="min-w-0 flex-1 truncate text-base font-extrabold text-slate-900"
+            className="min-w-0 flex-1 truncate text-lg font-extrabold leading-snug text-slate-900"
             title={
               video.title && video.topic && video.topic.trim() !== video.title.trim()
                 ? `${video.title}\nTopic: ${video.topic}`
@@ -1651,6 +1651,8 @@ export default function VideoEditorPage() {
           >
             {video.title || video.topic}
           </h1>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-9">
           <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
           {renderProgress != null && video.status === "rendering" && (
             <span className="text-xs font-bold text-indigo-600">{renderProgress}%</span>
@@ -1667,7 +1669,7 @@ export default function VideoEditorPage() {
             🎧 {data.scenes.filter((s) => s.audio_url).length}/{data.scenes.length} · 🖼{" "}
             {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length}
           </span>
-          <div className="inline-flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-slate-50 p-0.5">
+          <div className="ml-auto inline-flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-slate-50 p-0.5">
             {(["script", "scenes", "output", "publish"] as const).map((t) => (
               <button
                 key={t}
@@ -1810,6 +1812,7 @@ export default function VideoEditorPage() {
                     </span>
                   </div>
                   <Input
+                    className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-lg"
                     value={dTitle}
                     onChange={(e) => {
                       scriptDirtyRef.current = true;
@@ -1826,7 +1829,7 @@ export default function VideoEditorPage() {
                     </span>
                   </div>
                   <textarea
-                    className="min-h-28 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    className="min-h-28 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-[17px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     rows={8}
                     value={dDescription}
                     onChange={(e) => {
@@ -2203,7 +2206,7 @@ export default function VideoEditorPage() {
                           {pTitle.length}/100
                         </span>
                       </div>
-                      <Input value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
+                      <Input className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-lg" value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
                     </div>
                     <div>
                       <div className="flex items-center justify-between">
@@ -2213,7 +2216,7 @@ export default function VideoEditorPage() {
                         </span>
                       </div>
                       <textarea
-                        className="w-full resize-y rounded-md border border-gray-300 p-2 text-[15px] leading-relaxed"
+                        className="w-full resize-y rounded-md border border-gray-300 p-2 text-[17px] leading-relaxed"
                         rows={7}
                         value={pDesc}
                         onChange={(e) => setPDesc(e.target.value)}
