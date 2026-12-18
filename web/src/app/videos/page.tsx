@@ -65,7 +65,7 @@ export default function VideosPage() {
 
   const deleteVideo = async (v: Video) => {
     const name = v.title || v.topic;
-    if (!confirm(`Delete "${name}"?\n\nIts script and scenes are removed from the studio. Anything already published on YouTube stays there. This cannot be undone.`)) return;
+    if (!confirm(`Delete "${name}"?\n\nIts script, scenes and stored files (voice, visuals, rendered videos, thumbnail) are removed. Anything already published on YouTube stays there. This cannot be undone.`)) return;
     setError(null);
     const res = await fetch(`${API}/videos/${v.id}`, { method: "DELETE" });
     if (res.ok) setVideos((list) => list.filter((x) => x.id !== v.id));

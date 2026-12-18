@@ -1,7 +1,9 @@
 """Videos router."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -21,6 +23,8 @@ from ..services.script_import import insert_channel_cta, parse_script_import
 from ..services.visual_prompt import build_visual_prompt
 from ..services.stock import fetch_music_bytes, fetch_music_bytes_by_url
 from ..storage import get_storage
+
+log = logging.getLogger(__name__)
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 
@@ -471,6 +475,15 @@ async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
     await db.execute(delete(Job).where(Job.video_id == video_id))
     await db.delete(v)
     await db.commit()
+    # Then remove its stored files (voice, visuals, renders, thumbnail, subs).
+    # Everything a video creates lives under videos/{id}/; channel-level files
+    # (music, style image, ad image) are shared and stay. Best effort: the
+    # video is already gone from the studio if storage cleanup fails.
+    try:
+        n = await asyncio.to_thread(get_storage().delete_prefix, f"videos/{int(video_id)}/")
+        log.info("deleted video %s: removed %s stored file(s)", video_id, n)
+    except Exception as e:  # noqa: BLE001
+        log.warning("deleted video %s but storage cleanup failed: %s", video_id, e)
     return None
 
 

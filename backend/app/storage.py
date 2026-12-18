@@ -49,6 +49,22 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self._path(key).exists()
 
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every file under prefix (a folder like "videos/12/"). Returns count."""
+        import shutil
+
+        prefix = prefix.lstrip("/")
+        if not prefix.endswith("/") or prefix == "/":
+            raise ValueError("prefix must be a folder ending in '/'")
+        root = self._path(prefix).resolve()
+        if self.base.resolve() not in root.parents:
+            raise ValueError("prefix escapes the storage directory")
+        if not root.is_dir():
+            return 0
+        count = sum(1 for p in root.rglob("*") if p.is_file())
+        shutil.rmtree(root)
+        return count
+
     def get_path(self, key: str) -> Path:
         return self._path(key)
 
@@ -106,6 +122,22 @@ class R2Storage:
     def delete(self, key: str) -> None:
         client = self._client()
         client.delete_object(Bucket=self.bucket, Key=key)
+
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every object under prefix (a folder like "videos/12/"). Returns count."""
+        prefix = prefix.lstrip("/")
+        if not prefix.endswith("/") or prefix == "/":
+            raise ValueError("prefix must be a folder ending in '/'")
+        client = self._client()
+        deleted = 0
+        paginator = client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
+            # list pages hold at most 1000 keys = delete_objects' batch limit
+            if keys:
+                client.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
+                deleted += len(keys)
+        return deleted
 
     def exists(self, key: str) -> bool:
         client = self._client()
