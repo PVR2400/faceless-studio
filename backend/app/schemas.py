@@ -50,6 +50,9 @@ class VideoCreate(BaseModel):
     theme: Optional[str] = None  # lesson only: whiteboard (handwriting) | board (chalkboard)
     teacher: Optional[str] = None  # lesson only: female | male | none (animated teacher)
     language: Optional[str] = None  # lesson only: en-IN (default) | te-IN
+    syllabus: Optional[str] = None  # lesson only: cbse | ap_ts (default: cbse for English, ap_ts for Telugu)
+    voice_model: Optional[str] = None  # lesson only: teacher voice (Sarvam model) for every scene
+    voice_id: Optional[str] = None  # lesson only: teacher voice speaker id; empty = channel default
 
 
 class ManualVideoCreate(BaseModel):

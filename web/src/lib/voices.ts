@@ -99,6 +99,37 @@ export function voicesForModel(model: string): VoiceOption[] {
     : [...v3Male, ...v3Female];
 }
 
+// Lesson teacher voice: one Sarvam speaker for every scene. "Madam" lists
+// female speakers, "Sir" male ones, "No teacher" all of them.
+export type TeacherKind = "female" | "male" | "none";
+export type LessonVoice = { model: string; id: string };
+
+export const DEFAULT_TEACHER_VOICE: Record<TeacherKind, LessonVoice | null> = {
+  female: { model: "bulbul:v3", id: "ishita" },
+  male: { model: "bulbul:v3", id: "shubh" },
+  none: null,
+};
+
+export function teacherVoiceGroups(teacher: TeacherKind): { model: string; label: string; voices: VoiceOption[] }[] {
+  const pick = (list: VoiceOption[]) =>
+    teacher === "none" ? list : list.filter((v) => v.gender === (teacher === "female" ? "Female" : "Male"));
+  return TTS_MODELS.map((m) => ({ model: m.value, label: m.label, voices: pick(voicesForModel(m.value)) }));
+}
+
+/** Does this voice suit the teacher (Madam = female, Sir = male)? */
+export function voiceFitsTeacher(voice: LessonVoice | null | undefined, teacher: TeacherKind): boolean {
+  if (!voice) return teacher === "none";
+  if (teacher === "none") return true;
+  const v = voicesForModel(voice.model).find((x) => x.id === voice.id);
+  return !!v && v.gender === (teacher === "female" ? "Female" : "Male");
+}
+
+export const voiceKey = (v: LessonVoice | null | undefined) => (v ? `${v.model}|${v.id}` : "");
+export const parseVoiceKey = (k: string): LessonVoice | null => {
+  const [model, id] = k.split("|");
+  return model && id ? { model, id } : null;
+};
+
 export function voiceLabel(model: string, voiceId: string | null | undefined): string {
   if (!voiceId) return model === "bulbul:v4-flash" ? "Default persona" : "Default (Shubh)";
   const found =

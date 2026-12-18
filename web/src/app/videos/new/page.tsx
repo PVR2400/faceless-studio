@@ -4,6 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Input } from "../../../components/ui";
+import { CBSE_CLASSES, CBSE_SUBJECTS, cbseChapters } from "../../../lib/cbse";
+import {
+  DEFAULT_TEACHER_VOICE,
+  parseVoiceKey,
+  teacherVoiceGroups,
+  voiceFitsTeacher,
+  voiceKey,
+  type TeacherKind,
+} from "../../../lib/voices";
 
 const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
@@ -26,6 +35,15 @@ const LESSON_OPTS = {
     subjects: ["గణితం", "భౌతిక శాస్త్రం", "రసాయన శాస్త్రం", "జీవ శాస్త్రం", "సాంఘిక శాస్త్రం", "English", "తెలుగు", "హిందీ"],
   },
 } as const;
+
+type Syllabus = "cbse" | "ap_ts";
+
+// Class / subject lists for the chosen language + syllabus.
+function lessonOpts(lang: "en-IN" | "te-IN", syllabus: Syllabus): { classes: readonly string[]; subjects: readonly string[] } {
+  if (lang === "te-IN") return LESSON_OPTS["te-IN"];
+  return syllabus === "cbse" ? { classes: CBSE_CLASSES, subjects: CBSE_SUBJECTS } : LESSON_OPTS["en-IN"];
+}
+const defaultClass = (classes: readonly string[]) => classes.find((c) => c.includes("10")) ?? classes[0];
 
 const LANGUAGE_NAMES: Record<string, string> = {
   "te-IN": "Telugu",
@@ -89,11 +107,14 @@ export default function NewVideoPage() {
   // Lesson fields (board-slide educational video)
   // Lessons are made in English by default (Telugu still available).
   const [lLang, setLLang] = useState<"en-IN" | "te-IN">("en-IN");
-  const [lClass, setLClass] = useState<string>(LESSON_OPTS["en-IN"].classes[4]);
-  const [lSubject, setLSubject] = useState<string>(LESSON_OPTS["en-IN"].subjects[0]);
+  const [lSyllabus, setLSyllabus] = useState<Syllabus>("cbse");
+  const [lClass, setLClass] = useState<string>("Class 10");
+  const [lSubject, setLSubject] = useState<string>("Mathematics");
+  const [lChapter, setLChapter] = useState("");
   const [lMinutes, setLMinutes] = useState(10);
   const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
-  const [lTeacher, setLTeacher] = useState<"female" | "male" | "none">("female");
+  const [lTeacher, setLTeacher] = useState<TeacherKind>("female");
+  const [lVoice, setLVoice] = useState(voiceKey(DEFAULT_TEACHER_VOICE.female));
   const [topic, setTopic] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
@@ -186,15 +207,22 @@ export default function NewVideoPage() {
     setError(null);
     try {
       if (mode === "lesson") {
-        if (!topic.trim()) throw new Error("Enter the chapter / topic to teach.");
+        if (!topic.trim() && !lChapter) throw new Error("Pick a chapter or enter the topic to teach.");
+        const voice = parseVoiceKey(lVoice);
+        const fullTopic = lChapter
+          ? `${lChapter} (${lSyllabus === "cbse" ? "CBSE/NCERT " : ""}${lClass} ${lSubject})${topic.trim() ? ` — ${topic.trim()}` : ""}`
+          : topic.trim();
         const res = await fetch(`${API}/videos`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             channel_id: Number(channelId),
-            topic,
+            topic: fullTopic,
             kind: "lesson",
             language: lLang,
+            syllabus: lLang === "te-IN" ? "ap_ts" : lSyllabus,
+            voice_model: voice?.model ?? null,
+            voice_id: voice?.id ?? null,
             class_name: lClass,
             subject: lSubject,
             theme: lTheme,
@@ -353,8 +381,10 @@ export default function NewVideoPage() {
                       type="button"
                       onClick={() => {
                         setLLang(lv);
-                        setLClass(LESSON_OPTS[lv].classes[4]);
-                        setLSubject(LESSON_OPTS[lv].subjects[0]);
+                        const o = lessonOpts(lv, lSyllabus);
+                        setLClass(defaultClass(o.classes));
+                        setLSubject(o.subjects[0]);
+                        setLChapter("");
                       }}
                       className={segBtn(lLang === lv)}
                       title={
@@ -368,11 +398,51 @@ export default function NewVideoPage() {
                   ))}
                 </div>
               </div>
+              {lLang === "en-IN" && (
+                <div>
+                  <label className={lbl}>Syllabus</label>
+                  <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                    {(
+                      [
+                        ["cbse", "📘 CBSE (NCERT)"],
+                        ["ap_ts", "🏫 AP / TS SSC"],
+                      ] as const
+                    ).map(([sv, label]) => (
+                      <button
+                        key={sv}
+                        type="button"
+                        onClick={() => {
+                          setLSyllabus(sv);
+                          const o = lessonOpts(lLang, sv);
+                          setLClass(defaultClass(o.classes));
+                          setLSubject(o.subjects[0]);
+                          setLChapter("");
+                        }}
+                        className={segBtn(lSyllabus === sv)}
+                        title={
+                          sv === "cbse"
+                            ? "Claude follows the CBSE syllabus and NCERT textbooks; pick a chapter from the list"
+                            : "Claude follows the Andhra Pradesh / Telangana SSC (SCERT) syllabus"
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={lbl}>Class</label>
-                  <select className={field.replace("text-sm", "text-base")} value={lClass} onChange={(e) => setLClass(e.target.value)}>
-                    {LESSON_OPTS[lLang].classes.map((c) => (
+                  <select
+                    className={field.replace("text-sm", "text-base")}
+                    value={lClass}
+                    onChange={(e) => {
+                      setLClass(e.target.value);
+                      setLChapter("");
+                    }}
+                  >
+                    {lessonOpts(lLang, lSyllabus).classes.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -383,8 +453,15 @@ export default function NewVideoPage() {
                   <label className={lbl} title="The pilot is tuned for Maths; other subjects work as points-and-steps lessons too.">
                     Subject
                   </label>
-                  <select className={field.replace("text-sm", "text-base")} value={lSubject} onChange={(e) => setLSubject(e.target.value)}>
-                    {LESSON_OPTS[lLang].subjects.map((s) => (
+                  <select
+                    className={field.replace("text-sm", "text-base")}
+                    value={lSubject}
+                    onChange={(e) => {
+                      setLSubject(e.target.value);
+                      setLChapter("");
+                    }}
+                  >
+                    {lessonOpts(lLang, lSyllabus).subjects.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -426,7 +503,10 @@ export default function NewVideoPage() {
                     <button
                       key={v}
                       type="button"
-                      onClick={() => setLTeacher(v)}
+                      onClick={() => {
+                        setLTeacher(v);
+                        if (!voiceFitsTeacher(parseVoiceKey(lVoice), v)) setLVoice(voiceKey(DEFAULT_TEACHER_VOICE[v]));
+                      }}
                       className={segBtn(lTeacher === v)}
                       title="A cartoon teacher stands in the corner and talks along with the voice (lip-sync + blinks)"
                     >
@@ -436,18 +516,71 @@ export default function NewVideoPage() {
                 </div>
               </div>
               <div>
-                <label className={lbl}>Chapter / topic</label>
+                <label
+                  className={lbl}
+                  title="Every scene is spoken in this voice. Madam lists female voices, Sir male ones. Change it later in the editor's Teacher row."
+                >
+                  Teacher voice
+                </label>
+                <select className={field.replace("text-sm", "text-base")} value={lVoice} onChange={(e) => setLVoice(e.target.value)}>
+                  <option value="">Channel default voice</option>
+                  {teacherVoiceGroups(lTeacher).map((g) => (
+                    <optgroup key={g.model} label={g.label}>
+                      {g.voices.map((v) => (
+                        <option key={v.id} value={`${g.model}|${v.id}`}>
+                          {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                          {v.recommended ? " ★" : ""}
+                          {v.tag ? ` — ${v.tag}` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              {lLang === "en-IN" && lSyllabus === "cbse" && cbseChapters(lClass, lSubject).length > 0 && (
+                <div>
+                  <label className={lbl}>Chapter (CBSE · NCERT)</label>
+                  <select
+                    className={field.replace("text-sm", "text-base")}
+                    value={lChapter}
+                    onChange={(e) => setLChapter(e.target.value)}
+                  >
+                    <option value="">— Pick a chapter, or type a topic below —</option>
+                    {cbseChapters(lClass, lSubject).map((g, gi) => {
+                      const opts = g.chapters.map((c, i) => {
+                        const value = `${g.book ? "" : `Chapter ${i + 1}: `}${c}`;
+                        return (
+                          <option key={value} value={value}>
+                            {g.book ? c : `${i + 1}. ${c}`}
+                          </option>
+                        );
+                      });
+                      return g.book ? (
+                        <optgroup key={gi} label={g.book}>
+                          {opts}
+                        </optgroup>
+                      ) : (
+                        opts
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className={lbl}>{lChapter ? "Focus within the chapter (optional)" : "Chapter / topic"}</label>
                 <textarea
                   className={field.replace("text-sm", "text-[17px] leading-relaxed")}
                   rows={2}
                   placeholder={
-                    lLang === "en-IN"
+                    lChapter
+                      ? "e.g. only solving by factorisation — leave empty to teach the chapter's core ideas"
+                      : lLang === "en-IN"
                       ? "e.g. Quadratic equations — solving by factorisation"
                       : "e.g. వర్గ సమీకరణాలు — కారణాంక పద్ధతి ద్వారా సాధన (Quadratic equations by factorisation)"
                   }
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  required
+                  required={!lChapter}
                 />
               </div>
               <div>
@@ -463,7 +596,7 @@ export default function NewVideoPage() {
                     className={`${field} w-20`}
                   />
                   <span className="mr-1 text-sm text-gray-500">min</span>
-                  {[6, 8, 10, 12, 15].map((m) => (
+                  {[3, 5, 8, 10, 12, 15].map((m) => (
                     <button type="button" key={m} onClick={() => setLMinutes(m)} className={chip(Number(lMinutes) === m)}>
                       {m}
                     </button>

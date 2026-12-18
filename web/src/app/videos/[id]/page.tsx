@@ -11,7 +11,17 @@ import OverlayPlaylistEditor, {
   legacyToItems,
   type OverlayItem,
 } from "../../../components/OverlayPlaylistEditor";
-import { PACE_PRESETS, voicesForModel } from "../../../lib/voices";
+import {
+  DEFAULT_TEACHER_VOICE,
+  PACE_PRESETS,
+  parseVoiceKey,
+  teacherVoiceGroups,
+  voiceFitsTeacher,
+  voiceKey,
+  voicesForModel,
+  type LessonVoice,
+  type TeacherKind,
+} from "../../../lib/voices";
 
 const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
@@ -81,6 +91,8 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_language?: string | null;
   lesson_notes?: { public_ready: boolean; url: string | null } | null;
   lesson_qbank?: LessonQBank | null;
+  lesson_voice?: LessonVoice | null;
+  lesson_syllabus?: string | null;
 };
 
 type ConnLite = {
@@ -451,14 +463,14 @@ export default function VideoEditorPage() {
   // Play a short voice sample. Clicking the same button again stops it.
   const playVoiceSample = async (
     owner: string,
-    opts: { tts_model: string; voice_id: string; tts_pace: number; text?: string }
+    opts: { tts_model: string; voice_id: string; tts_pace: number; text?: string; language?: string }
   ) => {
     const wasOwner = previewOwner;
     if (bulkPreviewAudioRef.current || wasOwner) {
       stopSample();
       if (wasOwner === owner) return;
     }
-    const language = channelDefaults.language || "en-IN";
+    const language = opts.language || channelDefaults.language || "en-IN";
     const text = (opts.text || "").trim().slice(0, 300);
     const key = `${opts.tts_model}|${opts.voice_id}|${opts.tts_pace}|${language}|${text}`;
     setError(null);
@@ -2842,16 +2854,32 @@ export default function VideoEditorPage() {
                           key={tv}
                           onClick={async () => {
                             if ((data.lesson_teacher || "none") === tv) return;
+                            // Madam speaks with a female voice, Sir with a male one.
+                            const switchVoice =
+                              !voiceFitsTeacher(data.lesson_voice, tv) &&
+                              tv !== "none" &&
+                              (!data.scenes.some((sc) => sc.audio_url) ||
+                                confirm(
+                                  `Switch to a ${tv === "female" ? "female" : "male"} voice too? Every scene's audio will be cleared and needs 🎙 Generate Voice again. (Cancel = keep the current voice.)`
+                                ));
                             const res = await fetch(`${API}/videos/${videoId}`, {
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ lesson_teacher: tv }),
+                              body: JSON.stringify(
+                                switchVoice
+                                  ? { lesson_teacher: tv, lesson_voice: DEFAULT_TEACHER_VOICE[tv] }
+                                  : { lesson_teacher: tv }
+                              ),
                             });
                             if (!res.ok) {
                               setError(`Teacher change failed (${res.status})`);
                               return;
                             }
-                            setBulkMsg("Teacher changed — click ② 📐 Generate slides to redraw (free, instant), then render.");
+                            setBulkMsg(
+                              switchVoice
+                                ? "Teacher and voice changed — click 🎙 Generate Voice to re-voice every scene, then ② 📐 Generate slides and render."
+                                : "Teacher changed — click ② 📐 Generate slides to redraw (free, instant), then render."
+                            );
                             await load();
                           }}
                           className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition ${
@@ -2863,6 +2891,68 @@ export default function VideoEditorPage() {
                           {label}
                         </button>
                       ))}
+                      <span className="mx-1 h-6 w-px bg-gray-200" />
+                      <select
+                        className="w-56 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm shadow-sm focus:border-emerald-400 focus:outline-none"
+                        value={voiceKey(data.lesson_voice)}
+                        title="The teacher's voice for every scene. Changing it clears the old audio — then click 🎙 Generate Voice."
+                        onChange={async (e) => {
+                          const next = parseVoiceKey(e.target.value);
+                          if (
+                            data.scenes.some((sc) => sc.audio_url) &&
+                            !confirm("Change the teacher voice? Every scene's audio will be cleared and needs 🎙 Generate Voice again.")
+                          )
+                            return;
+                          const res = await fetch(`${API}/videos/${videoId}`, {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ lesson_voice: next }),
+                          });
+                          if (!res.ok) {
+                            setError(`Voice change failed (${res.status})`);
+                            return;
+                          }
+                          setBulkMsg("Teacher voice changed — click 🎙 Generate Voice to voice every scene.");
+                          await load();
+                        }}
+                      >
+                        <option value="">Voice · channel default</option>
+                        {teacherVoiceGroups((data.lesson_teacher || "none") as TeacherKind).map((g) => (
+                          <optgroup key={g.model} label={g.label}>
+                            {g.voices.map((v) => (
+                              <option key={v.id} value={`${g.model}|${v.id}`}>
+                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                                {v.recommended ? " ★" : ""}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                        {data.lesson_voice &&
+                          !voiceFitsTeacher(data.lesson_voice, (data.lesson_teacher || "none") as TeacherKind) && (
+                            <option value={voiceKey(data.lesson_voice)}>{data.lesson_voice.id} (current)</option>
+                          )}
+                      </select>
+                      {data.lesson_voice && (
+                        <button
+                          onClick={() =>
+                            playVoiceSample("teacher", {
+                              tts_model: data.lesson_voice!.model,
+                              voice_id: data.lesson_voice!.id,
+                              tts_pace: 1.0,
+                              language: data.lesson_language || undefined,
+                              text:
+                                data.lesson_language === "en-IN"
+                                  ? "Hello students! Today we will learn this chapter step by step. Watch the board carefully."
+                                  : undefined,
+                            })
+                          }
+                          disabled={bulkPreviewing && previewOwner === "teacher"}
+                          className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-emerald-300 disabled:opacity-60"
+                          title="Hear the teacher's voice"
+                        >
+                          {previewOwner === "teacher" ? (bulkPreviewing ? "Generating…" : "⏹ Stop") : "🔊 Preview"}
+                        </button>
+                      )}
                     </section>
                   )}
                   {/* Voice — one line */}
@@ -3013,13 +3103,13 @@ export default function VideoEditorPage() {
                     if (f) uploadVisual(scene, f);
                   }}
                 >
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-extrabold text-white shadow-sm">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-extrabold text-white shadow-sm">
                       {scene.order}
                     </span>
-                    <span className="text-sm font-extrabold text-slate-900">Scene {scene.order}</span>
+                    <span className="text-base font-extrabold text-slate-900">Scene {scene.order}</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                         scene.audio_url ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
                       }`}
                       title={scene.audio_url ? "Voice ready" : "No voice yet"}
@@ -3027,7 +3117,7 @@ export default function VideoEditorPage() {
                       🎧 {scene.audio_url ? "✓" : "—"}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                         scene.visual_url ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
                       }`}
                       title={scene.visual_url ? "Visual ready" : "No visual yet"}
@@ -3035,14 +3125,14 @@ export default function VideoEditorPage() {
                       🖼 {scene.visual_url ? "✓" : "—"}
                     </span>
                     {scene.audio_duration ? (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
                         ⏱ {scene.audio_duration.toFixed(1)}s
                       </span>
                     ) : null}
                     <span className="ml-auto flex flex-wrap items-center gap-1.5">
                       {!scene.slide && (
                       <select
-                        className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs"
+                        className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-sm"
                         value={d.motion}
                         onChange={(e) => setDraft(scene, { motion: e.target.value })}
                         title="Camera motion for this scene (saved with 💾 Save)"
@@ -3080,7 +3170,7 @@ export default function VideoEditorPage() {
                   <div className="grid gap-3 lg:grid-cols-2">
                   <div className="min-w-0">
                   {/* 1 · Narration + voice */}
-                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-slate-400">
                     🎙 Narration
                   </label>
                   <textarea
@@ -3092,7 +3182,7 @@ export default function VideoEditorPage() {
                     value={d.narration}
                     onChange={(e) => setDraft(scene, { narration: e.target.value })}
                   />
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
                     {scene.audio_url ? (
                       <audio
                         controls
@@ -3121,7 +3211,7 @@ export default function VideoEditorPage() {
                           return next;
                         });
                       }}
-                      className={`min-w-0 max-w-56 rounded-lg border bg-white px-2 py-1 text-xs ${
+                      className={`min-w-0 max-w-56 rounded-lg border bg-white px-2 py-1 text-sm ${
                         scene.id in sceneVoicePick ? "border-amber-400 ring-2 ring-amber-100" : "border-gray-300"
                       }`}
                       title="Voice for this scene only (multi-speaker) — 🔊 to try it, ✓ Use to save"
@@ -3197,21 +3287,21 @@ export default function VideoEditorPage() {
                   <div className="min-w-0 border-t border-gray-100 pt-2 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
                     {scene.slide ? (
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">📐 Board slide</span>
+                        <span className="text-xs font-bold uppercase tracking-wide text-emerald-700">📐 Board slide</span>
                         {mathIssueKeys.has(slideKey(scene.slide)) && (
                           <span
-                            className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700"
+                            className="rounded-md bg-rose-100 px-1.5 py-0.5 text-xs font-extrabold text-rose-700"
                             title="The maths check flagged the new line on this board — see 🧮 Maths in Scene tools"
                           >
                             ⚠ check maths
                           </span>
                         )}
-                        <span className="min-w-0 flex-1 truncate text-sm text-slate-600" title={scene.visual_prompt || ""}>
+                        <span className="min-w-0 flex-1 truncate text-base text-slate-600" title={scene.visual_prompt || ""}>
                           {scene.visual_prompt}
                         </span>
                         <button
                           onClick={() => generateSceneVisual(scene.id)}
-                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
                           title="Draw this scene's board slide again (free)"
                         >
                           ↻ {scene.visual_url ? "Re-render slide" : "Render slide"}
@@ -3220,27 +3310,27 @@ export default function VideoEditorPage() {
                     ) : (
                     <>
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      <label className="text-xs font-bold uppercase tracking-wide text-slate-400">
                         🎨 Visual prompt (English)
                       </label>
                       <button
                         onClick={() => copyPrompt(scene.id, d.visual_prompt)}
-                        className="rounded-md px-2 py-0.5 text-xs font-semibold text-slate-500 hover:bg-gray-100"
+                        className="rounded-md px-2 py-0.5 text-sm font-semibold text-slate-500 hover:bg-gray-100"
                       >
                         {copiedId === scene.id ? "Copied ✓" : "📋 Copy"}
                       </button>
                     </div>
                     <textarea
-                      className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-2 py-1 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                      className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-2 py-1 text-base leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                       rows={Math.max(2, Math.min(8, Math.ceil(d.visual_prompt.length / 90)))}
                       value={d.visual_prompt}
                       onChange={(e) => setDraft(scene, { visual_prompt: e.target.value })}
                     />
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
                       <select
                         value={d.visual_kind}
                         onChange={(e) => setKind(scene, e.target.value)}
-                        className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs"
+                        className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm"
                         title="Visual type for this scene only"
                       >
                         <option value="image">🖼 Image</option>
@@ -3321,14 +3411,14 @@ export default function VideoEditorPage() {
                               })
                             }
                             title="View large"
-                            className="absolute right-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
+                            className="absolute right-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
                           >
                             🔍
                           </button>
                         </div>
                         {subCount(scene) > 1 && (
                           <div className="min-w-0 flex-1">
-                            <p className="mb-1 text-[11px] font-semibold text-indigo-800" title="Click a beat to zoom">
+                            <p className="mb-1 text-xs font-semibold text-indigo-800" title="Click a beat to zoom">
                               ▦ {subCount(scene)} beats · ~{segSeconds}s each
                             </p>
                             <div className="flex flex-wrap gap-1.5">
@@ -3375,7 +3465,7 @@ export default function VideoEditorPage() {
                                         className={`aspect-video w-20 rounded-md object-cover ${ring}`}
                                       />
                                     )}
-                                    <span className="mt-0.5 block text-[10px] font-semibold text-gray-500">
+                                    <span className="mt-0.5 block text-xs font-semibold text-gray-500">
                                       {i + 1} · {fmtT(t0)}
                                     </span>
                                   </button>
@@ -3393,7 +3483,7 @@ export default function VideoEditorPage() {
                       {!beatsOpen[scene.id] ? (
                         <button
                           onClick={() => openBeats(scene)}
-                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
                         >
                           {parseSavedBeats(scene)
                             ? `▦ ${parseSavedBeats(scene)!.length} saved visual beats — view / edit`
@@ -3403,7 +3493,7 @@ export default function VideoEditorPage() {
                         <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p
-                              className="mr-auto text-xs font-bold text-indigo-900"
+                              className="mr-auto text-sm font-bold text-indigo-900"
                               title="One image/GIF per beat — uncheck a beat to skip it. Generate AI / Fetch photo on this scene use these beats (the final prompt also gets the title anchor + channel style). If you edit the main visual prompt, press ↺ Auto-split to refresh."
                             >
                               ▦ Visual beats · {(beatsDrafts[scene.id] || []).filter((x) => x.enabled).length}/
@@ -3411,7 +3501,7 @@ export default function VideoEditorPage() {
                             </p>
                             <SaveButton
                               onSave={() => saveBeats(scene)}
-                              className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-bold text-white hover:bg-slate-700"
+                              className="rounded-md bg-slate-900 px-2.5 py-1 text-sm font-bold text-white hover:bg-slate-700"
                             >
                               💾 Save beats
                             </SaveButton>
@@ -3423,13 +3513,13 @@ export default function VideoEditorPage() {
                                 }))
                               }
                               title="Re-split from the scene's current visual prompt"
-                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-semibold hover:bg-gray-50"
+                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm font-semibold hover:bg-gray-50"
                             >
                               ↺ Auto-split
                             </button>
                             <button
                               onClick={() => setBeatsOpen((prev) => ({ ...prev, [scene.id]: false }))}
-                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-semibold hover:bg-gray-50"
+                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm font-semibold hover:bg-gray-50"
                             >
                               Hide
                             </button>
@@ -3456,7 +3546,7 @@ export default function VideoEditorPage() {
                                   key={bi}
                                   className={`rounded-md border bg-white p-1.5 ${b.enabled ? "" : "opacity-50"}`}
                                 >
-                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600">
+                                  <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
                                     <label className="flex shrink-0 items-center gap-1">
                                       <input
                                         type="checkbox"
@@ -3479,7 +3569,7 @@ export default function VideoEditorPage() {
                                     {b.shot && <span className="truncate text-gray-400">· {b.shot}</span>}
                                   </div>
                                   <textarea
-                                    className="mt-1 w-full rounded border border-gray-300 px-1.5 py-1 text-xs leading-snug"
+                                    className="mt-1 w-full rounded border border-gray-300 px-1.5 py-1 text-sm leading-snug"
                                     rows={2}
                                     value={b.prompt}
                                     onChange={(e) =>
@@ -3492,7 +3582,7 @@ export default function VideoEditorPage() {
                                     }
                                   />
                                   {b.narration && (
-                                    <p className="truncate text-sm italic text-gray-500" title={b.narration}>
+                                    <p className="truncate text-base italic text-gray-500" title={b.narration}>
                                       “{b.narration}”
                                     </p>
                                   )}

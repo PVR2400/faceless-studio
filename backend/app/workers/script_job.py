@@ -257,10 +257,13 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         target_words=video.target_words or 1300,
         class_name=class_name,
         subject=subject,
+        syllabus=meta.get("syllabus") or "",
         # The channel's style notes are written for its own language/videos.
         style_prompt=(channel.style_prompt or "") if same_lang else "",
     )
     lesson = normalize_lesson({
+        "syllabus": meta.get("syllabus"),
+        "voice": meta.get("voice"),
         "language": meta.get("language"),
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),
@@ -305,6 +308,9 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
                 visual_prompt=f"Slide {u['slide'] + 1} · {u['show']}"[:900],
                 motion="static",
                 slide=json.dumps({"slide": u["slide"], "reveal": u["reveal"]}),
+                # The teacher's voice (lesson setting) on every scene; None = channel voice.
+                voice_id=(lesson.get("voice") or {}).get("id"),
+                tts_model=(lesson.get("voice") or {}).get("model"),
             )
         )
     video.status = "scripted"

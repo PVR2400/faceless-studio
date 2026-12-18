@@ -105,6 +105,34 @@ def video_language(video, channel_language: str | None) -> str:
     return channel_language or "te-IN"
 
 
+
+# Lesson syllabus (drives the Claude prompts). Older lessons have none = AP/TS SSC.
+SYLLABI: dict[str, str] = {
+    "cbse": "CBSE (NCERT textbooks, current rationalised syllabus)",
+    "ap_ts": "Andhra Pradesh / Telangana SSC (SCERT)",
+}
+DEFAULT_SYLLABUS = "ap_ts"
+
+TTS_MODELS = ("bulbul:v3", "bulbul:v4-flash")
+_VOICE_ID = re.compile(r"^[a-z0-9_]{2,40}$")
+
+
+def clean_voice(raw) -> dict | None:
+    """Teacher voice {"model", "id"} (Sarvam), or None = channel default."""
+    if not isinstance(raw, dict):
+        return None
+    model = raw.get("model")
+    vid = str(raw.get("id") or "").strip().lower()
+    if model not in TTS_MODELS or not _VOICE_ID.match(vid):
+        return None
+    return {"model": model, "id": vid}
+
+
+def syllabus_label(lesson_or_key) -> str:
+    key = lesson_or_key.get("syllabus") if isinstance(lesson_or_key, dict) else lesson_or_key
+    return SYLLABI.get(key or DEFAULT_SYLLABUS, SYLLABI[DEFAULT_SYLLABUS])
+
+
 def normalize_lesson(raw) -> dict:
     """Coerce a lesson (dict or JSON string) into the canonical shape:
     {title, subject, class_name, theme, teacher, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
@@ -136,6 +164,10 @@ def normalize_lesson(raw) -> dict:
     extra = {k: data[k] for k in ("notes_token", "notes_url", "qbank_url") if isinstance(data.get(k), str) and data[k]}
     if isinstance(data.get("qbank"), dict):
         extra["qbank"] = data["qbank"]  # paid question bank (services/question_bank.py)
+    if data.get("syllabus") in SYLLABI:
+        extra["syllabus"] = data["syllabus"]
+    if clean_voice(data.get("voice")):
+        extra["voice"] = clean_voice(data["voice"])  # teacher voice for every scene
     return {
         **extra,
         "language": language,

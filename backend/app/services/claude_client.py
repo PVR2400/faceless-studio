@@ -344,7 +344,7 @@ class LessonResult(BaseModel):
     slides: list[LessonSlideSpec]
 
 
-LESSON_SYSTEM = """You are an expert, warm school teacher creating a board-style video lesson for {class_name} students ({subject}), aligned to the Andhra Pradesh / Telangana SSC (SCERT) syllabus. The video shows a slide (a chalkboard); each item appears on the board exactly when the teacher's voice starts speaking it.
+LESSON_SYSTEM = """You are an expert, warm school teacher creating a board-style video lesson for {class_name} students ({subject}), aligned to the {syllabus} syllabus — use its chapter names, terms, notation and exam style. The video shows a slide (a chalkboard); each item appears on the board exactly when the teacher's voice starts speaking it.
 
 Output: slides, each with items. Every item has:
 - show: what is WRITTEN on the board — short (max ~12 words), in {language} (English math/science terms allowed).
@@ -391,6 +391,12 @@ _LESSON_LANG = {
 }
 
 
+def _syllabus_label(key: str) -> str:
+    from app.services.lesson_slides import syllabus_label
+
+    return syllabus_label(key or None)
+
+
 async def generate_lesson(
     topic: str,
     language: str = "te-IN",
@@ -398,6 +404,7 @@ async def generate_lesson(
     class_name: str = "10వ తరగతి",
     subject: str = "గణితం",
     style_prompt: str = "",
+    syllabus: str = "",
 ) -> LessonResult:
     """Call Claude to write a structured board lesson for `topic`."""
     language_name = LANGUAGE_NAMES.get(language, language)
@@ -408,6 +415,7 @@ async def generate_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=target_words,
             class_name=class_name or "10th class", subject=subject or "Mathematics",
+            syllabus=_syllabus_label(syllabus),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[
@@ -415,7 +423,7 @@ async def generate_lesson(
                 "role": "user",
                 "content": (
                     f"Lesson topic / chapter: {topic}\n"
-                    f"Class: {class_name}\nSubject: {subject}\n"
+                    f"Class: {class_name}\nSubject: {subject}\nSyllabus: {_syllabus_label(syllabus)}\n"
                     f"Channel style guidance:\n{style_prompt or '(none)'}\n\n"
                     "Write the complete lesson now."
                 ),
@@ -540,7 +548,7 @@ class QuestionBankResult(BaseModel):
     long: list[QBankLong]
 
 
-QBANK_SYSTEM = """You are an experienced {class_name} {subject} teacher and board-exam paper setter (Andhra Pradesh / Telangana SSC, SCERT syllabus). Write a PAID practice question bank for one lesson, in {language}. Students buy it to prepare for exams, so it must be accurate, exam-relevant and clearly better than free material.
+QBANK_SYSTEM = """You are an experienced {class_name} {subject} teacher and board-exam paper setter ({syllabus} syllabus). Write a PAID practice question bank for one lesson, in {language}. Students buy it to prepare for exams, so it must be accurate, exam-relevant and clearly better than free material.
 
 Write:
 - mcq: {n_mcq} multiple-choice questions (1 mark), exactly 4 options each, one correct (answer = its index 0-3), explain = one short line why. Include common-mistake distractors.
@@ -597,6 +605,7 @@ async def generate_question_bank(
     n_mcq: int = 15,
     n_short: int = 8,
     n_long: int = 5,
+    syllabus: str = "",
 ) -> QuestionBankResult:
     """Claude writes a question bank (MCQ / short / long with worked solutions) for a lesson."""
     language_name = LANGUAGE_NAMES.get(language, language)
@@ -605,7 +614,7 @@ async def generate_question_bank(
         model=settings.CLAUDE_MODEL,
         max_tokens=48000,
         system=QBANK_SYSTEM.format(language=language_name, class_name=class_name, subject=subject,
-                                   n_mcq=n_mcq, n_short=n_short, n_long=n_long),
+                                   syllabus=_syllabus_label(syllabus), n_mcq=n_mcq, n_short=n_short, n_long=n_long),
         messages=[{"role": "user", "content": _lesson_digest(lesson) + "\n\nWrite the question bank now."}],
         output_format=QuestionBankResult,
     ) as stream:

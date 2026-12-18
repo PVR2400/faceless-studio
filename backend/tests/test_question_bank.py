@@ -90,7 +90,7 @@ def test_question_bank_prompt_formats():
     from app.services.claude_client import QBANK_SYSTEM, _lesson_digest
 
     text = QBANK_SYSTEM.format(language="English (India)", class_name="Class 10", subject="Mathematics",
-                               n_mcq=15, n_short=8, n_long=5)
+                               syllabus="CBSE (NCERT)", n_mcq=15, n_short=8, n_long=5)
     assert "15 multiple-choice" in text and "\\frac{}{}" in text
     digest = _lesson_digest(normalize_lesson(LESSON))
     assert "Standard form" in digest and "ax^2+bx+c=0" in digest

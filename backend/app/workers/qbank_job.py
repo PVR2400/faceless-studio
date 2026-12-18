@@ -52,6 +52,7 @@ async def _run_qbank_job(job_id: int) -> None:
             result = await generate_question_bank(
                 lesson, language=lesson.get("language") or "en-IN",
                 class_name=lesson.get("class_name") or "Class 10", subject=lesson.get("subject") or "Mathematics",
+                syllabus=lesson.get("syllabus") or "",
             )
             qb = normalize_qbank(result.model_dump())
             job.progress = 70

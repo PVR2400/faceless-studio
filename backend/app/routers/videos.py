@@ -32,6 +32,18 @@ AUDIO_EXT = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 router = APIRouter(prefix="/videos", tags=["videos"])
 
 
+def _lesson_create_extras(payload: VideoCreate) -> dict:
+    """Syllabus + optional teacher voice for a new lesson."""
+    from ..services.lesson_slides import SYLLABI, clean_voice
+
+    lang = payload.language if payload.language in ("en-IN", "te-IN") else "en-IN"
+    extra = {"syllabus": payload.syllabus if payload.syllabus in SYLLABI else ("cbse" if lang == "en-IN" else "ap_ts")}
+    voice = clean_voice({"model": payload.voice_model, "id": payload.voice_id})
+    if voice:
+        extra["voice"] = voice
+    return extra
+
+
 @router.post("", response_model=VideoOut, status_code=201)
 async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db)):
     is_lesson = (payload.kind or "") == "lesson"
@@ -42,6 +54,7 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
         kind="lesson" if is_lesson else None,
         lesson=json.dumps(
             {
+                **_lesson_create_extras(payload),
                 "language": payload.language if payload.language in ("en-IN", "te-IN") else "en-IN",
                 "class_name": (payload.class_name or "").strip(),
                 "subject": (payload.subject or "").strip(),
@@ -164,6 +177,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
     lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = lesson_qbank = None
+    lesson_voice = lesson_syllabus = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -179,7 +193,13 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         from ..services.question_bank import qbank_payload
 
         lesson_qbank = qbank_payload(_ld)
+        from ..services.lesson_slides import DEFAULT_SYLLABUS, clean_voice
+
+        lesson_voice = clean_voice(_ld.get("voice"))
+        lesson_syllabus = _ld.get("syllabus") or DEFAULT_SYLLABUS
     return {
+        "lesson_voice": lesson_voice,
+        "lesson_syllabus": lesson_syllabus,
         "video": video_out,
         "lesson_theme": lesson_theme,
         "lesson_teacher": lesson_teacher,
@@ -401,6 +421,31 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
         if payload["lesson_teacher"] not in ("female", "male", "none"):
             raise HTTPException(status_code=400, detail="lesson_teacher must be 'female', 'male' or 'none'")
         lesson_changes["teacher"] = payload["lesson_teacher"]
+    if "lesson_voice" in payload and v.kind == "lesson":
+        from ..services.lesson_slides import clean_voice
+
+        new_voice = clean_voice(payload["lesson_voice"]) if payload["lesson_voice"] else None
+        if payload["lesson_voice"] and not new_voice:
+            raise HTTPException(status_code=400, detail="lesson_voice must be {model: 'bulbul:v3'|'bulbul:v4-flash', id: speaker} or null")
+        try:
+            vdata = json.loads(v.lesson or "{}") or {}
+        except Exception:
+            vdata = {}
+        if clean_voice(vdata.get("voice")) != new_voice:
+            if new_voice:
+                vdata["voice"] = new_voice
+            else:
+                vdata.pop("voice", None)
+            v.lesson = json.dumps(vdata, ensure_ascii=False)
+            # Every scene speaks in the teacher's voice; old audio is in the old voice.
+            await db.execute(
+                update(Scene).where(Scene.video_id == v.id)
+                .values(voice_id=new_voice["id"] if new_voice else None,
+                        tts_model=new_voice["model"] if new_voice else None,
+                        audio_url=None, audio_duration=None)
+            )
+            if v.status in ("voiced", "visuals_ready"):
+                v.status = "scripted"
     if lesson_changes:
         try:
             data = json.loads(v.lesson or "{}") or {}
