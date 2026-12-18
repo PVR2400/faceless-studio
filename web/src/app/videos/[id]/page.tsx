@@ -1693,157 +1693,170 @@ export default function VideoEditorPage() {
       </div>
 
       {tab === "script" ? (
-        <div className="space-y-4">
-          {/* Metadata card */}
-          <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-            <p className="text-sm font-extrabold uppercase tracking-wide text-slate-400">
-              🏷️ Title &amp; Metadata
-            </p>
-            {savedMsg && <p className="text-sm font-semibold text-green-600">{savedMsg}</p>}
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="text-sm font-semibold text-slate-700">Title</label>
-                <span className={`text-xs ${dTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
-                  {dTitle.length}/100
-                </span>
-              </div>
-              <Input
-                value={dTitle}
-                onChange={(e) => {
-                  scriptDirtyRef.current = true;
-                  setDTitle(e.target.value);
-                }}
-                placeholder="Video title"
-              />
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="text-sm font-semibold text-slate-700">Description</label>
-                <span className={`text-xs ${dDescription.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
-                  {dDescription.length}/5000
-                </span>
-              </div>
-              <textarea
-                className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-2.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                rows={4}
-                value={dDescription}
-                onChange={(e) => {
-                  scriptDirtyRef.current = true;
-                  setDDescription(e.target.value);
-                }}
-              />
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="text-sm font-semibold text-slate-700">Tags (comma-separated)</label>
-                <span
-                  className={`text-xs ${
-                    dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0) > 500
-                      ? "font-bold text-red-600"
-                      : "text-gray-400"
-                  }`}
-                >
-                  {dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0)}/500 chars
-                </span>
-              </div>
-              <Input
-                value={dTags}
-                onChange={(e) => {
-                  scriptDirtyRef.current = true;
-                  setDTags(e.target.value);
-                }}
-                placeholder="telugu, documentary, isro"
-              />
-            </div>
-          </div>
-
-          {/* Narration card */}
-          <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-extrabold uppercase tracking-wide text-slate-400">
-                📄 Narration Script
-              </p>
-              <p className="text-xs text-gray-400">
-                {dScript.trim() ? dScript.trim().split(/\s+/).length : 0} words · ≈{" "}
-                {fmtT((dScript.trim() ? dScript.trim().split(/\s+/).length : 0) / 2.17)}{" "}
-                spoken · {data.scenes.length} scenes
-              </p>
-            </div>
-            <textarea
-              className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-              rows={14}
-              value={dScript}
-              onChange={(e) => {
-                scriptDirtyRef.current = true;
-                setDScript(e.target.value);
-              }}
-              placeholder={
-                video.status === "scripting" || video.status === "draft"
-                  ? "Waiting for the script job…"
-                  : ""
-              }
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={saveScript}>💾 Save script</Button>
+        <div className="space-y-3">
+          {/* Action bar: one Save for script + title/description/tags */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-2.5 shadow-sm">
+            <span className="text-xs text-gray-500">
+              {dScript.trim() ? dScript.trim().split(/\s+/).length : 0} words · ≈{" "}
+              {fmtT((dScript.trim() ? dScript.trim().split(/\s+/).length : 0) / 2.17)} spoken ·{" "}
+              {data.scenes.length} scenes
+            </span>
+            {savedMsg && <span className="text-xs font-semibold text-green-600">{savedMsg}</span>}
+            <span className="ml-auto flex flex-wrap items-center gap-2">
               <button
                 onClick={regenerateScript}
                 title="Write a fresh script with Claude — existing scenes are replaced"
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
               >
                 ↺ Regenerate script
               </button>
-              <span className="text-xs text-gray-400">
-                Editing the text here does not re-split scenes — regenerate the script or edit
-                scenes individually in the Scenes tab.
-              </span>
-            </div>
+              <button
+                onClick={saveScript}
+                title="Saves the script, title, description and tags"
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-1.5 text-sm font-bold text-white shadow-sm shadow-indigo-500/20 transition hover:opacity-90"
+              >
+                💾 Save
+              </button>
+            </span>
           </div>
 
-          <div className="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-slate-800">🚀 Viral titles + SEO</span>
-              <button
-                onClick={generateSeo}
-                disabled={seoBusy}
-                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+          <div className="grid gap-3 lg:grid-cols-5">
+            {/* Left: narration */}
+            <section className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm lg:col-span-3">
+              <label
+                className={pubLabel}
+                title="Editing the text here does not re-split scenes — regenerate the script or edit scenes individually in the Scenes tab."
               >
-                {seoBusy ? "Writing…" : "✨ Generate titles + description"}
-              </button>
-              <span className="text-xs text-gray-400">Click a title to use it, then Save script.</span>
-            </div>
-            {seoMeta && (
-              <>
-                <div className="space-y-1.5">
-                  {seoMeta.titles.map((t, i) => (
-                    <button
-                      key={i}
-                      onClick={() => applyTitle(t)}
-                      className={`block w-full rounded-lg border px-3 py-2 text-left text-sm transition hover:bg-white ${
-                        dTitle === t
-                          ? "border-indigo-400 bg-white font-bold text-indigo-700"
-                          : "border-gray-200 bg-white/70 text-slate-800"
+                📄 Narration script
+              </label>
+              <textarea
+                className="mt-1 max-h-[70vh] min-h-64 w-full resize-y rounded-lg border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                rows={Math.max(10, Math.min(24, Math.ceil(dScript.length / 90) + (dScript.match(/\n/g) || []).length))}
+                value={dScript}
+                onChange={(e) => {
+                  scriptDirtyRef.current = true;
+                  setDScript(e.target.value);
+                }}
+                placeholder={
+                  video.status === "scripting" || video.status === "draft"
+                    ? "Waiting for the script job…"
+                    : ""
+                }
+              />
+              <p className="mt-1 text-[11px] text-gray-400">
+                Editing here doesn’t re-split scenes — edit single scenes in the Scenes tab.
+              </p>
+            </section>
+
+            {/* Right: metadata + SEO */}
+            <div className="space-y-3 lg:col-span-2">
+              <section className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className={pubLabel}>Title</label>
+                    <span className={`text-xs ${dTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                      {dTitle.length}/100
+                    </span>
+                  </div>
+                  <Input
+                    value={dTitle}
+                    onChange={(e) => {
+                      scriptDirtyRef.current = true;
+                      setDTitle(e.target.value);
+                    }}
+                    placeholder="Video title"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className={pubLabel}>Description</label>
+                    <span className={`text-xs ${dDescription.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                      {dDescription.length}/5000
+                    </span>
+                  </div>
+                  <textarea
+                    className="w-full rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    rows={5}
+                    value={dDescription}
+                    onChange={(e) => {
+                      scriptDirtyRef.current = true;
+                      setDDescription(e.target.value);
+                    }}
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className={pubLabel}>Tags · comma-separated</label>
+                    <span
+                      className={`text-xs ${
+                        dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0) > 500
+                          ? "font-bold text-red-600"
+                          : "text-gray-400"
                       }`}
                     >
-                      {i + 1}. {t}
-                    </button>
-                  ))}
+                      {dTags.split(",").map((t) => t.trim()).filter(Boolean).reduce((a, t) => a + t.length + 2, 0)}/500
+                    </span>
+                  </div>
+                  <Input
+                    value={dTags}
+                    onChange={(e) => {
+                      scriptDirtyRef.current = true;
+                      setDTags(e.target.value);
+                    }}
+                    placeholder="telugu, documentary, isro"
+                  />
                 </div>
-                <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed text-slate-700">
-                  {seoMeta.description}
-                </pre>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={applyDescription}
-                    className="rounded-lg border px-3 py-1.5 text-sm font-semibold hover:bg-white"
+              </section>
+
+              <section className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="text-sm font-bold text-slate-800"
+                    title="Click a title to use it, then Save."
                   >
-                    Apply description + tags
-                  </button>
-                  <span className="text-xs text-gray-400">
-                    Tags: {seoMeta.tags.join(", ")}
+                    🚀 Viral titles + SEO
                   </span>
+                  <button
+                    onClick={generateSeo}
+                    disabled={seoBusy}
+                    className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {seoBusy ? "Writing…" : seoMeta ? "✨ Regenerate" : "✨ Generate"}
+                  </button>
                 </div>
-              </>
-            )}
+                {seoMeta && (
+                  <>
+                    <div className="space-y-1">
+                      {seoMeta.titles.map((t, i) => (
+                        <button
+                          key={i}
+                          onClick={() => applyTitle(t)}
+                          title="Use this title"
+                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:bg-white ${
+                            dTitle === t
+                              ? "border-indigo-400 bg-white font-bold text-indigo-700"
+                              : "border-gray-200 bg-white/70 text-slate-800"
+                          }`}
+                        >
+                          {dTitle === t ? "✓ " : `${i + 1}. `}
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-gray-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
+                      {seoMeta.description}
+                    </pre>
+                    <button
+                      onClick={applyDescription}
+                      title={`Tags: ${seoMeta.tags.join(", ")}`}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:border-indigo-300 hover:text-indigo-700"
+                    >
+                      Apply description + {seoMeta.tags.length} tags
+                    </button>
+                  </>
+                )}
+              </section>
+            </div>
           </div>
         </div>
       ) : tab === "output" ? (
