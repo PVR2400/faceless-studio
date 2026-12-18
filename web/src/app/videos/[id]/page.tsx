@@ -2735,7 +2735,7 @@ export default function VideoEditorPage() {
               return (
                 <div
                   key={scene.id}
-                  className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:shadow-md"
+                  className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm transition hover:shadow-md"
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -2743,43 +2743,79 @@ export default function VideoEditorPage() {
                     if (f) uploadVisual(scene, f);
                   }}
                 >
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-extrabold text-white shadow-sm">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-extrabold text-white shadow-sm">
                       {scene.order}
                     </span>
-                    <span className="text-base font-extrabold text-slate-900">
-                      Scene {scene.order}
+                    <span className="text-sm font-extrabold text-slate-900">Scene {scene.order}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        scene.audio_url ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
+                      }`}
+                      title={scene.audio_url ? "Voice ready" : "No voice yet"}
+                    >
+                      🎧 {scene.audio_url ? "✓" : "—"}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                        scene.audio_url
-                          ? "bg-green-100 text-green-700"
-                          : "bg-gray-100 text-gray-500"
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        scene.visual_url ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
                       }`}
+                      title={scene.visual_url ? "Visual ready" : "No visual yet"}
                     >
-                      {scene.audio_url ? "🎧 Voice Ready" : "○ No voice"}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                        scene.visual_url
-                          ? "bg-green-100 text-green-700"
-                          : "bg-gray-100 text-gray-500"
-                      }`}
-                    >
-                      {scene.visual_url ? "🖼 Visual Ready" : "○ No visual"}
+                      🖼 {scene.visual_url ? "✓" : "—"}
                     </span>
                     {scene.audio_duration ? (
-                      <span className="ml-auto rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
                         ⏱ {scene.audio_duration.toFixed(1)}s
                       </span>
                     ) : null}
+                    {savedSceneId === scene.id && (
+                      <span className="font-semibold text-green-600">Saved ✓</span>
+                    )}
+                    <span className="ml-auto flex flex-wrap items-center gap-1.5">
+                      <select
+                        className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs"
+                        value={d.motion}
+                        onChange={(e) => setDraft(scene, { motion: e.target.value })}
+                        title="Camera motion for this scene (saved with 💾 Save)"
+                      >
+                        {MOTION_OPTIONS.map((m) => (
+                          <option key={m} value={m}>
+                            {m === "" ? "Motion: auto" : m}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => saveScene(scene)}
+                        className="rounded-md bg-slate-900 px-2.5 py-1 font-bold text-white hover:bg-slate-700"
+                        title="Save narration, visual prompt and motion"
+                      >
+                        💾 Save
+                      </button>
+                      <button
+                        onClick={() => addSceneAfter(scene.id)}
+                        className="rounded-md border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-gray-50"
+                        title="Add a blank scene below — write narration, then voice + visual"
+                      >
+                        ➕
+                      </button>
+                      <button
+                        onClick={() => removeScene(scene)}
+                        className="rounded-md border border-red-200 bg-white px-2 py-1 font-semibold text-red-600 hover:bg-red-50"
+                        title="Remove this scene"
+                      >
+                        🗑
+                      </button>
+                    </span>
                   </div>
+                  <div className="grid gap-3 lg:grid-cols-2">
+                  <div className="min-w-0">
                   {/* 1 · Narration + voice */}
                   <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">
                     🎙 Narration
                   </label>
                   <textarea
-                    className="mt-1 w-full resize-y rounded-xl border border-gray-300 bg-slate-50/60 px-3 py-2 text-[15px] leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    className="mt-1 w-full resize-y rounded-lg border border-gray-300 bg-slate-50/60 px-2 py-1 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     rows={Math.max(
                       2,
                       Math.min(14, Math.ceil(d.narration.length / 110) + (d.narration.match(/\n/g) || []).length)
@@ -2787,12 +2823,12 @@ export default function VideoEditorPage() {
                     value={d.narration}
                     onChange={(e) => setDraft(scene, { narration: e.target.value })}
                   />
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs lg:flex-nowrap">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                     {scene.audio_url ? (
                       <audio
                         controls
                         src={absUrl(scene.audio_url)}
-                        className="h-8 w-full min-w-0 max-w-sm lg:w-64 lg:shrink-0"
+                        className="h-7 w-full min-w-0 max-w-xs"
                       />
                     ) : (
                       <span className="rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-500">
@@ -2801,7 +2837,7 @@ export default function VideoEditorPage() {
                     )}
                     <button
                       onClick={() => revoiceScene(scene.id)}
-                      className="shrink-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      className="shrink-0 rounded-lg border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                     >
                       🎙 {scene.audio_url ? "Re-voice" : "Generate voice"}
                     </button>
@@ -2816,7 +2852,7 @@ export default function VideoEditorPage() {
                           return next;
                         });
                       }}
-                      className={`min-w-0 max-w-56 rounded-lg border bg-white px-2 py-1.5 text-xs ${
+                      className={`min-w-0 max-w-56 rounded-lg border bg-white px-2 py-1 text-xs ${
                         scene.id in sceneVoicePick ? "border-amber-400 ring-2 ring-amber-100" : "border-gray-300"
                       }`}
                       title="Voice for this scene only (multi-speaker) — 🔊 to try it, ✓ Use to save"
@@ -2846,7 +2882,7 @@ export default function VideoEditorPage() {
                       }
                       disabled={bulkPreviewing && previewOwner === `scene-${scene.id}`}
                       title="Hear this scene's narration in the selected voice (not saved)"
-                      className="shrink-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
+                      className="shrink-0 rounded-lg border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
                     >
                       {previewOwner === `scene-${scene.id}`
                         ? bulkPreviewing
@@ -2866,7 +2902,7 @@ export default function VideoEditorPage() {
                             });
                           }}
                           title="Save this voice for the scene — then Re-voice to apply it"
-                          className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
+                          className="shrink-0 rounded-lg bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-700"
                         >
                           ✓ Use voice
                         </button>
@@ -2885,15 +2921,11 @@ export default function VideoEditorPage() {
                         </button>
                       </>
                     )}
-                    {scene.audio_duration ? (
-                      <span className="shrink-0 font-semibold text-gray-500">
-                        ⏱ {scene.audio_duration.toFixed(1)}s
-                      </span>
-                    ) : null}
                   </div>
 
-                  {/* 2 · Visual prompt, then visuals */}
-                  <div className="mt-4 border-t border-gray-100 pt-3">
+                  </div>
+                  {/* Right column · Visual prompt, then visuals */}
+                  <div className="min-w-0 border-t border-gray-100 pt-2 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
                         🎨 Visual prompt (English)
@@ -2906,16 +2938,16 @@ export default function VideoEditorPage() {
                       </button>
                     </div>
                     <textarea
-                      className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                      rows={Math.max(2, Math.min(8, Math.ceil(d.visual_prompt.length / 140)))}
+                      className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-2 py-1 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                      rows={Math.max(2, Math.min(8, Math.ceil(d.visual_prompt.length / 90)))}
                       value={d.visual_prompt}
                       onChange={(e) => setDraft(scene, { visual_prompt: e.target.value })}
                     />
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                       <select
                         value={d.visual_kind}
                         onChange={(e) => setKind(scene, e.target.value)}
-                        className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs"
+                        className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs"
                         title="Visual type for this scene only"
                       >
                         <option value="image">🖼 Image</option>
@@ -2924,18 +2956,18 @@ export default function VideoEditorPage() {
                       </select>
                       <button
                         onClick={() => generateSceneVisual(scene.id)}
-                        className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2.5 py-1.5 font-bold text-white shadow-sm hover:opacity-90"
+                        className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2 py-1 font-bold text-white shadow-sm hover:opacity-90"
                         title="Generate with AI — image/GIF ~₹0.25 (fal) or free-quota (gemini), video clip ~₹25-45 (fal)"
                       >
                         ✨ Generate AI
                       </button>
                       <button
                         onClick={() => fetchSceneVisual(scene.id)}
-                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                        className="rounded-lg border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                       >
                         📸 Fetch photo
                       </button>
-                      <label className="cursor-pointer rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">
+                      <label className="cursor-pointer rounded-lg border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">
                         ⬆ {scene.visual_url ? "Replace" : "Upload"}
                         <input
                           type="file"
@@ -2954,25 +2986,24 @@ export default function VideoEditorPage() {
                           download
                           target="_blank"
                           rel="noreferrer"
-                          className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-gray-50"
+                          className="rounded-lg border border-gray-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-gray-50"
+                          title="Download this visual"
                         >
-                          ⬇ Download
+                          ⬇
                         </a>
                       )}
-                      <span className="text-gray-400">
-                        {uploadingId === scene.id ? "Uploading…" : "or drag & drop a file onto this card"}
-                      </span>
+                      {uploadingId === scene.id && <span className="text-gray-400">Uploading…</span>}
                     </div>
 
                     {scene.visual_url && (
-                      <div className="mt-3 flex flex-wrap items-start gap-4">
-                        <div className="group relative w-full max-w-xs shrink-0">
+                      <div className="mt-2 flex flex-wrap items-start gap-2">
+                        <div className="group relative w-44 shrink-0">
                           {scene.visual_type === "video" ? (
                             <video
                               controls
                               muted
                               src={absUrl(scene.visual_url)}
-                              className="aspect-video w-full rounded-xl bg-black object-cover shadow-sm"
+                              className="aspect-video w-full rounded-lg bg-black object-cover shadow-sm"
                             />
                           ) : (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -2982,7 +3013,7 @@ export default function VideoEditorPage() {
                               onClick={() =>
                                 setLightbox({ src: absUrl(scene.visual_url!) || "", kind: "image", caption: `Scene ${scene.order}` })
                               }
-                              className="aspect-video w-full cursor-zoom-in rounded-xl object-cover shadow-sm"
+                              className="aspect-video w-full cursor-zoom-in rounded-lg object-cover shadow-sm"
                             />
                           )}
                           <button
@@ -2995,17 +3026,17 @@ export default function VideoEditorPage() {
                               })
                             }
                             title="View large"
-                            className="absolute right-2 top-2 rounded-lg bg-black/60 px-2 py-1 text-xs font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
+                            className="absolute right-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
                           >
-                            🔍 Zoom
+                            🔍
                           </button>
                         </div>
                         {subCount(scene) > 1 && (
                           <div className="min-w-0 flex-1">
-                            <p className="mb-1.5 text-xs font-semibold text-indigo-800">
-                              ▦ {subCount(scene)} visuals in this scene (~{segSeconds}s each) — click to zoom
+                            <p className="mb-1 text-[11px] font-semibold text-indigo-800" title="Click a beat to zoom">
+                              ▦ {subCount(scene)} beats · ~{segSeconds}s each
                             </p>
-                            <div className="flex flex-wrap gap-2">
+                            <div className="flex flex-wrap gap-1.5">
                               {parseSubs(scene).map((sub, i) => {
                                 const subs = parseSubs(scene);
                                 const wOf = (x: (typeof subs)[number]) =>
@@ -3039,18 +3070,18 @@ export default function VideoEditorPage() {
                                         muted
                                         preload="metadata"
                                         src={absUrl(sub.url)}
-                                        className={`aspect-video w-28 rounded-lg object-cover ${ring}`}
+                                        className={`aspect-video w-20 rounded-md object-cover ${ring}`}
                                       />
                                     ) : (
                                       // eslint-disable-next-line @next/next/no-img-element
                                       <img
                                         src={absUrl(sub.url)}
                                         alt=""
-                                        className={`aspect-video w-28 rounded-lg object-cover ${ring}`}
+                                        className={`aspect-video w-20 rounded-md object-cover ${ring}`}
                                       />
                                     )}
                                     <span className="mt-0.5 block text-[10px] font-semibold text-gray-500">
-                                      Beat {i + 1} · {fmtT(t0)}–{fmtT(t1)}
+                                      {i + 1} · {fmtT(t0)}
                                     </span>
                                   </button>
                                 );
@@ -3061,12 +3092,13 @@ export default function VideoEditorPage() {
                       </div>
                     )}
                   </div>
+                  </div>
                   {estSceneVisuals(scene) > 1 && (
                     <div className="mt-2">
                       {!beatsOpen[scene.id] ? (
                         <button
                           onClick={() => openBeats(scene)}
-                          className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                         >
                           {parseSavedBeats(scene)
                             ? `▦ ${parseSavedBeats(scene)!.length} saved visual beats — view / edit`
@@ -3180,45 +3212,6 @@ export default function VideoEditorPage() {
                       )}
                     </div>
                   )}
-                  {/* 3 · Motion, save, scene structure */}
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs">
-                    <label className="font-bold uppercase tracking-wide text-slate-400">Motion</label>
-                    <select
-                      className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs"
-                      value={d.motion}
-                      onChange={(e) => setDraft(scene, { motion: e.target.value })}
-                    >
-                      {MOTION_OPTIONS.map((m) => (
-                        <option key={m} value={m}>
-                          {m === "" ? "Auto (rotate)" : m}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={() => saveScene(scene)}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white hover:bg-slate-700"
-                      title="Save narration, visual prompt and motion"
-                    >
-                      💾 Save scene
-                    </button>
-                    {savedSceneId === scene.id && (
-                      <span className="font-semibold text-green-600">Saved ✓</span>
-                    )}
-                    <span className="ml-auto" />
-                    <button
-                      onClick={() => addSceneAfter(scene.id)}
-                      className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-gray-50"
-                      title="New scenes start blank — write narration, then voice + visual"
-                    >
-                      ➕ Add scene below
-                    </button>
-                    <button
-                      onClick={() => removeScene(scene)}
-                      className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 font-semibold text-red-600 hover:bg-red-50"
-                    >
-                      🗑 Remove
-                    </button>
-                  </div>
                 </div>
               );
             })
