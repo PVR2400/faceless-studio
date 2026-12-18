@@ -59,3 +59,19 @@ def test_write_filter_overlays_animation():
     fc = write_filter([], 3.0, "0F1B3D", pen=False, teacher_in=2, anim_in=3, anim_xy=(1000, 205))
     assert "[3:v]fps=30,format=rgba[anm]" in fc and "overlay=x=1000:y=205:eof_action=repeat" in fc
     assert fc.index("[anm]overlay") < fc.index("[tch]")  # teacher stands in front of the panel
+
+
+def test_subject_animations_parse_and_editor_list():
+    from app.routers.videos import _lesson_visuals
+
+    assert parse_anim("timeline: 1526 Babur | 1556 Akbar")[0] == "timeline"
+    assert parse_anim("map: Lisbon | Calicut")[0] == "route"  # maps are drawn as routes
+    assert parse_anim("number line: -3 | +5") == ("number_line", ["-3", "+5"])
+    vis = _lesson_visuals({"slides": [{"items": [
+        {"show": "a", "anim": "river: Gangotri | Ganga | Bay of Bengal"},
+        {"show": "b", "picture": "a Mughal emperor in his court"},
+        {"show": "c", "anim": "bogus: x"},
+    ]}]})
+    assert vis["0:1"]["kind"] == "anim" and "Ganga" in vis["0:1"]["label"]
+    assert vis["0:2"] == {"kind": "picture", "label": "a Mughal emperor in his court", "ready": False, "url": None}
+    assert "0:3" not in vis

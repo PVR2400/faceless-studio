@@ -365,11 +365,16 @@ Speech rules (say):
 - Write ALL numbers, symbols and expressions as SPOKEN WORDS in {language} — never digits, never LaTeX, never symbols. Example: x² − 5x + 6 = 0 is said as {say_example}.
 - Friendly, clear, classroom tone; short sentences; address the student directly.
 
-Visual aids beside the board (optional, per item — never both on one item, at most one per slide):
-- anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (short English labels or chemical formulas):
+Visual aids beside the board (optional, per item — never both on one item, at most one per slide). Students remember what they SEE, so use them in EVERY subject:
+- anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (short English labels, names, dates or formulas):
 {anim_library}
-  Use where it really explains a process or result (a reaction, balancing, a circuit, refraction, prime factors…); about 2-6 per lesson; "" otherwise.
-- picture: a short description of an everyday real-life example to draw as a simple 2D cartoon (e.g. "an egg frying in a pan", "a rusted iron gate", "curd setting in a bowl"). About 2-5 per lesson on concept/explanation items; never on pure maths steps; "" otherwise.
+  Use where it really shows a process, sequence, journey or result; about 3-6 per lesson; "" otherwise.
+- picture: a short English description of a scene to draw as a simple 2D cartoon (no text in it). About 3-8 per lesson on explanation items; never on pure maths steps; "" otherwise.
+By subject:
+  - Science: reactions, circuits, light, heating, life cycles, growth, Earth and Sun → anim; everyday examples (rusting gate, curd setting, cooking) → picture.
+  - Social studies / history / geography / civics: dates and dynasties → anim timeline; rivers → anim river; journeys, trade routes, invasions, places on a map → anim route; kings, queens, kingdoms, forts, monuments, battles, village life, farming, festivals, landforms, climate, parliament → picture (e.g. "a Mughal emperor on his throne in a grand court", "a busy medieval port with trading ships"). Never ask a picture for a map (AI maps are wrong) — use river/route instead.
+  - Languages (English, Telugu, Hindi — stories, poems, lessons): the characters, places, nature and key moments of the story or poem → picture (e.g. "an old farmer under a banyan tree at sunset", "a boy flying a kite over paddy fields"); describe pictures in English even for Telugu/Hindi lessons; sequence of events → anim timeline or cycle.
+  - Maths: prime factors → factor_tree; integers/addition → number_line; fractions → fraction; equations → balance; real-life word problems (shopping, travel, sharing) → picture.
 
 Lesson structure (in this order):
 1. type "title": title = the lesson name, say = a one-line hook (why this matters / where it is used), items = [].

@@ -32,6 +32,17 @@ LIBRARY: dict[str, tuple[str, str]] = {
     "circuit": ("label", "battery, wires, moving current and a bulb lighting up"),
     "light": ("reflect or refract", "a light ray hits a mirror (reflect) or a glass block (refract)"),
     "factor_tree": ("number", "a prime factor tree grows down from the number"),
+    # History / geography
+    "timeline": ("event | event | event (2-5, e.g. 1526 Babur)", "dates/events appear one by one along a timeline"),
+    "river": ("source | river name | where it ends", "a river flows from its mountain source down to the sea"),
+    "route": ("from | to | label", "a path is drawn between two places with a moving marker (journey, trade route, invasion)"),
+    # Biology / nature / any process
+    "cycle": ("stage | stage | stage (3-5)", "stages appear around a circle with arrows (water cycle, life cycle, food chain)"),
+    "growth": ("start | end", "a seed sprouts and grows into a plant under the sun (growth, nature, seasons)"),
+    "orbit": ("centre | moving body | label", "a body revolves around the centre (Earth and Sun, Moon, electrons)"),
+    # Maths
+    "number_line": ("start | jump (e.g. -3 | +5)", "hops along a number line from start by the jump"),
+    "fraction": ("a/b | label", "a circle split into b parts fills a of them"),
 }
 
 COLOURS = {
@@ -55,8 +66,7 @@ def parse_anim(spec: str | None) -> tuple[str, list[str]] | None:
         return None
     name, _, rest = spec.partition(":")
     name = name.strip().lower().replace(" ", "_").replace("-", "_")
-    if name == "color":
-        name = "colour"
+    name = {"color": "colour", "numberline": "number_line", "factortree": "factor_tree", "map": "route"}.get(name, name)
     if name not in LIBRARY:
         return None
     args = [a.strip()[:28] for a in rest.split("|")] if rest.strip() else []
@@ -84,9 +94,41 @@ def _ease(t: float) -> float:
     return t * t * (3 - 2 * t)
 
 
-def _label(d, xy, text, size, fill, anchor="mm"):
+def _label(d, xy, text, size, fill, anchor="mm", maxw: float | None = None):
     if text:
-        d.text(xy, text, font=_font(size), fill=fill, anchor=anchor)
+        f = _font(size)
+        while maxw and size > 14 and d.textlength(text, font=f) > maxw:
+            size -= 2
+            f = _font(size)
+        d.text(xy, text, font=f, fill=fill, anchor=anchor)
+
+
+def _arrow(d, a, b, col, width=5, head=14):
+    d.line([a, b], fill=col, width=width)
+    ang = math.atan2(b[1] - a[1], b[0] - a[0])
+    for s in (2.6, -2.6):
+        d.line([b, (b[0] + head * math.cos(ang + s), b[1] + head * math.sin(ang + s))], fill=col, width=width)
+
+
+def _path_point(pts, f):
+    """Point at fraction f (0..1) of a polyline's length, plus the drawn prefix."""
+    segs = [math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1)]
+    left, out = f * sum(segs), [pts[0]]
+    for k, L in enumerate(segs):
+        if left >= L:
+            out.append(pts[k + 1])
+            left -= L
+            continue
+        a, b = pts[k], pts[k + 1]
+        t = left / L if L else 0
+        out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        break
+    return out[-1], out
+
+
+def _curve(p0, c, p1, n=40):
+    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
+             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]) for t in (i / n for i in range(n + 1))]
 
 
 def _panel(w: int, h: int, theme: str):
@@ -344,9 +386,241 @@ def _factor_tree(d, img, w, h, p, args, st):
         _label(d, (w * 0.5, h * 0.93), f"{n} = " + " × ".join(str(q) for q in primes), 30, accent)
 
 
+def _timeline(d, img, w, h, p, args, st):
+    ev = [a for a in args if a][:5] or ["Start", "Middle", "End"]
+    _, frame, text, accent = st
+    y, x0, x1 = h * 0.52, w * 0.08, w * 0.92
+    d.line([(x0, y), (x0 + (x1 - x0) * _ease(min(1.0, p / 0.25)), y)], fill=frame, width=7)
+    n = len(ev)
+    gap = (x1 - x0) / n
+    for k, e in enumerate(ev):
+        q = _ease((p - 0.2 - k * (0.65 / n)) / 0.15)
+        if q <= 0:
+            continue
+        x = x0 + gap * (k + 0.5)
+        r = 12 * q
+        d.ellipse([x - r, y - r, x + r, y + r], fill=accent)
+        up = k % 2 == 0
+        ty = y - 20 - 50 * q if up else y + 20 + 50 * q
+        d.line([(x, y), (x, ty + 6 if up else ty)], fill=frame, width=3)
+        year, _, name = e.partition(" ")
+        if year.strip("-").isdigit() and name:
+            _label(d, (x, ty - 44 if up else ty + 22), year, 26, accent, maxw=gap * 1.7)
+            _label(d, (x, ty - 16 if up else ty + 50), name, 22, text, maxw=gap * 1.7)
+        else:
+            _label(d, (x, ty - 14 if up else ty + 18), e, 22, text, maxw=gap * 1.7)
+
+
+def _river(d, img, w, h, p, args, st):
+    src = args[0] if args else "Source"
+    name = args[1] if len(args) > 1 else ""
+    end = args[2] if len(args) > 2 else "Sea"
+    _, frame, text, accent = st
+    # Mountain (top-left) and sea (bottom band).
+    d.polygon([(w * 0.04, h * 0.42), (w * 0.17, h * 0.1), (w * 0.31, h * 0.42)], fill=(121, 134, 113))
+    d.polygon([(w * 0.12, h * 0.21), (w * 0.17, h * 0.1), (w * 0.22, h * 0.21)], fill=(245, 245, 245))
+    d.rectangle([w * 0.04, h * 0.8, w * 0.96, h * 0.95], fill=(30, 136, 229, 220))
+    for k in range(6):  # waves
+        x = w * 0.08 + k * w * 0.15 + 10 * math.sin(p * 8 + k)
+        d.arc([x, h * 0.83, x + 40, h * 0.88], 200, 340, fill=(187, 222, 251), width=3)
+    pts = (_curve((w * 0.2, h * 0.36), (w * 0.15, h * 0.62), (w * 0.48, h * 0.55), 30)
+           + _curve((w * 0.48, h * 0.55), (w * 0.82, h * 0.48), (w * 0.72, h * 0.81), 30)[1:])
+    head, drawn = _path_point(pts, _ease(min(1.0, p / 0.75)))
+    if len(drawn) > 1:
+        d.line(drawn, fill=(66, 165, 245), width=12, joint="curve")
+        d.line(drawn, fill=(144, 202, 249), width=4, joint="curve")
+    for k in range(5):  # little flow markers
+        f = ((p * 1.5 + k / 5) % 1.0) * _ease(min(1.0, p / 0.75))
+        (x, y), _ = _path_point(pts, f)
+        d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(255, 255, 255))
+    _label(d, (w * 0.17, h * 0.05), src, 22, text, maxw=w * 0.3)
+    if p > 0.4:
+        _label(d, (w * 0.62, h * 0.36), name, 30, accent, maxw=w * 0.5)
+    if p > 0.75:
+        _label(d, (w * 0.5, h * 0.9), end, 24, (255, 255, 255), maxw=w * 0.8)
+
+
+def _route(d, img, w, h, p, args, st):
+    a = args[0] if args else "A"
+    b = args[1] if len(args) > 1 else "B"
+    lab = args[2] if len(args) > 2 else ""
+    _, frame, text, accent = st
+    pa, pb = (w * 0.18, h * 0.68), (w * 0.82, h * 0.42)
+    pts = _curve(pa, (w * 0.5, h * 0.08), pb, 50)
+    q = _ease(min(1.0, p / 0.8))
+    head, drawn = _path_point(pts, q)
+    for k in range(0, len(drawn) - 1, 2):  # dashed path
+        d.line([drawn[k], drawn[k + 1]], fill=accent, width=6)
+    for (x, y), lab_, col in ((pa, a, (229, 57, 53)), (pb, b, (67, 160, 71))):
+        d.ellipse([x - 16, y - 40, x + 16, y - 8], fill=col, outline=(255, 255, 255), width=3)
+        d.polygon([(x - 12, y - 18), (x + 12, y - 18), (x, y + 6)], fill=col)
+        d.ellipse([x - 6, y - 30, x + 6, y - 18], fill=(255, 255, 255))
+        _label(d, (x, y + 30), lab_, 26, text, maxw=w * 0.4)
+    d.ellipse([head[0] - 11, head[1] - 11, head[0] + 11, head[1] + 11], fill=(255, 255, 255), outline=accent, width=4)
+    if lab:
+        _label(d, (w * 0.5, h * 0.92), lab, 26, accent, maxw=w * 0.9)
+
+
+def _cycle(d, img, w, h, p, args, st):
+    stages = [a for a in args if a][:5] or ["Stage 1", "Stage 2", "Stage 3"]
+    _, frame, text, accent = st
+    n = len(stages)
+    cx, cy, rx, ry = w * 0.5, h * 0.52, w * 0.3, h * 0.32
+    pos = [(cx + rx * math.cos(-math.pi / 2 + 2 * math.pi * k / n),
+            cy + ry * math.sin(-math.pi / 2 + 2 * math.pi * k / n)) for k in range(n)]
+    for k in range(n):
+        q = _ease((p - k * (0.7 / n)) / 0.18)
+        if q <= 0:
+            continue
+        a0 = -math.pi / 2 + 2 * math.pi * (k + 0.22) / n
+        a1 = -math.pi / 2 + 2 * math.pi * (k + 1 - 0.22) / n
+        if k < n - 1 or p > 0.75:  # arrow to the next stage
+            arc = [(cx + rx * math.cos(a0 + (a1 - a0) * t / 12), cy + ry * math.sin(a0 + (a1 - a0) * t / 12))
+                   for t in range(13)]
+            _, drawn = _path_point(arc, q)
+            if len(drawn) > 1:
+                d.line(drawn[:-1], fill=frame, width=5)
+                _arrow(d, drawn[-2], drawn[-1], frame, 5, 14)
+    for k, (x, y) in enumerate(pos):
+        q = _ease((p - k * (0.7 / n) + 0.1) / 0.15)
+        if q <= 0:
+            continue
+        bw = min(w * 0.36, 30 + 13 * len(stages[k]))
+        x = max(14 + bw / 2, min(w - 14 - bw / 2, x))
+        d.rounded_rectangle([x - bw / 2 * q, y - 24, x + bw / 2 * q, y + 24], radius=14, fill=accent)
+        if q > 0.6:
+            dark = sum(accent) / 3 < 150
+            _label(d, (x, y), stages[k], 22, (255, 255, 255) if dark else (20, 30, 60), maxw=bw - 12)
+
+
+def _growth(d, img, w, h, p, args, st):
+    a = args[0] if args else "Seed"
+    b = args[1] if len(args) > 1 else "Plant"
+    _, frame, text, accent = st
+    ground = h * 0.78
+    d.rectangle([w * 0.06, ground, w * 0.94, h * 0.95], fill=(121, 85, 72))
+    # Sun with turning rays.
+    sx, sy = w * 0.84, h * 0.18
+    for k in range(10):
+        ang = k * math.pi / 5 + p * 1.5
+        d.line([(sx + 34 * math.cos(ang), sy + 34 * math.sin(ang)), (sx + 50 * math.cos(ang), sy + 50 * math.sin(ang))],
+               fill=(255, 213, 79), width=4)
+    d.ellipse([sx - 26, sy - 26, sx + 26, sy + 26], fill=(255, 213, 79))
+    cx = w * 0.42
+    d.ellipse([cx - 14, ground + 10, cx + 14, ground + 30], fill=(161, 136, 127), outline=(93, 64, 55), width=3)
+    g = _ease((p - 0.15) / 0.7)
+    if g > 0:
+        top = ground - g * h * 0.5
+        d.line([(cx, ground + 12), (cx, top)], fill=(67, 160, 71), width=8)
+        for k, f in enumerate((0.3, 0.55, 0.8)):
+            if g > f:
+                ly = ground - (ground - top) * f / g * g
+                s = 1 if k % 2 == 0 else -1
+                L = 52 * min(1.0, (g - f) * 4)
+                d.ellipse([cx + (0 if s > 0 else -L), ly - 14, cx + (L if s > 0 else 0), ly + 10], fill=(102, 187, 106))
+        if g > 0.92:
+            d.ellipse([cx - 18, top - 18, cx + 18, top + 18], fill=(240, 98, 146))
+            d.ellipse([cx - 7, top - 7, cx + 7, top + 7], fill=(255, 235, 59))
+    _label(d, (w * 0.7, h * 0.865), a if p < 0.6 else b, 26, (255, 255, 255), maxw=w * 0.4)
+
+
+def _orbit(d, img, w, h, p, args, st):
+    c = args[0] if args else "Sun"
+    body = args[1] if len(args) > 1 else "Earth"
+    lab = args[2] if len(args) > 2 else ""
+    _, frame, text, accent = st
+    cx, cy, rx, ry = w * 0.5, h * 0.5, w * 0.36, h * 0.3
+    d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], outline=frame, width=3)
+    for k in range(8):
+        ang = k * math.pi / 4
+        d.line([(cx + 40 * math.cos(ang), cy + 40 * math.sin(ang)), (cx + 54 * math.cos(ang), cy + 54 * math.sin(ang))],
+               fill=(255, 183, 77), width=4)
+    d.ellipse([cx - 34, cy - 34, cx + 34, cy + 34], fill=(255, 193, 7))
+    _label(d, (cx, cy), c, 20, (60, 40, 0), maxw=64)
+    ang = -math.pi / 2 + 2 * math.pi * p
+    x, y = cx + rx * math.cos(ang), cy + ry * math.sin(ang)
+    d.ellipse([x - 20, y - 20, x + 20, y + 20], fill=(30, 136, 229))
+    # Night side faces away from the centre.
+    away = math.degrees(math.atan2(y - cy, x - cx))
+    d.pieslice([x - 20, y - 20, x + 20, y + 20], away - 90, away + 90, fill=(13, 40, 90, 200))
+    _label(d, (x, y - 34 if y < cy else y + 34), body, 22, text, maxw=w * 0.35)
+    if lab:
+        _label(d, (w * 0.5, h * 0.94), lab, 24, accent, maxw=w * 0.9)
+
+
+def _int(s: str, default: int) -> int:
+    t = "".join(ch for ch in (s or "").replace("−", "-") if ch.isdigit() or ch in "+-")
+    try:
+        return int(t)
+    except ValueError:
+        return default
+
+
+def _number_line(d, img, w, h, p, args, st):
+    start = max(-20, min(20, _int(args[0] if args else "0", 0)))
+    jump = max(-20, min(20, _int(args[1] if len(args) > 1 else "+3", 3)))
+    end = start + jump
+    _, frame, text, accent = st
+    lo, hi = min(start, end) - 2, max(start, end) + 2
+    while hi - lo > 22:
+        lo, hi = lo + 1, hi - 1
+    y, x0, x1 = h * 0.62, w * 0.06, w * 0.94
+    X = lambda v: x0 + (x1 - x0) * (v - lo) / (hi - lo)
+    _arrow(d, (x0 - 4, y), (x1 + 6, y), frame, 4, 12)
+    step = 1 if hi - lo <= 12 else 2
+    for v in range(lo, hi + 1):
+        d.line([(X(v), y - 10), (X(v), y + 10)], fill=frame, width=3)
+        if v % step == 0:
+            _label(d, (X(v), y + 30), str(v), 20 if hi - lo > 12 else 24, text)
+    d.ellipse([X(start) - 10, y - 10, X(start) + 10, y + 10], fill=(229, 57, 53))
+    n = abs(jump)
+    sgn = 1 if jump >= 0 else -1
+    done = _ease(min(1.0, p / 0.85)) * n
+    for k in range(n):
+        f = max(0.0, min(1.0, done - k))
+        if f <= 0:
+            break
+        a, b = X(start + sgn * k), X(start + sgn * (k + 1))
+        arc = [(a + (b - a) * t / 10, y - 8 - 46 * math.sin(math.pi * t / 10)) for t in range(11)]
+        _, drawn = _path_point(arc, f)
+        if len(drawn) > 1:
+            d.line(drawn, fill=accent, width=4)
+    if p > 0.85:
+        d.ellipse([X(end) - 12, y - 12, X(end) + 12, y + 12], fill=(67, 160, 71))
+        _label(d, (w * 0.5, h * 0.14), f"{start} {'+' if jump >= 0 else '−'} {abs(jump)} = {end}", 34, accent)
+
+
+def _fraction(d, img, w, h, p, args, st):
+    num, _, den = (args[0] if args else "3/4").partition("/")
+    a = max(0, _int(num, 3))
+    b = max(1, min(12, _int(den, 4)))
+    a = min(a, b)
+    lab = args[1] if len(args) > 1 else ""
+    _, frame, text, accent = st
+    cx, cy, r = w * 0.36, h * 0.5, min(w, h) * 0.34
+    filled = _ease(min(1.0, p / 0.85)) * a
+    for k in range(b):
+        f = max(0.0, min(1.0, filled - k))
+        a0 = -90 + 360 * k / b
+        if f > 0:
+            d.pieslice([cx - r, cy - r, cx + r, cy + r], a0, a0 + 360 / b * f, fill=accent)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=frame, width=5)
+    for k in range(b):
+        ang = math.radians(-90 + 360 * k / b)
+        d.line([(cx, cy), (cx + r * math.cos(ang), cy + r * math.sin(ang))], fill=frame, width=3)
+    tx = w * 0.78
+    _label(d, (tx, h * 0.38), str(a), 54, accent)
+    d.line([(tx - 36, h * 0.5), (tx + 36, h * 0.5)], fill=text, width=5)
+    _label(d, (tx, h * 0.62), str(b), 54, text)
+    if lab:
+        _label(d, (w * 0.5, h * 0.94), lab, 24, accent, maxw=w * 0.9)
+
+
 _DRAW = {
     "molecules": _molecules, "balance": _balance, "bubbles": _bubbles, "colour": _colour,
     "heat": _heat, "circuit": _circuit, "light": _light, "factor_tree": _factor_tree,
+    "timeline": _timeline, "river": _river, "route": _route, "cycle": _cycle, "growth": _growth,
+    "orbit": _orbit, "number_line": _number_line, "fraction": _fraction,
 }
 
 
@@ -408,6 +682,6 @@ def write_frames(out_dir: Path, w: int, h: int, theme: str, anim: str | None = N
 
 
 PICTURE_STYLE = (
-    "simple flat 2D cartoon illustration for a school science lesson, bright friendly colours, clean bold "
-    "outlines, plain light background, centred subject, no text, no letters, no watermark: "
+    "simple flat 2D cartoon illustration for an Indian school lesson, bright friendly colours, clean bold "
+    "outlines, simple background, centred subject, no text, no letters, no words, no watermark: "
 )

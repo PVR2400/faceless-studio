@@ -174,6 +174,26 @@ async def list_videos(db: AsyncSession = Depends(get_db)):
     return out
 
 
+def _lesson_visuals(lesson: dict) -> dict:
+    """{"slide:reveal": {"kind": "anim"|"picture", "label": str, "ready": bool}} for items with a
+    visual aid — the scene that speaks that item plays it."""
+    from ..services.lesson_anim import parse_anim
+
+    out: dict[str, dict] = {}
+    for si, sl in enumerate(lesson.get("slides") or []):
+        for ii, it in enumerate((sl or {}).get("items") or []):
+            if not isinstance(it, dict):
+                continue
+            if it.get("anim") and parse_anim(it["anim"]):
+                name, args = parse_anim(it["anim"])
+                label = name.replace("_", " ") + (": " + " · ".join(a for a in args if a) if any(args) else "")
+                out[f"{si}:{ii + 1}"] = {"kind": "anim", "label": label[:90], "ready": True}
+            elif it.get("picture"):
+                out[f"{si}:{ii + 1}"] = {"kind": "picture", "label": str(it["picture"])[:90],
+                                         "ready": bool(it.get("picture_url")), "url": it.get("picture_url") or None}
+    return out
+
+
 @router.get("/{video_id}", response_model=dict)
 async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
@@ -190,6 +210,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
     lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = lesson_qbank = None
     lesson_voice = lesson_syllabus = lesson_thumb = lesson_pause = None
+    lesson_visuals = None
     lesson_chapters_out = None
     if v.kind == "lesson":
         try:
@@ -228,7 +249,9 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
             except Exception:
                 lesson_chapters_out = []
         lesson_syllabus = _ld.get("syllabus") or DEFAULT_SYLLABUS
+        lesson_visuals = _lesson_visuals(_ld)
     return {
+        "lesson_visuals": lesson_visuals,
         "lesson_voice": lesson_voice,
         "lesson_thumb": lesson_thumb,
         "lesson_pause": lesson_pause,

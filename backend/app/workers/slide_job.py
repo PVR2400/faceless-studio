@@ -18,7 +18,7 @@ from app.db import AsyncSessionLocal
 from app.models import Job, Video
 from app.services.lesson_slides import item_visual, normalize_lesson, panel_box, render_slide, theme_bg
 
-MAX_PICTURES = 8  # free cartoon pictures per lesson
+MAX_PICTURES = 12  # free cartoon pictures per lesson
 
 
 def _key(url: str) -> str:

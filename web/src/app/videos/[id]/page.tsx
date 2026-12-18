@@ -99,6 +99,7 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_syllabus?: string | null;
   lesson_thumb?: { title: string; tag: string } | null;
   lesson_pause?: string | null;
+  lesson_visuals?: Record<string, { kind: "anim" | "picture"; label: string; ready: boolean; url?: string | null }> | null;
   lesson_chapters?: { t: string; title: string }[] | null;
 };
 
@@ -2877,6 +2878,37 @@ export default function VideoEditorPage() {
                       ))}
                     </section>
                   )}
+                  {/* Lesson visual aids — animations / pictures beside the board */}
+                  {isLessonVideo && (() => {
+                    const vis = Object.values(data.lesson_visuals || {});
+                    const nAnim = vis.filter((v) => v.kind === "anim").length;
+                    const nPic = vis.filter((v) => v.kind === "picture").length;
+                    const nWait = vis.filter((v) => v.kind === "picture" && !v.ready).length;
+                    return (
+                      <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <h4
+                          className="w-28 shrink-0 text-base font-extrabold text-slate-800"
+                          title="Claude picks these while writing the lesson. They play in a panel beside the board while that point is spoken."
+                        >
+                          🎬 Visuals
+                        </h4>
+                        {vis.length === 0 ? (
+                          <span className="text-base text-slate-500">
+                            None in this lesson — new lessons get animations and pictures automatically.
+                          </span>
+                        ) : (
+                          <>
+                            <span className="rounded-md bg-sky-100 px-2 py-0.5 text-base font-bold text-sky-800">🎬 {nAnim} animation{nAnim === 1 ? "" : "s"}</span>
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-base font-bold text-amber-800">🖼 {nPic} picture{nPic === 1 ? "" : "s"}</span>
+                            {nWait > 0 && (
+                              <span className="text-sm text-slate-500">({nWait} picture{nWait === 1 ? "" : "s"} drawn when you click 📐 Generate slides — free)</span>
+                            )}
+                            <span className="text-sm text-slate-500">Marked 🎬 / 🖼 on the scene cards below.</span>
+                          </>
+                        )}
+                      </section>
+                    );
+                  })()}
                   {/* Lesson maths check (SymPy) + review of flagged steps */}
                   {isLessonVideo && (
                     <MathCheckPanel
@@ -3492,6 +3524,29 @@ export default function VideoEditorPage() {
                     {scene.slide ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-bold uppercase tracking-wide text-emerald-700">📐 Board slide</span>
+                        {(() => {
+                          const vis = data.lesson_visuals?.[slideKey(scene.slide)];
+                          if (!vis) return null;
+                          return (
+                            <span
+                              className={`inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-bold ${
+                                vis.kind === "anim" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"
+                              }`}
+                              title={vis.kind === "anim"
+                                ? `Animation plays beside the board while this line is spoken: ${vis.label}`
+                                : `Cartoon picture beside the board: ${vis.label}${vis.ready ? "" : " (drawn when slides are generated)"}`}
+                            >
+                              {vis.kind === "picture" && vis.url && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={absUrl(vis.url)} alt="" className="h-6 w-8 rounded object-cover" />
+                              )}
+                              <span className="truncate">
+                                {vis.kind === "anim" ? "🎬" : "🖼"} {vis.label}
+                                {vis.kind === "picture" && !vis.ready ? " · pending" : ""}
+                              </span>
+                            </span>
+                          );
+                        })()}
                         {mathIssueKeys.has(slideKey(scene.slide)) && (
                           <span
                             className="rounded-md bg-rose-100 px-1.5 py-0.5 text-xs font-extrabold text-rose-700"
