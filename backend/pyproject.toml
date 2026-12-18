@@ -23,6 +23,7 @@ dependencies = [
     "youtube-transcript-api>=1.0.0",
     "yt-dlp>=2024.0",
     "cryptography>=42.0",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]

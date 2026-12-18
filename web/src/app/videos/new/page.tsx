@@ -73,7 +73,11 @@ export default function NewVideoPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [channelId, setChannelId] = useState("");
-  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [mode, setMode] = useState<"auto" | "manual" | "lesson">("auto");
+  // Lesson fields (board-slide educational video)
+  const [lClass, setLClass] = useState("10వ తరగతి");
+  const [lSubject, setLSubject] = useState("గణితం");
+  const [lMinutes, setLMinutes] = useState(10);
   const [topic, setTopic] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
@@ -165,7 +169,25 @@ export default function NewVideoPage() {
     setSaving(true);
     setError(null);
     try {
-      if (mode === "auto") {
+      if (mode === "lesson") {
+        if (!topic.trim()) throw new Error("Enter the chapter / topic to teach.");
+        const res = await fetch(`${API}/videos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel_id: Number(channelId),
+            topic,
+            kind: "lesson",
+            class_name: lClass,
+            subject: lSubject,
+            // Teaching pace + a short pause after every board item ≈ 110 words/min.
+            target_words: Math.round((Number(lMinutes) || 10) * 110),
+          }),
+        });
+        if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
+        const v = await res.json();
+        router.push(`/videos/${v.id}`);
+      } else if (mode === "auto") {
         const res = await fetch(`${API}/videos`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -280,11 +302,82 @@ export default function NewVideoPage() {
                 >
                   ✍️ Manual
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("lesson")}
+                  className={segBtn(mode === "lesson")}
+                  title="Board-style lesson: points and maths steps appear one by one, in sync with the voice"
+                >
+                  📐 Lesson
+                </button>
               </div>
             </div>
           </div>
 
-          {mode === "auto" ? (
+          {mode === "lesson" ? (
+            <div className={`${card} space-y-3`}>
+              <p className="text-xs text-gray-500">
+                Claude writes a board lesson (concept → worked examples step by step → common mistakes → practice →
+                summary). Each point appears on the board exactly when the voice says it. Slides are free — no AI images.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={lbl}>Class</label>
+                  <select className={field.replace("text-sm", "text-base")} value={lClass} onChange={(e) => setLClass(e.target.value)}>
+                    {["6వ తరగతి", "7వ తరగతి", "8వ తరగతి", "9వ తరగతి", "10వ తరగతి", "ఇంటర్ 1వ సంవత్సరం", "ఇంటర్ 2వ సంవత్సరం"].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={lbl} title="The pilot is tuned for Maths; other subjects work as points-and-steps lessons too.">
+                    Subject
+                  </label>
+                  <select className={field.replace("text-sm", "text-base")} value={lSubject} onChange={(e) => setLSubject(e.target.value)}>
+                    {["గణితం", "భౌతిక శాస్త్రం", "రసాయన శాస్త్రం", "జీవ శాస్త్రం", "సాంఘిక శాస్త్రం", "English", "తెలుగు", "హిందీ"].map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className={lbl}>Chapter / topic</label>
+                <textarea
+                  className={field.replace("text-sm", "text-[17px] leading-relaxed")}
+                  rows={2}
+                  placeholder="e.g. వర్గ సమీకరణాలు — కారణాంక పద్ధతి ద్వారా సాధన (Quadratic equations by factorisation)"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className={lbl}>Target duration</label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={3}
+                    max={25}
+                    step={1}
+                    value={lMinutes}
+                    onChange={(e) => setLMinutes(Number(e.target.value))}
+                    className={`${field} w-20`}
+                  />
+                  <span className="mr-1 text-sm text-gray-500">min</span>
+                  {[6, 8, 10, 12, 15].map((m) => (
+                    <button type="button" key={m} onClick={() => setLMinutes(m)} className={chip(Number(lMinutes) === m)}>
+                      {m}
+                    </button>
+                  ))}
+                  <span className="ml-auto text-xs text-gray-400">≈ {Math.round((Number(lMinutes) || 10) * 110)} spoken words</span>
+                </div>
+              </div>
+            </div>
+          ) : mode === "auto" ? (
             <div className={`${card} space-y-3`}>
               <p className="text-xs text-gray-500">
                 Claude writes the script + scenes from your topic (uses API credits).
@@ -461,14 +554,20 @@ export default function NewVideoPage() {
           <div className="flex flex-wrap items-center justify-end gap-3">
             {error && <p className="mr-auto text-sm font-semibold text-red-600">{error}</p>}
             <span className="text-xs text-gray-400">
-              {mode === "auto" ? "Opens the editor while the script is written." : "Lands on the Scenes tab to generate voice + visuals."}
+              {mode === "manual" ? "Lands on the Scenes tab to generate voice + visuals." : "Opens the editor while the script is written."}
             </span>
             <button
               type="submit"
               disabled={saving}
               className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? "Creating…" : mode === "auto" ? "🤖 Create & write script" : "✍️ Create with my script"}
+              {saving
+                ? "Creating…"
+                : mode === "lesson"
+                  ? "📐 Create & write lesson"
+                  : mode === "auto"
+                    ? "🤖 Create & write script"
+                    : "✍️ Create with my script"}
             </button>
           </div>
         </form>

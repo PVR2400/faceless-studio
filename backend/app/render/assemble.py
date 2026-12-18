@@ -18,7 +18,7 @@ scenes.json
   {"id": 2, "visual": "visuals/002.mp4", "audio": "audio/002.wav"},
   ...
 ]
-  motion (images only, optional): zoom_in | zoom_out | pan_left | pan_right
+  motion (images only, optional): zoom_in | zoom_out | pan_left | pan_right | static
   If omitted, motions rotate automatically so consecutive scenes differ.
   A video clip is trimmed (or looped) to the length of its scene's voiceover.
 
@@ -116,7 +116,10 @@ def motion_filter(motion: str, frames: int, crop_bottom_pct: float = 0.0) -> str
     if p > 0:
         pre += f",crop={W}:{int(H * (1.0 - p))}:0:0"
     pre += ","
-    if motion == "zoom_in":
+    if motion == "static":
+        # Board/lesson slides: no camera move — text must stay put and sharp.
+        zp = "zoompan=z=1:x=0:y=0"
+    elif motion == "zoom_in":
         zp = f"zoompan=z='1+{z_step}*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
     elif motion == "zoom_out":
         zp = f"zoompan=z='1.15-{z_step}*on':x='iw/2-iw/zoom/2'"

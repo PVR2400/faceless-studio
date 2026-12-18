@@ -33,10 +33,16 @@ router = APIRouter(prefix="/videos", tags=["videos"])
 
 @router.post("", response_model=VideoOut, status_code=201)
 async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db)):
+    is_lesson = (payload.kind or "") == "lesson"
     v = Video(
         channel_id=payload.channel_id,
         topic=payload.topic,
         target_words=payload.target_words,
+        kind="lesson" if is_lesson else None,
+        lesson=json.dumps(
+            {"class_name": (payload.class_name or "").strip(), "subject": (payload.subject or "").strip(), "slides": []},
+            ensure_ascii=False,
+        ) if is_lesson else None,
     )
     db.add(v)
     await db.commit()
@@ -533,7 +539,7 @@ async def fetch_visuals(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
-    job_id = await enqueue_job(video_id, "visual")
+    job_id = await enqueue_job(video_id, "slides" if v.kind == "lesson" else "visual")
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -542,7 +548,7 @@ async def generate_visuals(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
-    job_id = await enqueue_job(video_id, "visual_ai")
+    job_id = await enqueue_job(video_id, "slides" if v.kind == "lesson" else "visual_ai")
     return {"job_id": job_id, "status": "queued"}
 
 

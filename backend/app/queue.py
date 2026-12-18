@@ -44,6 +44,7 @@ async def enqueue_job(video_id: int | None, job_type: str, scene_id: int | None 
         "overlay": "app.workers.overlay_job.run_overlay_job",
         "shots": "app.workers.shot_job.run_shot_job",
         "publish": "app.workers.publish_job.run_publish_job",
+        "slides": "app.workers.slide_job.run_slide_job",
     }
     func = func_map.get(job_type)
     if not func:

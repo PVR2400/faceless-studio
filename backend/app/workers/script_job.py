@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy import delete
@@ -71,6 +72,13 @@ async def _run_script_job(job_id: int) -> None:
         channel = await session.get(Channel, video.channel_id)
         if not channel:
             await _fail(session, job, video, "Channel not found", retryable=False)
+            return
+
+        if (video.kind or "") == "lesson":
+            try:
+                await _run_lesson(session, job, video, channel)
+            except Exception as e:
+                await _fail(session, job, video, str(e))
             return
 
         try:
@@ -175,3 +183,68 @@ async def _run_script_job(job_id: int) -> None:
             await session.commit()
         except Exception as e:
             await _fail(session, job, video, str(e))
+
+
+async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None:
+    """Lesson videos: Claude writes structured slides; every spoken item
+    becomes one scene showing the board up to that item (exact voice sync)."""
+    from app.services.claude_client import generate_lesson
+    from app.services.lesson_slides import add_channel_cta, expand_scenes, normalize_lesson, sanitize_math
+
+    video.status = "scripting"
+    await session.commit()
+    try:
+        meta = json.loads(video.lesson or "{}")
+    except Exception:
+        meta = {}
+    class_name = meta.get("class_name") or "10వ తరగతి"
+    subject = meta.get("subject") or "గణితం"
+    await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, model={settings.CLAUDE_MODEL})")
+
+    result = await generate_lesson(
+        topic=video.topic,
+        language=channel.language,
+        target_words=video.target_words or 1300,
+        class_name=class_name,
+        subject=subject,
+        style_prompt=channel.style_prompt or "",
+    )
+    lesson = normalize_lesson({
+        "title": result.lesson_title or result.title,
+        "subject": result.subject or subject,
+        "class_name": result.class_name or class_name,
+        "slides": [s.model_dump() for s in result.slides],
+    })
+    bad = sanitize_math(lesson)
+    if bad:
+        await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
+    lesson = add_channel_cta(
+        lesson, channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text, channel.name or ""
+    )
+    units = expand_scenes(lesson)
+    if not units:
+        raise ValueError("Lesson has no spoken items")
+    await _log(session, job, f"Claude returned {len(lesson['slides'])} slides -> {len(units)} scenes")
+
+    await session.execute(delete(Scene).where(Scene.video_id == video.id))
+    video.title = result.title
+    video.description = result.description
+    video.tags = result.tags
+    video.lesson = json.dumps(lesson, ensure_ascii=False)
+    video.script = "\n".join(u["narration"] for u in units)
+    for i, u in enumerate(units):
+        session.add(
+            Scene(
+                video_id=video.id,
+                order=i + 1,
+                narration=u["narration"],
+                visual_prompt=f"Slide {u['slide'] + 1} · {u['show']}"[:900],
+                motion="static",
+                slide=json.dumps({"slide": u["slide"], "reveal": u["reveal"]}),
+            )
+        )
+    video.status = "scripted"
+    job.status = "done"
+    job.finished_at = datetime.now(timezone.utc)
+    await _log(session, job, f"Done — title: {result.title!r}, {len(units)} scenes")
+    await session.commit()

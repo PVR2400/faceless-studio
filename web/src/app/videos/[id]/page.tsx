@@ -29,6 +29,7 @@ type Video = {
   short_url?: string | null;
   subtitles_url?: string | null;
   social_shots?: string | null;
+  kind?: string | null;
   youtube_url?: string | null;
   music_url?: string | null;
   music_volume?: number | null;
@@ -57,6 +58,7 @@ type Scene = {
   visual_kind?: string | null;
   sub_visuals?: string | null;
   visual_beats?: string | null;
+  slide?: string | null;
   voice_id?: string | null;
   tts_model?: string | null;
   tts_pace?: number | null;
@@ -858,6 +860,10 @@ export default function VideoEditorPage() {
   const ovInitForRef = useRef<number | null>(null);
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [socialShots, setSocialShots] = useState(true);
+  const isLessonVideo = data?.video?.kind === "lesson";
+  useEffect(() => {
+    if (isLessonVideo) setSocialShots(false);
+  }, [isLessonVideo]);
   const [shotsCount, setShotsCount] = useState("");
   const [burnLabel, setBurnLabel] = useState(true);
   const [burnSubs, setBurnSubs] = useState(false);
@@ -1552,7 +1558,7 @@ export default function VideoEditorPage() {
             {[
               { key: "scenes", label: "Scenes", sub: wizScenesDone ? `${data?.scenes.length || 0} scenes` : "no scenes yet", done: wizScenesDone },
               { key: "voice", label: "Voice", sub: wizVoiceDone ? "all scenes voiced" : "channel voice", done: wizVoiceDone },
-              { key: "visual", label: "Visuals", sub: wizVisualDone ? "all scenes have visuals" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
+              { key: "visual", label: isLessonVideo ? "Slides" : "Visuals", sub: wizVisualDone ? "all scenes have visuals" : isLessonVideo ? "board slides (free)" : wizSource === "ai" ? "AI + style lock + beats" : "free stock photos", done: wizVisualDone },
               { key: "render", label: "Video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
               { key: "publish", label: "Publish", sub: wizPublishDone ? "published ✓" : ytConn ? `to ${ytConn.display_name || "your channel"}` : "connect on Publish page", done: wizPublishDone },
             ].map((st, i) => {
@@ -1584,6 +1590,11 @@ export default function VideoEditorPage() {
             })}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {isLessonVideo ? (
+              <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700" title="Lesson videos use board slides — free, no AI images">
+                📐 Board slides
+              </span>
+            ) : (
             <select
               value={wizSource}
               onChange={(e) => setWizSource(e.target.value as "ai" | "fetch")}
@@ -1593,6 +1604,7 @@ export default function VideoEditorPage() {
               <option value="ai">🎨 AI visuals</option>
               <option value="fetch">📸 Stock photos (free)</option>
             </select>
+            )}
             <label
               className="flex cursor-pointer items-center gap-1 text-xs text-slate-700"
               title="Publish automatically after render, using the privacy/metadata from the Publish tab"
@@ -1668,6 +1680,11 @@ export default function VideoEditorPage() {
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-9">
           <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
+          {video.kind === "lesson" && (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700" title="Board-slide lesson video">
+              📐 Lesson
+            </span>
+          )}
           {renderProgress != null && video.status === "rendering" && (
             <span className="text-xs font-bold text-indigo-600">{renderProgress}%</span>
           )}
@@ -2499,7 +2516,7 @@ export default function VideoEditorPage() {
                 );
               if (missingVisual)
                 parts.push(
-                  `visuals are not generated for scene ${missingList((s) => !s.visual_url)} — click ✨ Visuals with AI (or fetch stock photos / upload)`
+                  `visuals are not generated for scene ${missingList((s) => !s.visual_url)} — click ${isLessonVideo ? "📐 Generate slides" : "✨ Visuals with AI (or fetch stock photos / upload)"}`
                 );
               setRenderBlock(`Can't generate the video yet: ${parts.join("; ")}.`);
             };
@@ -2575,11 +2592,13 @@ export default function VideoEditorPage() {
                       {arrow}
                       {stepBtn({
                         n: 2,
-                        label: "✨ Visuals with AI",
+                        label: isLessonVideo ? "📐 Generate slides" : "✨ Visuals with AI",
                         done: visuals,
                         complete: total > 0 && missingVisual === 0,
                         onClick: generateAllVisuals,
-                        title: "Generate missing visuals with AI — respects each scene's visual type",
+                        title: isLessonVideo
+                          ? "Draw the board slide for every scene — free and instant, no AI images"
+                          : "Generate missing visuals with AI — respects each scene's visual type",
                       })}
                       {arrow}
                       {stepBtn({
@@ -2788,6 +2807,7 @@ export default function VideoEditorPage() {
                       </span>
                     ) : null}
                     <span className="ml-auto flex flex-wrap items-center gap-1.5">
+                      {!scene.slide && (
                       <select
                         className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs"
                         value={d.motion}
@@ -2800,6 +2820,7 @@ export default function VideoEditorPage() {
                           </option>
                         ))}
                       </select>
+                      )}
                       <SaveButton
                         onSave={() => saveScene(scene)}
                         className="rounded-md bg-slate-900 px-2.5 py-1 font-bold text-white hover:bg-slate-700"
@@ -2941,6 +2962,22 @@ export default function VideoEditorPage() {
                   </div>
                   {/* Right column · Visual prompt, then visuals */}
                   <div className="min-w-0 border-t border-gray-100 pt-2 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
+                    {scene.slide ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">📐 Board slide</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-slate-600" title={scene.visual_prompt || ""}>
+                          {scene.visual_prompt}
+                        </span>
+                        <button
+                          onClick={() => generateSceneVisual(scene.id)}
+                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                          title="Draw this scene's board slide again (free)"
+                        >
+                          ↻ {scene.visual_url ? "Re-render slide" : "Render slide"}
+                        </button>
+                      </div>
+                    ) : (
+                    <>
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
                         🎨 Visual prompt (English)
@@ -3009,6 +3046,8 @@ export default function VideoEditorPage() {
                       )}
                       {uploadingId === scene.id && <span className="text-gray-400">Uploading…</span>}
                     </div>
+                    </>
+                    )}
 
                     {scene.visual_url && (
                       <div className="mt-2 flex flex-wrap items-start gap-2">
@@ -3108,7 +3147,7 @@ export default function VideoEditorPage() {
                     )}
                   </div>
                   </div>
-                  {estSceneVisuals(scene) > 1 && (
+                  {!scene.slide && estSceneVisuals(scene) > 1 && (
                     <div className="mt-2">
                       {!beatsOpen[scene.id] ? (
                         <button

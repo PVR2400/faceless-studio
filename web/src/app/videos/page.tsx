@@ -12,6 +12,7 @@ type Video = {
   topic: string;
   status: string;
   title?: string | null;
+  kind?: string | null;
   channel_id?: number;
   youtube_url?: string | null;
   created_at?: string | null;
@@ -174,6 +175,7 @@ export default function VideosPage() {
                     {fmtDate(v.created_at)}
                   </td>
                   <td className="truncate px-3 py-2 text-base font-semibold text-slate-800" title={v.title || v.topic}>
+                    {v.kind === "lesson" && <span title="Lesson video">📐 </span>}
                     {v.title || v.topic}
                   </td>
                   {!channelFilter && (

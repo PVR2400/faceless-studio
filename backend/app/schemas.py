@@ -44,6 +44,9 @@ class VideoCreate(BaseModel):
     channel_id: int
     topic: str
     target_words: int = 1500
+    kind: Optional[str] = None  # "lesson" = board-slide educational video
+    class_name: Optional[str] = None  # lesson only, e.g. "10వ తరగతి"
+    subject: Optional[str] = None  # lesson only, e.g. "గణితం"
 
 
 class ManualVideoCreate(BaseModel):
@@ -82,6 +85,7 @@ class VideoOut(BaseModel):
     overlay_playlist: Optional[str] = None
     clean_master_ready: Optional[bool] = None
     social_shots: Optional[str] = None
+    kind: Optional[str] = None
     youtube_url: Optional[str] = None  # latest done YouTube publication URL, if any
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -105,6 +109,7 @@ class SceneOut(BaseModel):
     visual_kind: Optional[str] = None
     sub_visuals: Optional[str] = None
     visual_beats: Optional[str] = None
+    slide: Optional[str] = None
     voice_id: Optional[str] = None
     tts_model: Optional[str] = None
     tts_pace: Optional[float] = None

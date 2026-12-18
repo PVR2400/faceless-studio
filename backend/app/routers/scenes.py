@@ -112,7 +112,7 @@ async def fetch_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
     s.visual_url = None
     s.visual_type = None
     await db.commit()
-    job_id = await enqueue_job(s.video_id, "visual", scene_id=s.id)
+    job_id = await enqueue_job(s.video_id, "slides" if s.slide else "visual", scene_id=s.id)
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -125,7 +125,7 @@ async def generate_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db
     s.visual_url = None
     s.visual_type = None
     await db.commit()
-    job_id = await enqueue_job(s.video_id, "visual_ai", scene_id=s.id)
+    job_id = await enqueue_job(s.video_id, "slides" if s.slide else "visual_ai", scene_id=s.id)
     return {"job_id": job_id, "status": "queued"}
 
 
