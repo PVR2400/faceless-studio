@@ -1479,6 +1479,8 @@ export default function VideoEditorPage() {
   const pubLabel = "text-[11px] font-bold uppercase tracking-wide text-slate-500";
   const outBtn =
     "rounded-md border border-gray-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700";
+  const outBtnSm =
+    "rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
   const outBtnMd =
     "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
 
@@ -1950,10 +1952,10 @@ export default function VideoEditorPage() {
           </div>
 
           {/* 2 · Ads + music, side by side */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+          <div className="grid gap-3 lg:grid-cols-2">
+            <section className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
               <h4
-                className="mb-2 text-sm font-extrabold text-slate-800"
+                className="mb-1.5 text-sm font-extrabold text-slate-800"
                 title="The saved playlist is used by ➕ Add to video (quick) and by Generate Video. ➖ Remove restores the clean master instantly."
               >
                 📢 Advertisement playlist
@@ -1963,14 +1965,14 @@ export default function VideoEditorPage() {
                 onChange={setOvItems}
                 onUploadImage={uploadOverlayImage}
               />
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button onClick={saveAdPlaylist} className={outBtnMd}>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <button onClick={saveAdPlaylist} className={outBtnSm}>
                   💾 Save
                 </button>
                 <button
                   onClick={() => quickOverlay("apply")}
                   disabled={overlayBusy || !video.final_url}
-                  className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
                   title="Saves the playlist, then burns it onto the finished videos in seconds — without regenerating the whole video"
                 >
                   {overlayBusy ? "Working…" : "➕ Add to video"}
@@ -1978,7 +1980,7 @@ export default function VideoEditorPage() {
                 <button
                   onClick={() => quickOverlay("remove")}
                   disabled={overlayBusy || !video.final_url}
-                  className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                   title="Restores the clean master instantly"
                 >
                   ➖ Remove
@@ -1986,7 +1988,7 @@ export default function VideoEditorPage() {
               </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+            <section className="space-y-2 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4
                   className="text-sm font-extrabold text-slate-800"
@@ -2003,10 +2005,10 @@ export default function VideoEditorPage() {
                   <audio
                     controls
                     src={absUrl(video.music_url || channelMusicUrl || "")}
-                    className="h-8 min-w-0 flex-1"
+                    className="h-7 min-w-0 flex-1"
                   />
                 )}
-                <label className={`${outBtnMd} cursor-pointer`}>
+                <label className={`${outBtnSm} cursor-pointer`}>
                   ⬆ {video.music_url ? "Replace" : "Upload"}
                   <input
                     type="file"
@@ -2023,7 +2025,7 @@ export default function VideoEditorPage() {
                   <button
                     onClick={removeVideoMusic}
                     title="Remove this video's track and fall back to the channel default"
-                    className="rounded-lg border border-red-300 px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50"
+                    className="rounded-lg border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
                   >
                     ✕
                   </button>
@@ -2051,7 +2053,7 @@ export default function VideoEditorPage() {
                 >
                   {musicVolPct ?? 22}%
                 </span>
-                <button onClick={saveMusicVolume} className={outBtnMd}>
+                <button onClick={saveMusicVolume} className={outBtnSm}>
                   Save
                 </button>
               </div>
@@ -2064,7 +2066,7 @@ export default function VideoEditorPage() {
                 <button
                   onClick={() => quickRemix("add")}
                   disabled={remixing || !video.final_url}
-                  className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
                   title="Applies the track/volume above to the generated videos in seconds — without regenerating the whole video"
                 >
                   {remixing ? "Remixing…" : "🎵 Add to video"}
@@ -2072,25 +2074,25 @@ export default function VideoEditorPage() {
                 <button
                   onClick={() => quickRemix("remove")}
                   disabled={remixing || !video.final_url}
-                  className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                   title="Rebuilds a voice-only soundtrack in seconds"
                 >
                   🔇 Remove
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5">
+              <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2">
                 <input
-                  className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                  className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2.5 py-1 text-xs"
                   placeholder="Mood — e.g. tense documentary drone"
                   value={musicQuery}
                   onChange={(e) => setMusicQuery(e.target.value)}
                 />
-                <button onClick={fetchVideoMusic} disabled={fetchingMusic} className={outBtnMd}>
+                <button onClick={fetchVideoMusic} disabled={fetchingMusic} className={outBtnSm}>
                   {fetchingMusic ? "Fetching…" : "Fetch"}
                 </button>
                 <button
                   onClick={() => setMusicPickerOpen((v) => !v)}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
                 >
                   {musicPickerOpen ? "Close library" : "📚 Library / Generate"}
                 </button>

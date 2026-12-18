@@ -87,16 +87,16 @@ export default function OverlayPlaylistEditor({
   return (
     <div className="space-y-2">
       {items.length === 0 && (
-        <p className="rounded-lg border border-dashed border-gray-300 bg-white/60 px-3 py-2 text-xs text-gray-400">
-          No ads yet — add a slot below. Ads rotate in order, each for its duration, then loop.
+        <p className="rounded-lg border border-dashed border-gray-300 bg-white/60 px-2.5 py-1.5 text-[11px] text-gray-400">
+          No ads yet — ads rotate in order, each for its duration, then loop.
         </p>
       )}
       {items.map((it, i) => (
-        <div key={i} className="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+        <div key={i} className="space-y-1.5 rounded-lg border border-gray-200 bg-white p-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-gray-400">AD {i + 1}</span>
             <select
-              className="rounded-md border border-gray-300 p-1.5 text-sm"
+              className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
               value={it.kind}
               onChange={(e) => update(i, { kind: e.target.value as OverlayItem["kind"] })}
             >
@@ -105,7 +105,7 @@ export default function OverlayPlaylistEditor({
               <option value="text">🔤 Static text</option>
             </select>
             <select
-              className="rounded-md border border-gray-300 p-1.5 text-sm"
+              className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
               value={it.seconds}
               onChange={(e) => update(i, { seconds: Number(e.target.value) })}
               title="How long this ad shows before the next one"
@@ -127,9 +127,9 @@ export default function OverlayPlaylistEditor({
             <div className="flex flex-wrap items-center gap-2">
               {it.image_url && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={it.image_url.startsWith("http") ? it.image_url : it.image_url} alt="" className="h-14 rounded border object-contain" />
+                <img src={it.image_url.startsWith("http") ? it.image_url : it.image_url} alt="" className="h-10 rounded border object-contain" />
               )}
-              <label className="cursor-pointer rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
+              <label className="cursor-pointer rounded-md border px-2.5 py-1 text-xs hover:bg-gray-100">
                 {uploadingIdx === i ? "Uploading…" : it.image_url ? "Replace image" : "Upload image"}
                 <input
                   type="file"
@@ -150,7 +150,7 @@ export default function OverlayPlaylistEditor({
                 />
               </label>
               <select
-                className="rounded-md border border-gray-300 p-1.5 text-sm"
+                className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
                 value={it.style}
                 onChange={(e) =>
                   update(i, {
@@ -164,7 +164,7 @@ export default function OverlayPlaylistEditor({
                 <option value="scorebug">🏏 Score bug</option>
               </select>
               <select
-                className="rounded-md border border-gray-300 p-1.5 text-sm"
+                className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
                 value={it.position}
                 onChange={(e) => update(i, { position: e.target.value })}
               >
@@ -179,7 +179,7 @@ export default function OverlayPlaylistEditor({
           {(it.kind === "scroll" || it.kind === "text") && (
             <div className="flex flex-wrap items-center gap-2">
               <input
-                className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+                className="min-w-40 flex-1 rounded-md border border-gray-300 px-2 py-1 text-xs"
                 placeholder={
                   it.kind === "scroll"
                     ? "Scrolling line — e.g. Subscribe for daily videos • New video every day at 7 PM"
@@ -189,7 +189,7 @@ export default function OverlayPlaylistEditor({
                 onChange={(e) => update(i, { text: e.target.value })}
               />
               <select
-                className="rounded-md border border-gray-300 p-1.5 text-sm"
+                className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
                 value={it.style}
                 onChange={(e) =>
                   update(i, {
@@ -204,7 +204,7 @@ export default function OverlayPlaylistEditor({
               </select>
               {it.style === "scorebug" ? (
                 <select
-                  className="rounded-md border border-gray-300 p-1.5 text-sm"
+                  className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
                   value={it.position}
                   onChange={(e) => update(i, { position: e.target.value })}
                 >
@@ -215,7 +215,7 @@ export default function OverlayPlaylistEditor({
                 </select>
               ) : (
                 <select
-                  className="rounded-md border border-gray-300 p-1.5 text-sm"
+                  className="rounded-md border border-gray-300 px-1.5 py-1 text-xs"
                   value={it.position?.startsWith("top") ? "top" : "bottom"}
                   onChange={(e) => update(i, { position: e.target.value })}
                   title="Where the text appears (bottom sits above the player controls)"
@@ -237,7 +237,7 @@ export default function OverlayPlaylistEditor({
               { kind: "scroll", text: "", image_url: "", position: "bottom-right", style: "banner", seconds: 30 },
             ])
           }
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
         >
           ➕ Add ad slot
         </button>

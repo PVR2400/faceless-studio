@@ -28,20 +28,20 @@ export default function LoginPage() {
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4">
       <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/30 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -right-16 h-96 w-96 rounded-full bg-fuchsia-600/25 blur-3xl" />
-      <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.97] p-8 shadow-2xl">
-        <div className="mb-2 flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-2xl shadow-lg shadow-violet-500/40">
+      <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-white/[0.97] p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-lg shadow-md shadow-violet-500/40">
             🎬
           </div>
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">
+              Faceless Studio
+            </h1>
+            <p className="text-xs text-gray-500">Topic → script, voice, visuals → YouTube video.</p>
+          </div>
         </div>
-        <h1 className="text-center text-2xl font-extrabold tracking-tight text-slate-900">
-          Faceless Studio
-        </h1>
-        <p className="mt-1 text-center text-sm text-gray-500">
-          Turn topics into finished YouTube videos — script, voice, visuals, generated.
-        </p>
         {error && (
-          <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-600">
+          <p className="mt-3 rounded-lg bg-red-50 px-3 py-1.5 text-center text-sm text-red-600">
             {error}
           </p>
         )}
@@ -50,7 +50,7 @@ export default function LoginPage() {
             e.preventDefault();
             handleLogin();
           }}
-          className="mt-6 space-y-3"
+          className="mt-4 space-y-2"
         >
           <Input
             placeholder="Email"
@@ -58,7 +58,7 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="rounded-xl border-gray-300 p-3 focus:border-indigo-400"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
           <Input
             placeholder="Password"
@@ -66,16 +66,16 @@ export default function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="rounded-xl border-gray-300 p-3 focus:border-indigo-400"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
           <button
             type="submit"
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:opacity-90"
+            className="w-full rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:opacity-90"
           >
             Sign In →
           </button>
         </form>
-        <p className="mt-4 text-center text-xs text-gray-400">
+        <p className="mt-3 text-center text-[11px] text-gray-400">
           Demo build — any email & password works.
         </p>
       </div>
