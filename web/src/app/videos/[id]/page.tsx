@@ -3444,36 +3444,65 @@ export default function VideoEditorPage() {
       )}
 
       {data.jobs.length > 0 && (
-        <div className="mt-6 rounded-lg border bg-white p-4 shadow-sm">
-          <h2 className="mb-2 font-medium">Jobs</h2>
-          {data.jobs.map((j) => (
-            <div key={j.id} className="flex items-center gap-2 text-sm text-gray-600">
-              <span>
-                #{j.id} {JOB_TYPE_LABELS[j.type] || j.type} — {j.status} (attempt {j.attempts})
-                {j.progress != null ? ` · ${j.progress}%` : ""}
-                {j.error ? ` · ${j.error}` : ""}
-              </span>
-              {j.status === "running" && j.progress != null && (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-36 overflow-hidden rounded bg-gray-200">
-                    <span
-                      className="block h-full bg-indigo-500 transition-all"
-                      style={{ width: `${j.progress}%` }}
-                    />
-                  </span>
-                  <b className="text-indigo-700">{j.progress}%</b>
+        <div className="mt-3 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-gray-100 bg-slate-50 px-3 py-1.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">⚙️ Recent jobs</h2>
+            <span className="text-[11px] text-gray-400">last {data.jobs.length}</span>
+          </div>
+          {data.jobs.map((j) => {
+            const active = j.status === "queued" || j.status === "running";
+            const chip =
+              j.status === "done"
+                ? "bg-green-100 text-green-700"
+                : j.status === "failed"
+                  ? "bg-red-100 text-red-700"
+                  : j.status === "running"
+                    ? "bg-indigo-100 text-indigo-700"
+                    : j.status === "queued"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-gray-100 text-gray-600";
+            return (
+              <div
+                key={j.id}
+                className="flex items-center gap-2 border-b border-gray-50 px-3 py-1.5 text-xs last:border-b-0"
+              >
+                <span className={`w-16 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold uppercase ${chip}`}>
+                  {j.status}
                 </span>
-              )}
-              {(j.status === "queued" || j.status === "running") && (
-                <button
-                  onClick={() => stopJob(j.id)}
-                  className="rounded-md border border-red-300 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50"
-                >
-                  Stop
-                </button>
-              )}
-            </div>
-          ))}
+                <span className="shrink-0 font-semibold text-slate-700">
+                  {JOB_TYPE_LABELS[j.type] || j.type}
+                </span>
+                <span className="shrink-0 text-gray-400">
+                  #{j.id}
+                  {j.attempts > 1 ? ` · try ${j.attempts}` : ""}
+                </span>
+                {j.status === "running" && j.progress != null && (
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="h-1.5 w-28 overflow-hidden rounded-full bg-gray-200">
+                      <span
+                        className="block h-full bg-indigo-500 transition-all"
+                        style={{ width: `${j.progress}%` }}
+                      />
+                    </span>
+                    <b className="text-indigo-700">{j.progress}%</b>
+                  </span>
+                )}
+                {j.error && (
+                  <span className="min-w-0 flex-1 truncate text-red-600" title={j.error}>
+                    {j.error}
+                  </span>
+                )}
+                {active && (
+                  <button
+                    onClick={() => stopJob(j.id)}
+                    className="ml-auto shrink-0 rounded-md border border-red-300 px-2 py-0.5 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                  >
+                    Stop
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
