@@ -13,7 +13,9 @@ import OverlayPlaylistEditor, {
 } from "../../../components/OverlayPlaylistEditor";
 import {
   DEFAULT_TEACHER_VOICE,
+  LESSON_PACES,
   PACE_PRESETS,
+  paceLabel,
   parseVoiceKey,
   teacherVoiceGroups,
   voiceFitsTeacher,
@@ -2889,7 +2891,7 @@ export default function VideoEditorPage() {
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify(
                                 switchVoice
-                                  ? { lesson_teacher: tv, lesson_voice: DEFAULT_TEACHER_VOICE[tv] }
+                                  ? { lesson_teacher: tv, lesson_voice: { ...DEFAULT_TEACHER_VOICE[tv]!, ...(data.lesson_voice?.pace ? { pace: data.lesson_voice.pace } : {}) } }
                                   : { lesson_teacher: tv }
                               ),
                             });
@@ -2919,7 +2921,8 @@ export default function VideoEditorPage() {
                         value={voiceKey(data.lesson_voice)}
                         title="The teacher's voice for every scene. Changing it clears the old audio — then click 🎙 Generate Voice."
                         onChange={async (e) => {
-                          const next = parseVoiceKey(e.target.value);
+                          const picked = parseVoiceKey(e.target.value);
+                          const next = picked && data.lesson_voice?.pace ? { ...picked, pace: data.lesson_voice.pace } : picked;
                           if (
                             data.scenes.some((sc) => sc.audio_url) &&
                             !confirm("Change the teacher voice? Every scene's audio will be cleared and needs 🎙 Generate Voice again.")
@@ -2955,12 +2958,43 @@ export default function VideoEditorPage() {
                           )}
                       </select>
                       {data.lesson_voice && (
+                        <select
+                          className="w-28 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:border-emerald-400 focus:outline-none"
+                          value={data.lesson_voice.pace ?? 1}
+                          title="Teacher speaking speed for every scene. Changing it clears the old audio — then click 🎙 Generate Voice."
+                          onChange={async (e) => {
+                            if (
+                              data.scenes.some((sc) => sc.audio_url) &&
+                              !confirm("Change the speaking speed? Every scene's audio will be cleared and needs 🎙 Generate Voice again.")
+                            )
+                              return;
+                            const res = await fetch(`${API}/videos/${videoId}`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ lesson_voice: { ...data.lesson_voice, pace: Number(e.target.value) } }),
+                            });
+                            if (!res.ok) {
+                              setError(`Speed change failed (${res.status})`);
+                              return;
+                            }
+                            setBulkMsg("Speaking speed changed — click 🎙 Generate Voice to voice every scene.");
+                            await load();
+                          }}
+                        >
+                          {LESSON_PACES.map((p) => (
+                            <option key={p} value={p}>
+                              {paceLabel(p)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {data.lesson_voice && (
                         <button
                           onClick={() =>
                             playVoiceSample("teacher", {
                               tts_model: data.lesson_voice!.model,
                               voice_id: data.lesson_voice!.id,
-                              tts_pace: 1.0,
+                              tts_pace: data.lesson_voice!.pace ?? 1.0,
                               language: data.lesson_language || undefined,
                               text:
                                 data.lesson_language === "en-IN"

@@ -38,19 +38,31 @@ def _lesson_create_extras(payload: VideoCreate) -> dict:
 
     lang = payload.language if payload.language in ("en-IN", "te-IN") else "en-IN"
     extra = {"syllabus": payload.syllabus if payload.syllabus in SYLLABI else ("cbse" if lang == "en-IN" else "ap_ts")}
-    voice = clean_voice({"model": payload.voice_model, "id": payload.voice_id})
+    voice = clean_voice({"model": payload.voice_model, "id": payload.voice_id, "pace": payload.voice_pace})
     if voice:
         extra["voice"] = voice
+    if payload.target_minutes:
+        extra["target_minutes"] = max(1.0, min(30.0, float(payload.target_minutes)))
     return extra
 
 
 @router.post("", response_model=VideoOut, status_code=201)
 async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db)):
     is_lesson = (payload.kind or "") == "lesson"
+    target_words = payload.target_words
+    if is_lesson and payload.target_minutes:
+        from ..services.lesson_slides import lesson_target_words
+
+        # Length = voice length: minutes x speaking rate (language) x voice speed.
+        target_words = lesson_target_words(
+            max(1.0, min(30.0, float(payload.target_minutes))),
+            payload.language or "en-IN",
+            payload.voice_pace or 1.0,
+        )
     v = Video(
         channel_id=payload.channel_id,
         topic=payload.topic,
-        target_words=payload.target_words,
+        target_words=target_words,
         kind="lesson" if is_lesson else None,
         lesson=json.dumps(
             {
@@ -442,6 +454,7 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
                 update(Scene).where(Scene.video_id == v.id)
                 .values(voice_id=new_voice["id"] if new_voice else None,
                         tts_model=new_voice["model"] if new_voice else None,
+                        tts_pace=new_voice.get("pace") if new_voice else None,
                         audio_url=None, audio_duration=None)
             )
             if v.status in ("voiced", "visuals_ready"):

@@ -233,7 +233,9 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     """Lesson videos: Claude writes structured slides; every spoken item
     becomes one scene showing the board up to that item (exact voice sync)."""
     from app.services.claude_client import generate_lesson
-    from app.services.lesson_slides import add_channel_cta, expand_scenes, normalize_lesson, sanitize_math
+    from app.services.claude_client import extend_lesson
+    from app.services.lesson_slides import (add_channel_cta, expand_scenes, insert_extra_slides, normalize_lesson,
+                                            sanitize_math, spoken_words)
 
     video.status = "scripting"
     await session.commit()
@@ -264,6 +266,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     lesson = normalize_lesson({
         "syllabus": meta.get("syllabus"),
         "voice": meta.get("voice"),
+        "target_minutes": meta.get("target_minutes"),
         "language": meta.get("language"),
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),
@@ -272,6 +275,26 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "class_name": result.class_name or class_name,
         "slides": [s.model_dump() for s in result.slides],
     })
+    # Make the lesson at least as long as asked: Claude often writes short,
+    # so add extra worked examples (up to two rounds) until the words fit.
+    target = video.target_words or 1300
+    for _round in range(2):
+        words = spoken_words(lesson)
+        if words >= int(target * 0.92):
+            break
+        await _log(session, job, f"Lesson is short: {words} of {target} spoken words — asking Claude for more examples…")
+        try:
+            extra = await extend_lesson(
+                lesson, target - words, language=language, class_name=class_name, subject=subject,
+                syllabus=meta.get("syllabus") or "",
+            )
+        except Exception as e:  # keep the shorter lesson rather than fail the job
+            await _log(session, job, f"Could not extend the lesson: {str(e)[:200]}")
+            break
+        if not extra:
+            break
+        lesson = normalize_lesson(insert_extra_slides(lesson, extra))
+    await _log(session, job, f"Lesson length: {spoken_words(lesson)} spoken words (target {target})")
     bad = sanitize_math(lesson)
     if bad:
         await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
@@ -311,6 +334,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
                 # The teacher's voice (lesson setting) on every scene; None = channel voice.
                 voice_id=(lesson.get("voice") or {}).get("id"),
                 tts_model=(lesson.get("voice") or {}).get("model"),
+                tts_pace=(lesson.get("voice") or {}).get("pace"),
             )
         )
     video.status = "scripted"

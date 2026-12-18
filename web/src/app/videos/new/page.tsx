@@ -7,6 +7,9 @@ import { Input } from "../../../components/ui";
 import { CBSE_CLASSES, CBSE_SUBJECTS, cbseChapters } from "../../../lib/cbse";
 import {
   DEFAULT_TEACHER_VOICE,
+  LESSON_PACES,
+  lessonWords,
+  paceLabel,
   parseVoiceKey,
   teacherVoiceGroups,
   voiceFitsTeacher,
@@ -162,6 +165,7 @@ export default function NewVideoPage() {
   const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
   const [lTeacher, setLTeacher] = useState<TeacherKind>("female");
   const [lVoice, setLVoice] = useState(voiceKey(DEFAULT_TEACHER_VOICE.female));
+  const [lPace, setLPace] = useState(1.0);
   // Teacher voice test: "" idle, "loading", "playing".
   const [voiceTest, setVoiceTest] = useState<"" | "loading" | "playing">("");
   const testAudio = useRef<HTMLAudioElement | null>(null);
@@ -258,7 +262,7 @@ export default function NewVideoPage() {
     const body = {
       voice_id: v ? v.id : ch?.voice_id || null,
       tts_model: v ? v.model : ch?.tts_model || null,
-      tts_pace: v ? 1.0 : ch?.tts_pace || 1.0,
+      tts_pace: v ? lPace : ch?.tts_pace || 1.0,
       language: lLang,
       text:
         lLang === "en-IN"
@@ -323,12 +327,14 @@ export default function NewVideoPage() {
             syllabus: lLang === "te-IN" ? "ap_ts" : lSyllabus,
             voice_model: voice?.model ?? null,
             voice_id: voice?.id ?? null,
+            voice_pace: voice ? lPace : null,
+            target_minutes: Number(lMinutes) || 10,
             class_name: lClass,
             subject: lSubject,
             theme: lTheme,
             teacher: lTeacher,
-            // Teaching pace + a short pause after every board item ≈ 110 words/min.
-            target_words: Math.round((Number(lMinutes) || 10) * 110),
+            // The server turns minutes into a word target (language + voice speed).
+            target_words: lessonWords(Number(lMinutes) || 10, lLang, voice ? lPace : 1),
           }),
         });
         if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
@@ -643,6 +649,22 @@ export default function NewVideoPage() {
                       </optgroup>
                     ))}
                   </select>
+                  <select
+                    className="w-28 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-400"
+                    value={lPace}
+                    disabled={!lVoice}
+                    onChange={(e) => {
+                      stopVoiceTest();
+                      setLPace(Number(e.target.value));
+                    }}
+                    title={lVoice ? "Speaking speed — slower is easier for students to follow" : "Pick a voice to set its speed"}
+                  >
+                    {LESSON_PACES.map((p) => (
+                      <option key={p} value={p}>
+                        {paceLabel(p)}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     onClick={testTeacherVoice}
@@ -739,7 +761,10 @@ export default function NewVideoPage() {
                       {m}
                     </button>
                   ))}
-                  <span className="ml-auto text-xs text-gray-400">≈ {Math.round((Number(lMinutes) || 10) * 110)} spoken words</span>
+                  <span className="ml-auto text-xs text-gray-400">
+                    ≈ {lessonWords(Number(lMinutes) || 10, lLang, lVoice ? lPace : 1)} spoken words · at least{" "}
+                    {Number(lMinutes) || 10} min
+                  </span>
                 </div>
               </div>
             </div>

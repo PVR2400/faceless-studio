@@ -17,7 +17,11 @@ export const TTS_MODELS = [
 
 export const PACE_PRESETS = [
   { value: 0.75, label: "Slow (0.75×)" },
+  { value: 0.8, label: "0.80×" },
+  { value: 0.85, label: "0.85×" },
+  { value: 0.9, label: "0.90×" },
   { value: 0.92, label: "Deadpan Documentary (0.92×)" },
+  { value: 0.95, label: "0.95×" },
   { value: 1.0, label: "Normal (1.0×)" },
   { value: 1.02, label: "1.02×" },
   { value: 1.05, label: "1.05×" },
@@ -102,7 +106,14 @@ export function voicesForModel(model: string): VoiceOption[] {
 // Lesson teacher voice: one Sarvam speaker for every scene. "Madam" lists
 // female speakers, "Sir" male ones, "No teacher" all of them.
 export type TeacherKind = "female" | "male" | "none";
-export type LessonVoice = { model: string; id: string };
+export type LessonVoice = { model: string; id: string; pace?: number };
+
+// Teacher speaking speed choices (1.0 = normal).
+export const LESSON_PACES = [0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15] as const;
+export const paceLabel = (p: number) => (p === 1 ? "1.0× normal" : `${p.toFixed(2).replace(/0$/, "")}×`);
+// Spoken words per minute at 1.0× (matches the backend's LESSON_WPM).
+export const lessonWords = (minutes: number, lang: string, pace: number) =>
+  Math.round(Math.max(1, minutes) * (lang.startsWith("en") ? 140 : 105) * pace);
 
 export const DEFAULT_TEACHER_VOICE: Record<TeacherKind, LessonVoice | null> = {
   female: { model: "bulbul:v3", id: "ishita" },

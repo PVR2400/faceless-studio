@@ -365,12 +365,12 @@ Lesson structure (in this order):
 1. type "title": title = the lesson name, say = a one-line hook (why this matters / where it is used), items = [].
 2. type "points": what we will learn (3-4 items).
 3. Concept explanation: "points" slides building the idea from simple to complete, with formulas as math items.
-4. 2 to 4 worked examples as "steps" slides (title = the problem). Start easy, then exam-level. If an example needs more than 7 items, continue on a second steps slide titled "<problem> ({cont_label})".
+4. {examples} worked examples as "steps" slides (title = the problem). Start easy, then exam-level. If an example needs more than 7 items, continue on a second steps slide titled "<problem> ({cont_label})".
 5. type "points": common mistakes students make (2-4 items).
 6. type "question": 1-2 practice problems — first item states the problem and its say tells students to pause the video and try; the next items give the solution steps.
 7. type "summary": key formulas/points to remember (3-6 items).
 
-Limits: max 7 items per slide. Total spoken words (all say fields) ≈ {target_words}.
+Limits: max 7 items per slide. LENGTH: total spoken words (all say fields) must be AT LEAST {target_words} — this sets the video length, so never stop short: reach it with more worked examples, practice problems and clear explanation (not filler).
 Write ORIGINAL explanations — do not copy textbook text.
 Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English).{english_note}"""
 
@@ -389,6 +389,62 @@ _LESSON_LANG = {
         ),
     },
 }
+
+
+def lesson_examples(target_words: int) -> str:
+    """How many worked examples fit the target length."""
+    if target_words <= 700:
+        return "2 to 3"
+    if target_words <= 1300:
+        return "3 to 4"
+    if target_words <= 2000:
+        return "5 to 6"
+    return "7 to 9"
+
+
+class LessonExtension(BaseModel):
+    slides: list[LessonSlideSpec]
+
+
+async def extend_lesson(
+    lesson: dict,
+    extra_words: int,
+    language: str = "en-IN",
+    class_name: str = "Class 10",
+    subject: str = "Mathematics",
+    syllabus: str = "",
+) -> list[dict]:
+    """The lesson came out too short: Claude writes EXTRA slides (more worked
+    examples / explanation) to insert after the last worked example."""
+    language_name = LANGUAGE_NAMES.get(language, language)
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=48000,
+        system=LESSON_SYSTEM.format(
+            language=language_name, target_words=extra_words,
+            class_name=class_name or "Class 10", subject=subject or "Mathematics",
+            syllabus=_syllabus_label(syllabus), examples=lesson_examples(extra_words),
+            **_LESSON_LANG["en" if language.startswith("en") else "te"],
+        ),
+        messages=[{
+            "role": "user",
+            "content": (
+                _lesson_digest(lesson)
+                + "\n\nThis lesson already exists but is TOO SHORT for the video length. Do NOT rewrite it and do not"
+                f" repeat its examples. Write ONLY NEW slides with AT LEAST {extra_words} spoken words in total, to be"
+                " inserted right after its last worked example: more worked examples as 'steps' slides (rising to"
+                " board-exam level, each ending with a check), and 'points' slides that deepen the concept where"
+                " useful. No title, summary, practice or common-mistakes slides — those already exist."
+            ),
+        }],
+        output_format=LessonExtension,
+    ) as stream:
+        response = await stream.get_final_message()
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude output was truncated (max_tokens)")
+    result = _parsed(response, LessonExtension)
+    return [s.model_dump() for s in result.slides if s.type not in ("title", "summary", "cta")]
 
 
 def _syllabus_label(key: str) -> str:
@@ -415,7 +471,7 @@ async def generate_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=target_words,
             class_name=class_name or "10th class", subject=subject or "Mathematics",
-            syllabus=_syllabus_label(syllabus),
+            syllabus=_syllabus_label(syllabus), examples=lesson_examples(target_words),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[

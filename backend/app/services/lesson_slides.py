@@ -118,14 +118,53 @@ _VOICE_ID = re.compile(r"^[a-z0-9_]{2,40}$")
 
 
 def clean_voice(raw) -> dict | None:
-    """Teacher voice {"model", "id"} (Sarvam), or None = channel default."""
+    """Teacher voice {"model", "id", "pace"?} (Sarvam), or None = channel default."""
     if not isinstance(raw, dict):
         return None
     model = raw.get("model")
     vid = str(raw.get("id") or "").strip().lower()
     if model not in TTS_MODELS or not _VOICE_ID.match(vid):
         return None
-    return {"model": model, "id": vid}
+    out = {"model": model, "id": vid}
+    try:
+        pace = round(float(raw.get("pace")), 2)
+        if 0.5 <= pace <= 2.0 and pace != 1.0:
+            out["pace"] = pace
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+# Spoken words per minute at pace 1.0 (Sarvam Bulbul, classroom style). The
+# video length is just the voice length, so this sets the lesson's word target.
+LESSON_WPM = {"en": 140, "te": 105}
+
+
+def lesson_target_words(minutes: float, language: str, pace: float = 1.0) -> int:
+    wpm = LESSON_WPM["en" if (language or "").startswith("en") else "te"]
+    return int(round(max(1.0, float(minutes)) * wpm * max(0.5, min(2.0, float(pace or 1.0)))))
+
+
+def spoken_words(lesson: dict) -> int:
+    """Words the teacher speaks (all say fields) — drives the video length."""
+    n = 0
+    for s in lesson.get("slides") or []:
+        n += len((s.get("say") or "").split())
+        for it in s.get("items") or []:
+            n += len((it.get("say") or "").split())
+    return n
+
+
+def insert_extra_slides(lesson: dict, extra: list[dict]) -> dict:
+    """Put extension slides after the last worked example (or before practice/summary)."""
+    slides = list(lesson["slides"])
+    pos = None
+    for i, s in enumerate(slides):
+        if s["type"] == "steps":
+            pos = i + 1
+    if pos is None:
+        pos = next((i for i, s in enumerate(slides) if s["type"] in ("question", "summary")), len(slides))
+    return {**lesson, "slides": slides[:pos] + list(extra) + slides[pos:]}
 
 
 def syllabus_label(lesson_or_key) -> str:
@@ -166,6 +205,8 @@ def normalize_lesson(raw) -> dict:
         extra["qbank"] = data["qbank"]  # paid question bank (services/question_bank.py)
     if data.get("syllabus") in SYLLABI:
         extra["syllabus"] = data["syllabus"]
+    if isinstance(data.get("target_minutes"), (int, float)) and data["target_minutes"] > 0:
+        extra["target_minutes"] = data["target_minutes"]
     if clean_voice(data.get("voice")):
         extra["voice"] = clean_voice(data["voice"])  # teacher voice for every scene
     return {

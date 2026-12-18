@@ -37,3 +37,44 @@ def test_create_extras_defaults_by_language_and_keeps_voice():
     assert v == {"syllabus": "ap_ts", "voice": {"model": "bulbul:v3", "id": "ishita"}}
     nov = _lesson_create_extras(VideoCreate(channel_id=1, topic="t", kind="lesson", voice_model="bulbul:v3", voice_id=""))
     assert "voice" not in nov
+
+
+def test_voice_pace_is_kept_and_limited():
+    from app.services.lesson_slides import clean_voice
+
+    assert clean_voice({"model": "bulbul:v3", "id": "ishita", "pace": 0.85})["pace"] == 0.85
+    assert "pace" not in clean_voice({"model": "bulbul:v3", "id": "ishita", "pace": 1.0})
+    assert "pace" not in clean_voice({"model": "bulbul:v3", "id": "ishita", "pace": 9})
+    assert "pace" not in clean_voice({"model": "bulbul:v3", "id": "ishita", "pace": "fast"})
+
+
+def test_target_words_follow_minutes_language_and_pace():
+    from app.services.lesson_slides import lesson_target_words
+
+    assert lesson_target_words(15, "en-IN") == 2100
+    assert lesson_target_words(15, "en-IN", 0.8) == 1680  # slower voice = fewer words for the same minutes
+    assert lesson_target_words(10, "te-IN") == 1050
+    v = _lesson_create_extras(VideoCreate(channel_id=1, topic="t", kind="lesson", target_minutes=15, voice_pace=0.9,
+                                          voice_model="bulbul:v3", voice_id="ishita"))
+    assert v["target_minutes"] == 15 and v["voice"]["pace"] == 0.9
+
+
+def test_spoken_words_and_extra_slides_go_after_last_example():
+    from app.services.lesson_slides import insert_extra_slides, spoken_words
+
+    lesson = normalize_lesson({"slides": [
+        {"type": "title", "title": "T", "say": "one two", "items": []},
+        {"type": "steps", "title": "Ex 1", "say": "", "items": [{"kind": "text", "show": "a", "note": "", "say": "three four five"}]},
+        {"type": "points", "title": "Mistakes", "say": "six", "items": []},
+        {"type": "summary", "title": "Summary", "say": "seven", "items": []},
+    ]})
+    assert spoken_words(lesson) == 7
+    extra = [{"type": "steps", "title": "Ex 2", "say": "more words here", "items": []}]
+    out = insert_extra_slides(lesson, extra)
+    assert [s["title"] for s in out["slides"]] == ["T", "Ex 1", "Ex 2", "Mistakes", "Summary"]
+
+
+def test_examples_scale_with_length():
+    from app.services.claude_client import lesson_examples
+
+    assert lesson_examples(400) == "2 to 3" and lesson_examples(2100) == "7 to 9"

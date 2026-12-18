@@ -50,6 +50,8 @@ class VideoCreate(BaseModel):
     theme: Optional[str] = None  # lesson only: whiteboard (handwriting) | board (chalkboard)
     teacher: Optional[str] = None  # lesson only: female | male | none (animated teacher)
     language: Optional[str] = None  # lesson only: en-IN (default) | te-IN
+    target_minutes: Optional[float] = None  # lesson only: video length; sets target_words by language + pace
+    voice_pace: Optional[float] = None  # lesson only: teacher voice speed (0.8–1.15 typical)
     syllabus: Optional[str] = None  # lesson only: cbse | ap_ts (default: cbse for English, ap_ts for Telugu)
     voice_model: Optional[str] = None  # lesson only: teacher voice (Sarvam model) for every scene
     voice_id: Optional[str] = None  # lesson only: teacher voice speaker id; empty = channel default
