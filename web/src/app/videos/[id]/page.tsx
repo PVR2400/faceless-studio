@@ -32,11 +32,13 @@ type Video = {
   youtube_url?: string | null;
   music_url?: string | null;
   music_volume?: number | null;
+  music_enabled?: boolean | null;
   thumbnail_url?: string | null;
   overlay_type?: string | null;
   overlay_text?: string | null;
   overlay_image_url?: string | null;
   overlay_position?: string | null;
+  overlay_playlist?: string | null;
 };
 
 type SeoMeta = { titles: string[]; description: string; tags: string[] };
@@ -48,6 +50,8 @@ type Scene = {
   visual_prompt?: string | null;
   motion?: string | null;
   audio_url?: string | null;
+  audio_duration?: number | null;
+  image_keywords?: string | null;
   visual_url?: string | null;
   visual_type?: string | null;
   visual_kind?: string | null;
@@ -167,12 +171,13 @@ export default function VideoEditorPage() {
         .then((chs) => {
           const ch = (
             chs as Array<{
-              id: number; music_url?: string | null;
+              id: number; name?: string | null; music_url?: string | null;
               language?: string | null; voice_id?: string | null;
               tts_model?: string | null; tts_pace?: number | null;
               visual_segment_seconds?: number | null;
               overlay_type?: string | null; overlay_text?: string | null;
               overlay_image_url?: string | null; overlay_position?: string | null;
+              overlay_playlist?: string | null;
             }>
           ).find((x) => x.id === detail.video.channel_id);
           setChannelMusicUrl(ch?.music_url ?? null);

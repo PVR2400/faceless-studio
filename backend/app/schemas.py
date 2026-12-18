@@ -96,6 +96,7 @@ class SceneOut(BaseModel):
     order: int
     narration: str
     visual_prompt: Optional[str] = None
+    image_keywords: Optional[str] = None
     motion: Optional[str] = None
     audio_url: Optional[str] = None
     audio_duration: Optional[float] = None
