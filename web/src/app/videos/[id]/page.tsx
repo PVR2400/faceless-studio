@@ -83,6 +83,8 @@ type Job = {
   attempts: number;
   progress?: number | null;
   error?: string | null;
+  created_at?: string | null;
+  finished_at?: string | null;
 };
 
 type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null;
@@ -968,8 +970,9 @@ export default function VideoEditorPage() {
   const [wizRunning, setWizRunning] = useState(false);
   const [wizStep, setWizStep] = useState<string | null>(null);
   const [wizMsg, setWizMsg] = useState<string | null>(null);
-  const [wizTimes, setWizTimes] = useState<Record<string, number>>({});
-  const [wizElapsed, setWizElapsed] = useState(0);
+  const wizStepStartRef = useRef(0);
+  // 1-second clock for live step timers (only ticks while something runs).
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const wizStopRef = useRef(false);
   const [wizPct, setWizPct] = useState<number | null>(null);
   const [wizAutoPublish, setWizAutoPublish] = useState(false);
@@ -978,13 +981,46 @@ export default function VideoEditorPage() {
     return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
   };
   useEffect(() => {
-    if (!wizRunning) {
-      setWizElapsed(0);
-      return;
-    }
-    const t = setInterval(() => setWizElapsed((e) => e + 1), 1000);
+    if (!wizRunning && !busy) return;
+    setNowTick(Date.now());
+    const t = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [wizRunning, wizStep]);
+  }, [wizRunning, busy]);
+  // Start a pipeline step: fresh timer and % for this step only.
+  const startWizStep = (key: string, msg: string) => {
+    wizStepStartRef.current = Date.now();
+    setWizStep(key);
+    setWizPct(null);
+    setWizMsg(msg);
+  };
+  // Pipeline step -> job types that do its work.
+  const STEP_JOBS: Record<string, string[]> = {
+    scenes: ["script"],
+    voice: ["voice"],
+    visual: ["slides", "visual", "visual_ai"],
+    render: ["render"],
+    publish: ["publish"],
+  };
+  // Time + % for a stepper chip: live for the running step, else the last job's duration.
+  const stepTiming = (key: string): { text: string; live: boolean } => {
+    if (wizRunning && wizStep === key) {
+      const el = (nowTick - wizStepStartRef.current) / 1000;
+      return { text: `${fmtStepDur(Math.max(0, el))}${wizPct != null ? ` · ${wizPct}%` : ""}`, live: true };
+    }
+    const j = data?.jobs.find((x) => STEP_JOBS[key]?.includes(x.type));
+    if (!j?.created_at) return { text: "", live: false };
+    const t0 = Date.parse(j.created_at);
+    if (j.status === "running" || j.status === "queued") {
+      const el = Math.max(0, (nowTick - t0) / 1000);
+      const what = j.status === "queued" ? "waiting" : j.progress != null ? `${j.progress}%` : "";
+      return { text: `${fmtStepDur(el)}${what ? ` · ${what}` : ""}`, live: true };
+    }
+    if (j.status === "done" && j.finished_at) {
+      return { text: `took ${fmtStepDur(Math.max(0, (Date.parse(j.finished_at) - t0) / 1000))}`, live: false };
+    }
+    if (j.status === "failed") return { text: "failed", live: false };
+    return { text: "", live: false };
+  };
 
   const wizScenesDone = (data?.scenes.length || 0) > 0;
   const wizVoiceDone = wizScenesDone && !!data && data.scenes.every((s) => s.audio_url);
@@ -1053,11 +1089,9 @@ export default function VideoEditorPage() {
     setWizRunning(true);
     setWizMsg(null);
     setError(null);
-    const t0 = Date.now();
-    setWizStep("publish");
+    startWizStep("publish", "🚀 Publishing to YouTube…");
     try {
       const url = await publishViaWizard();
-      setWizTimes((prev) => ({ ...prev, publish: (Date.now() - t0) / 1000 }));
       setWizMsg(`✓ Published: ${url}`);
     } catch (e) {
       setWizMsg(`⏹ ${e instanceof Error ? e.message : "Publish stopped"}`);
@@ -1075,21 +1109,15 @@ export default function VideoEditorPage() {
     wizStopRef.current = false;
     setWizRunning(true);
     setWizMsg(null);
-    setWizTimes({});
     setWizPct(null);
     setError(null);
     const pipeStart = Date.now();
-    let stepStart = Date.now();
-    const finishStep = (key: string) => {
-      setWizTimes((prev) => ({ ...prev, [key]: (Date.now() - stepStart) / 1000 }));
-      stepStart = Date.now();
-    };
     try {
-      setWizStep("scenes");
-      if (!data.scenes.some((s) => !s.audio_url)) {
+      const cur = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
+      if (!cur.scenes.some((s: Scene) => !s.audio_url)) {
         setWizMsg("🎙 Voices already done — skipping");
       } else {
-        setWizStep("voice");
+        startWizStep("voice", "🎙 Starting voice generation…");
         const res = await fetch(`${API}/videos/${videoId}/voice`, { method: "POST" });
         if (!res.ok) throw new Error(`Voice request failed (${res.status})`);
         const { job_id } = await res.json();
@@ -1100,41 +1128,39 @@ export default function VideoEditorPage() {
             setWizMsg(`🎙 Generating voices… ${j.progress}% (job #${job_id})`);
           }
         });
-        finishStep("voice");
         await load();
       }
       const fresh = await (await fetch(`${API}/videos/${videoId}`, { cache: "no-store" })).json();
       if (!fresh.scenes.some((s: Scene) => !s.visual_url)) {
         setWizMsg("🎨 Visuals already done — skipping");
       } else {
-        setWizStep("visual");
+        startWizStep(
+          "visual",
+          isLessonVideo ? "📐 Starting board slides…" : "🎨 Starting visuals…"
+        );
         const endpoint = wizSource === "ai" ? "generate-visuals" : "fetch-visuals";
         const res = await fetch(`${API}/videos/${videoId}/${endpoint}`, { method: "POST" });
         if (!res.ok) throw new Error(`Visual request failed (${res.status})`);
         const { job_id } = await res.json();
-        setWizMsg(
-          wizSource === "ai"
-            ? `🎨 Generating visuals with AI (style lock + beats applied)… job #${job_id}`
-            : `📸 Fetching stock photos (free)… job #${job_id}`
-        );
-        await pollJobWizard(job_id, "Visual generation", (j) => {
-          if (j.progress != null) {
+        const visLabel = isLessonVideo
+          ? "📐 Drawing board slides (free)"
+          : wizSource === "ai"
+            ? "🎨 Generating visuals with AI"
+            : "📸 Fetching stock photos (free)";
+        setWizMsg(`${visLabel}… job #${job_id}`);
+        await pollJobWizard(job_id, isLessonVideo ? "Slide drawing" : "Visual generation", (j) => {
+          if (j.status === "queued") setWizMsg(`${visLabel} — waiting for the worker… job #${job_id}`);
+          else if (j.progress != null) {
             setWizPct(j.progress);
-            setWizMsg(
-              wizSource === "ai"
-                ? `🎨 Generating visuals with AI… ${j.progress}% (job #${job_id})`
-                : `📸 Fetching stock photos… ${j.progress}% (job #${job_id})`
-            );
+            setWizMsg(`${visLabel}… ${j.progress}% (job #${job_id})`);
           }
         });
-        finishStep("visual");
         await load();
       }
       if (data.video.final_url) {
         setWizMsg("🎬 Final video already rendered — skipping");
       } else {
-        setWizStep("render");
-        setWizMsg("🎬 Rendering final video (channel music, watermark & ads applied)…");
+        startWizStep("render", "🎬 Rendering final video (channel music, watermark & ads applied)…");
         await renderVideo({
           social_shots: socialShots,
           shots_count: shotsCount ? Number(shotsCount) : 0,
@@ -1153,15 +1179,13 @@ export default function VideoEditorPage() {
             }
           });
         else if (!det.video.final_url) throw new Error("Render request failed — see the error above");
-        finishStep("render");
       }
       await load();
       if (wizAutoPublish) {
         if (!ytConn)
           throw new Error("YouTube not connected for this channel — connect on the Publish page, then Resume");
-        setWizStep("publish");
+        startWizStep("publish", "🚀 Publishing to YouTube…");
         const pubUrl = await publishViaWizard();
-        finishStep("publish");
         await loadPublish();
         await load();
         setWizMsg(
@@ -1603,18 +1627,14 @@ export default function VideoEditorPage() {
               { key: "render", label: "Video", sub: wizRenderDone ? "ready in Output tab" : "render + social shots", done: wizRenderDone },
               { key: "publish", label: "Publish", sub: wizPublishDone ? "published ✓" : ytConn ? `to ${ytConn.display_name || "your channel"}` : "connect on Publish page", done: wizPublishDone },
             ].map((st, i) => {
-              const running = wizStep === st.key;
-              const extra =
-                wizTimes[st.key] != null
-                  ? fmtStepDur(wizTimes[st.key])
-                  : running
-                    ? `${fmtStepDur(wizElapsed)}${wizPct != null ? ` · ${wizPct}%` : ""}`
-                    : "";
+              const timing = stepTiming(st.key);
+              const running = (wizRunning && wizStep === st.key) || (timing.live && !st.done);
+              const extra = timing.text;
               return (
                 <span key={st.key} className="flex items-center gap-1">
                   {i > 0 && <span className="text-xs text-indigo-300">›</span>}
                   <span
-                    title={`${i + 1} · ${st.label}: ${st.sub}${wizTimes[st.key] != null ? ` · took ${fmtStepDur(wizTimes[st.key])}` : ""}`}
+                    title={`${i + 1} · ${st.label}: ${st.sub}${extra ? ` · ${extra}` : ""}`}
                     className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${
                       running
                         ? "border-indigo-400 bg-white text-indigo-800 shadow-sm"

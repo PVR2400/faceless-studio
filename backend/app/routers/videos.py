@@ -171,7 +171,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     jobs_result = await db.execute(
-        select(Job).where(Job.video_id == v.id).order_by(Job.created_at.desc()).limit(5)
+        select(Job).where(Job.video_id == v.id).order_by(Job.created_at.desc()).limit(15)
     )
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
