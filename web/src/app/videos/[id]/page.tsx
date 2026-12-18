@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Button, Input, SaveButton, StatusPill } from "../../../components/ui";
+import { MathCheckPanel, type LessonCheck } from "./MathCheck";
 import MusicPicker from "../../../components/MusicPicker";
 import OverlayPlaylistEditor, {
   legacyToItems,
@@ -73,7 +74,10 @@ type Job = {
   error?: string | null;
 };
 
-type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null; lesson_teacher?: string | null };
+type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null;
+  lesson_teacher?: string | null;
+  lesson_check?: LessonCheck | null;
+};
 
 type ConnLite = {
   id: number;
@@ -861,6 +865,16 @@ export default function VideoEditorPage() {
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [socialShots, setSocialShots] = useState(true);
   const isLessonVideo = data?.video?.kind === "lesson";
+  // Scenes whose newly revealed line was flagged by the maths check.
+  const mathIssueKeys = new Set((data?.lesson_check?.issues || []).map((i) => `${i.slide}:${i.item + 1}`));
+  const slideKey = (raw: string | null | undefined) => {
+    try {
+      const sp = JSON.parse(raw || "{}");
+      return `${sp.slide}:${sp.reveal}`;
+    } catch {
+      return "";
+    }
+  };
   useEffect(() => {
     if (isLessonVideo) setSocialShots(false);
   }, [isLessonVideo]);
@@ -2669,6 +2683,17 @@ export default function VideoEditorPage() {
                       ))}
                     </section>
                   )}
+                  {/* Lesson maths check (SymPy) + review of flagged steps */}
+                  {isLessonVideo && (
+                    <MathCheckPanel
+                      api={API}
+                      videoId={videoId}
+                      check={data.lesson_check}
+                      reload={load}
+                      setError={(m) => setError(m)}
+                      setMsg={(m) => setBulkMsg(m)}
+                    />
+                  )}
                   {/* Lesson animated teacher — one line */}
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -3045,6 +3070,14 @@ export default function VideoEditorPage() {
                     {scene.slide ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">📐 Board slide</span>
+                        {mathIssueKeys.has(slideKey(scene.slide)) && (
+                          <span
+                            className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-extrabold text-rose-700"
+                            title="The maths check flagged the new line on this board — see 🧮 Maths in Scene tools"
+                          >
+                            ⚠ check maths
+                          </span>
+                        )}
                         <span className="min-w-0 flex-1 truncate text-sm text-slate-600" title={scene.visual_prompt || ""}>
                           {scene.visual_prompt}
                         </span>

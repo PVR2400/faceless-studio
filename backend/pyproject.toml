@@ -24,6 +24,7 @@ dependencies = [
     "yt-dlp>=2024.0",
     "cryptography>=42.0",
     "matplotlib>=3.8",
+    "sympy>=1.12",
 ]
 
 [project.optional-dependencies]

@@ -108,7 +108,10 @@ def normalize_lesson(raw) -> dict:
                 continue
             if kind == "math" and show and not show.startswith("$"):
                 show = f"${show.strip('$')}$"
-            items.append({"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say})
+            item = {"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say}
+            if kind == "math" and isinstance(it.get("check"), dict):
+                item["check"] = it["check"]  # SymPy verification result (math_check)
+            items.append(item)
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None

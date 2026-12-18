@@ -430,3 +430,63 @@ async def generate_lesson(
     if not result.slides:
         raise ValueError("Claude returned no slides")
     return result
+
+
+class LessonFixSlide(BaseModel):
+    index: int  # index of the slide being replaced (as given in the request)
+    slide: LessonSlideSpec
+
+
+class LessonFixResult(BaseModel):
+    slides: list[LessonFixSlide]
+
+
+LESSON_FIX_SYSTEM = """You are a careful maths teacher correcting board slides of a {class_name} {subject} video lesson in {language}. An automatic SymPy checker found mistakes in some math steps.
+
+For each slide given, return the corrected slide with the same index:
+- Fix every wrong calculation or step, and any later steps that depend on it, so the whole worked example is correct.
+- Update BOTH show (the board LaTeX, matplotlib mathtext, no $ signs) AND say (the spoken words, numbers written as words in {language}) so the voice matches the board.
+- Keep everything that is correct unchanged: same slide type and title, same teaching style, same item count where possible (max 7 items).
+- Same rules as the original lesson: one step per item; no \\text, no environments."""
+
+
+async def fix_lesson_math(
+    slides: list[dict],
+    language: str = "te-IN",
+    class_name: str = "10వ తరగతి",
+    subject: str = "గణితం",
+) -> LessonFixResult:
+    """Ask Claude to repair slides the SymPy checker flagged.
+    `slides` = [{"index": i, "slide": {...}, "problems": ["item 3: …", …]}]."""
+    import json
+
+    language_name = LANGUAGE_NAMES.get(language, language)
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=16000,
+        system=LESSON_FIX_SYSTEM.format(language=language_name, class_name=class_name, subject=subject),
+        messages=[{
+            "role": "user",
+            "content": "Slides with problems (JSON):\n" + json.dumps(slides, ensure_ascii=False, indent=1)
+                       + "\n\nReturn the corrected slides.",
+        }],
+        output_format=LessonFixResult,
+    ) as stream:
+        response = await stream.get_final_message()
+    result = None
+    for obj in (response, *getattr(response, "content", [])):
+        val = getattr(obj, "parsed_output", None)
+        if val is None:
+            val = getattr(obj, "parsed", None)
+        if val is not None:
+            result = val
+            break
+    if result is None:
+        text = "".join(getattr(b, "text", "") or "" for b in getattr(response, "content", []))
+        if not text.strip():
+            raise ValueError(f"Claude returned no fix (stop_reason={response.stop_reason})")
+        result = json.loads(text)
+    if not isinstance(result, LessonFixResult):
+        result = LessonFixResult.model_validate(result)
+    return result

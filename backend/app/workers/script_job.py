@@ -185,6 +185,50 @@ async def _run_script_job(job_id: int) -> None:
             await _fail(session, job, video, str(e))
 
 
+async def _verify_lesson_math(session, job: Job, lesson: dict, language: str, class_name: str, subject: str) -> dict:
+    """SymPy-check every math step; slides with wrong steps go back to Claude
+    once for a fix (board + spoken words), then are checked again. Anything
+    still wrong is left flagged for review in the editor."""
+    from app.services.claude_client import fix_lesson_math
+    from app.services.lesson_slides import normalize_lesson, sanitize_math
+    from app.services.math_check import check_lesson, issues
+
+    summary = await asyncio.to_thread(check_lesson, lesson)
+    await _log(session, job, f"Maths check: {summary['ok']} ok, {summary['error']} wrong, "
+                             f"{summary['unchecked']} not checkable")
+    found = issues(lesson)
+    if not found:
+        return lesson
+    for it in found[:5]:
+        await _log(session, job, f"  ✗ slide {it['slide'] + 1} item {it['item'] + 1}: {it['show']} — {it['msg']}")
+    by_slide: dict[int, list[str]] = {}
+    for it in found:
+        by_slide.setdefault(it["slide"], []).append(f"item {it['item'] + 1} ({it['show']}): {it['msg']}")
+    request = [{"index": i, "slide": {k: v for k, v in lesson["slides"][i].items()}, "problems": probs}
+               for i, probs in by_slide.items()]
+    for r in request:
+        r["slide"]["items"] = [{k: v for k, v in x.items() if k != "check"} for x in r["slide"]["items"]]
+    try:
+        fixed = await fix_lesson_math(request, language=language, class_name=class_name, subject=subject)
+    except Exception as e:  # a failed repair must not lose the lesson
+        await _log(session, job, f"Maths auto-fix skipped ({str(e)[:200]}) — review flagged steps in the editor")
+        return lesson
+    candidate = {**lesson, "slides": list(lesson["slides"])}
+    for fs in fixed.slides:
+        if fs.index in by_slide and 0 <= fs.index < len(candidate["slides"]):
+            candidate["slides"][fs.index] = fs.slide.model_dump()
+    candidate = normalize_lesson(candidate)
+    sanitize_math(candidate)
+    after = await asyncio.to_thread(check_lesson, candidate)
+    if after["error"] > summary["error"]:
+        await _log(session, job, f"Maths auto-fix made it worse ({after['error']} wrong) — kept the original; "
+                                 "review flagged steps in the editor")
+        return lesson
+    await _log(session, job, f"Maths auto-fix: {summary['error']} → {after['error']} wrong step(s)"
+                             + ("" if not after["error"] else " — review the rest in the editor"))
+    return candidate
+
+
 async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None:
     """Lesson videos: Claude writes structured slides; every spoken item
     becomes one scene showing the board up to that item (exact voice sync)."""
@@ -220,6 +264,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     bad = sanitize_math(lesson)
     if bad:
         await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
+    lesson = await _verify_lesson_math(session, job, lesson, channel.language, class_name, subject)
     lesson = add_channel_cta(
         lesson, channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text, channel.name or ""
     )

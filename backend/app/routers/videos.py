@@ -161,7 +161,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
-    lesson_theme = lesson_teacher = None
+    lesson_theme = lesson_teacher = lesson_check = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -169,13 +169,99 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
             _ld = {}
         lesson_theme = _ld.get("theme") or "whiteboard"
         lesson_teacher = _ld.get("teacher") if _ld.get("teacher") in ("female", "male") else "none"
+        lesson_check = _lesson_check_payload(_ld)
     return {
         "video": video_out,
         "lesson_theme": lesson_theme,
         "lesson_teacher": lesson_teacher,
+        "lesson_check": lesson_check if v.kind == "lesson" else None,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
+
+
+def _lesson_check_payload(lesson_data: dict) -> dict:
+    """Maths-check summary + flagged items for the editor's review panel."""
+    from ..services.math_check import issues, summarize
+
+    math_items = sum(
+        1 for s in lesson_data.get("slides") or [] for it in s.get("items") or []
+        if isinstance(it, dict) and it.get("kind") == "math" and it.get("show")
+    )
+    summary = summarize(lesson_data)
+    return {
+        "summary": summary,
+        "math_items": math_items,
+        "checked": bool(math_items) and sum(summary.values()) >= math_items,
+        "issues": issues(lesson_data),
+    }
+
+
+async def _load_lesson(db: AsyncSession, video_id: int) -> tuple[Video, dict]:
+    from ..services.lesson_slides import normalize_lesson
+
+    v = await db.get(Video, video_id)
+    if not v:
+        raise HTTPException(status_code=404, detail="Video not found")
+    if v.kind != "lesson" or not v.lesson:
+        raise HTTPException(status_code=400, detail="Not a lesson video")
+    return v, normalize_lesson(v.lesson)
+
+
+@router.post("/{video_id}/lesson/check")
+async def check_lesson_math(video_id: int, db: AsyncSession = Depends(get_db)):
+    """Run the SymPy maths check on the lesson (free, a second or two)."""
+    from ..services.math_check import check_lesson
+
+    v, lesson = await _load_lesson(db, video_id)
+    await asyncio.to_thread(check_lesson, lesson)
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    await db.commit()
+    return _lesson_check_payload(lesson)
+
+
+@router.patch("/{video_id}/lesson/item")
+async def patch_lesson_item(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Correct one board line (show / note) after review. Re-checks the maths
+    and clears the slides that display this line so they get redrawn."""
+    from ..services.lesson_slides import math_ok
+    from ..services.math_check import check_lesson
+
+    v, lesson = await _load_lesson(db, video_id)
+    try:
+        si, ii = int(payload.get("slide")), int(payload.get("item"))
+        item = lesson["slides"][si]["items"][ii]
+    except (TypeError, ValueError, IndexError, KeyError):
+        raise HTTPException(status_code=400, detail="slide/item not found")
+    if "show" in payload:
+        show = str(payload["show"] or "").strip().strip("$").strip()
+        if not show:
+            raise HTTPException(status_code=400, detail="Board line can't be empty")
+        if item["kind"] == "math":
+            if not math_ok(f"${show}$"):
+                raise HTTPException(status_code=400, detail="This LaTeX can't be drawn — check braces and commands")
+            show = f"${show}$"
+        item["show"] = show
+    if "note" in payload:
+        item["note"] = str(payload["note"] or "").strip()
+    await asyncio.to_thread(check_lesson, lesson)
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    # Every board state from this item onwards shows the line: redraw those.
+    scenes = (await db.execute(select(Scene).where(Scene.video_id == v.id, Scene.slide.isnot(None)))).scalars().all()
+    cleared = 0
+    for sc in scenes:
+        try:
+            spec = json.loads(sc.slide)
+        except Exception:
+            continue
+        if int(spec.get("slide", -1)) == si and int(spec.get("reveal", 0)) >= ii + 1:
+            sc.visual_url = None
+            sc.visual_type = None
+            cleared += 1
+    if cleared and v.status == "visuals_ready":
+        v.status = "voiced"
+    await db.commit()
+    return {**_lesson_check_payload(lesson), "cleared": cleared}
 
 
 @router.patch("/{video_id}", response_model=VideoOut)
