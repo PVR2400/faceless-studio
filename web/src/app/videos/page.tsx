@@ -91,7 +91,7 @@ export default function VideosPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-6">
+    <div className="mx-auto w-full max-w-6xl p-4">
       <PageHeader
         icon="🎬"
         title="Videos"

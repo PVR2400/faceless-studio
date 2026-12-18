@@ -128,7 +128,7 @@ export default function NewChannelPage() {
   const card = "space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm";
 
   return (
-    <main className="mx-auto w-full max-w-5xl p-6">
+    <main className="mx-auto w-full max-w-5xl p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">➕ New channel</h1>

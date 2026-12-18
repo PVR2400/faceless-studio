@@ -81,7 +81,7 @@ export default function PublishPage() {
   const soon = "inline-flex items-center gap-1.5 rounded-full bg-gray-50 px-2 py-0.5 text-[11px] font-semibold text-gray-400";
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-6">
+    <div className="mx-auto w-full max-w-6xl p-4">
       <div className="mb-4">
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">🚀 Publish</h1>
         <p className="text-xs text-gray-500">

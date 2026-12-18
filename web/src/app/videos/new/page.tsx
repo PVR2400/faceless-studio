@@ -219,7 +219,7 @@ export default function NewVideoPage() {
     }`;
 
   return (
-    <div className="mx-auto w-full max-w-5xl p-6">
+    <div className="mx-auto w-full max-w-5xl p-4">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">➕ New video</h1>
         <Link href="/videos" className="text-sm font-semibold text-indigo-600 hover:underline">

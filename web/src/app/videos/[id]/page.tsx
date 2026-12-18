@@ -1487,51 +1487,44 @@ export default function VideoEditorPage() {
   // Thumbnail preview + generator, shown inside the Publish card right above the
   // publish button (and on its own when publishing isn't available yet).
   const thumbTools = (
-    <div className="flex flex-wrap items-start gap-4">
+    <div className="flex flex-wrap items-start gap-2.5">
       {video.thumbnail_url && (
-        <div className="shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={absUrl(video.thumbnail_url)}
-            alt="Thumbnail"
-            className="w-64 rounded-lg shadow"
-          />
-          <a
-            href={absUrl(video.thumbnail_url)}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 inline-block text-xs text-blue-600 underline"
-          >
-            Open full size
-          </a>
-        </div>
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={absUrl(video.thumbnail_url)}
+          alt="Thumbnail"
+          title="Click to view full size"
+          onClick={() =>
+            setLightbox({ src: absUrl(video.thumbnail_url!) || "", kind: "image", caption: "Thumbnail" })
+          }
+          className="w-40 shrink-0 cursor-zoom-in rounded-md shadow"
+        />
       )}
-      <div className="min-w-64 flex-1 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-48 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <input
-            className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-            placeholder="Optional thumbnail image prompt — leave blank to use first scene visual"
+            className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-xs"
+            placeholder="Optional image prompt — blank = first scene visual"
             value={thumbPrompt}
             onChange={(e) => setThumbPrompt(e.target.value)}
           />
           <button
             onClick={generateThumbnail}
             disabled={thumbBusy}
-            className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
           >
-            {thumbBusy ? "Composing…" : video.thumbnail_url ? "✨ Regenerate" : "✨ Generate thumbnail"}
+            {thumbBusy ? "Composing…" : video.thumbnail_url ? "✨ Regenerate" : "✨ Generate"}
           </button>
         </div>
-        <p className="text-xs text-gray-400">
-          Bold title text over the base image, 1280×720 — generated automatically after
-          render if none exists.
+        <p className="text-[11px] text-gray-400">
+          Title text over the base image, 1280×720 — auto-made after render if none exists.
         </p>
       </div>
     </div>
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-4">
       {/* Auto-pipeline: visible on every tab — one compact stepper row */}
       <div className="mb-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -2168,7 +2161,7 @@ export default function VideoEditorPage() {
         </div>
       ) : tab === "publish" ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-red-100 bg-red-50/40 p-4">
+          <div className="rounded-xl border border-red-100 bg-red-50/40 p-3">
             <h3 className="flex flex-wrap items-center justify-between gap-2 font-bold">
               <span className="flex flex-wrap items-center gap-3">
                 <span>🚀 Publish to YouTube</span>
@@ -2387,28 +2380,30 @@ export default function VideoEditorPage() {
               </>
             ) : (
               <p className="mt-1 text-sm text-gray-600">
-                YouTube not connected for this channel.{" "}
-                <Link href="/publish" className="font-semibold text-blue-600 underline">
+                YouTube isn&apos;t connected for this channel.{" "}
+                <Link href="/publish" className="font-semibold text-indigo-600 hover:underline">
                   Connect on the Publish page →
-                </Link>{" "}
-                Once connected, the publish form (including scheduling) appears here.
+                </Link>
               </p>
             )}
             {!(video.final_url && ytConn) && (
-              <div className="mt-3 rounded-lg border border-fuchsia-100 bg-white p-3">
-                <p className="mb-2 text-sm font-bold">🖼️ Thumbnail</p>
+              <div className="mt-2 rounded-lg border border-fuchsia-100 bg-white p-2.5">
+                <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">🖼️ Thumbnail</p>
                 {thumbTools}
               </div>
             )}
             {pubs.length > 0 && (
-              <div className="mt-3 space-y-1.5">
+              <div className="mt-2 overflow-hidden rounded-lg border bg-white">
+                <p className="border-b bg-slate-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  Publish history
+                </p>
                 {pubs.map((p) => (
                   <div
                     key={p.id}
-                    className="flex flex-wrap items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm"
+                    className="flex flex-wrap items-center gap-2 border-b border-gray-50 px-3 py-1.5 text-xs last:border-b-0"
                   >
                     <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                         p.status === "done"
                           ? "bg-green-100 text-green-800"
                           : p.status === "failed"
@@ -2419,7 +2414,7 @@ export default function VideoEditorPage() {
                       {p.status}
                     </span>
                     {p.publish_at ? (
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
                         🗓 {new Date(p.publish_at).getTime() > Date.now() ? "Scheduled: public" : "Went public"}{" "}
                         {new Date(p.publish_at).toLocaleString()}
                       </span>
@@ -2431,9 +2426,10 @@ export default function VideoEditorPage() {
                         href={p.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-semibold text-blue-600 underline"
+                        className="font-semibold text-indigo-600 hover:underline"
+                        title={p.url}
                       >
-                        {p.url}
+                        ▶ Watch
                       </a>
                     )}
                     {p.status === "done" && p.external_id && (
@@ -2441,13 +2437,18 @@ export default function VideoEditorPage() {
                         href={`https://studio.youtube.com/video/${p.external_id}/edit`}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-semibold text-gray-500 underline hover:text-gray-700"
+                        className="font-semibold text-gray-500 hover:text-gray-700 hover:underline"
+                        title="Add end screens and cards in YouTube Studio"
                       >
-                        Open in Studio ↗ (end screens, cards)
+                        Studio ↗
                       </a>
                     )}
-                    {p.error && <span className="text-red-600">{p.error}</span>}
-                    <span className="ml-auto text-xs text-gray-400">
+                    {p.error && (
+                      <span className="min-w-0 flex-1 truncate text-red-600" title={p.error}>
+                        {p.error}
+                      </span>
+                    )}
+                    <span className="ml-auto text-[11px] text-gray-400">
                       {p.created_at ? new Date(p.created_at).toLocaleString() : ""}
                     </span>
                   </div>
@@ -3105,80 +3106,18 @@ export default function VideoEditorPage() {
                             : `▦ Split into visual beats (~${segSeconds}s each, ${estSceneVisuals(scene)} images)`}
                         </button>
                       ) : (
-                        <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
-                          <p className="text-sm font-bold text-indigo-900">
-                            ▦ Visual beats for this scene{" "}
-                            <span className="font-normal text-gray-500">
-                              (one image/GIF per beat — uncheck a beat to skip it)
-                            </span>
-                          </p>
-                          {(beatsDrafts[scene.id] || []).map((b, bi) => {
-                            const beats = beatsDrafts[scene.id] || [];
-                            const wOf = (x: VisualBeat) =>
-                              x.words ||
-                              (x.narration ? x.narration.trim().split(/\s+/).length : 0);
-                            const totalW = beats.reduce((a, x) => a + wOf(x), 0) || 1;
-                            const durEst =
-                              scene.audio_duration ||
-                              (scene.narration
-                                ? scene.narration.trim().split(/\s+/).length / 2.17
-                                : 0);
-                            const before = beats
-                              .slice(0, bi)
-                              .reduce((a, x) => a + wOf(x), 0);
-                            const t0 = (durEst * before) / totalW;
-                            const t1 = t0 + (durEst * wOf(b)) / totalW;
-                            return (
-                              <div
-                                key={bi}
-                                className={`rounded-md border bg-white p-2 ${b.enabled ? "" : "opacity-50"}`}
-                              >
-                                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-600">
-                                  <label className="flex items-center gap-1">
-                                    <input
-                                      type="checkbox"
-                                      checked={b.enabled}
-                                      onChange={(e) =>
-                                        setBeatsDrafts((prev) => ({
-                                          ...prev,
-                                          [scene.id]: (prev[scene.id] || []).map((x, xi) =>
-                                            xi === bi ? { ...x, enabled: e.target.checked } : x
-                                          ),
-                                        }))
-                                      }
-                                    />
-                                    Beat {bi + 1}
-                                  </label>
-                                  {b.shot && <span>{b.shot}</span>}
-                                  <span>
-                                    {fmtT(t0)}–{fmtT(t1)}
-                                  </span>
-                                </div>
-                                <textarea
-                                  className="mt-1 w-full rounded-md border border-gray-300 p-1.5 text-sm"
-                                  rows={2}
-                                  value={b.prompt}
-                                  onChange={(e) =>
-                                    setBeatsDrafts((prev) => ({
-                                      ...prev,
-                                      [scene.id]: (prev[scene.id] || []).map((x, xi) =>
-                                        xi === bi ? { ...x, prompt: e.target.value } : x
-                                      ),
-                                    }))
-                                  }
-                                />
-                                {b.narration && (
-                                  <p className="mt-0.5 text-xs italic text-gray-400">
-                                    “{b.narration}”
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p
+                              className="mr-auto text-xs font-bold text-indigo-900"
+                              title="One image/GIF per beat — uncheck a beat to skip it. Generate AI / Fetch photo on this scene use these beats (the final prompt also gets the title anchor + channel style). If you edit the main visual prompt, press ↺ Auto-split to refresh."
+                            >
+                              ▦ Visual beats · {(beatsDrafts[scene.id] || []).filter((x) => x.enabled).length}/
+                              {(beatsDrafts[scene.id] || []).length} on
+                            </p>
                             <button
                               onClick={() => saveBeats(scene)}
-                              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+                              className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-bold text-white hover:bg-slate-700"
                             >
                               💾 Save beats
                             </button>
@@ -3189,25 +3128,84 @@ export default function VideoEditorPage() {
                                   [scene.id]: planBeatsFE(scene),
                                 }))
                               }
-                              className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                              title="Re-split from the scene's current visual prompt"
+                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-semibold hover:bg-gray-50"
                             >
-                              ↺ Auto-split again
+                              ↺ Auto-split
                             </button>
                             <button
-                              onClick={() =>
-                                setBeatsOpen((prev) => ({ ...prev, [scene.id]: false }))
-                              }
-                              className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
+                              onClick={() => setBeatsOpen((prev) => ({ ...prev, [scene.id]: false }))}
+                              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-semibold hover:bg-gray-50"
                             >
                               Hide
                             </button>
                           </div>
-                          <p className="text-xs text-gray-400">
-                            Generate AI / Fetch photo on this scene will use these beats
-                            (final prompt also gets the title anchor + channel style). If you
-                            edit the scene&apos;s main visual prompt above, press ↺ Auto-split
-                            again to refresh the beats from it.
-                          </p>
+                          <div className="grid gap-1.5 lg:grid-cols-2">
+                            {(beatsDrafts[scene.id] || []).map((b, bi) => {
+                              const beats = beatsDrafts[scene.id] || [];
+                              const wOf = (x: VisualBeat) =>
+                                x.words ||
+                                (x.narration ? x.narration.trim().split(/\s+/).length : 0);
+                              const totalW = beats.reduce((a, x) => a + wOf(x), 0) || 1;
+                              const durEst =
+                                scene.audio_duration ||
+                                (scene.narration
+                                  ? scene.narration.trim().split(/\s+/).length / 2.17
+                                  : 0);
+                              const before = beats
+                                .slice(0, bi)
+                                .reduce((a, x) => a + wOf(x), 0);
+                              const t0 = (durEst * before) / totalW;
+                              const t1 = t0 + (durEst * wOf(b)) / totalW;
+                              return (
+                                <div
+                                  key={bi}
+                                  className={`rounded-md border bg-white p-1.5 ${b.enabled ? "" : "opacity-50"}`}
+                                >
+                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-600">
+                                    <label className="flex shrink-0 items-center gap-1">
+                                      <input
+                                        type="checkbox"
+                                        checked={b.enabled}
+                                        onChange={(e) =>
+                                          setBeatsDrafts((prev) => ({
+                                            ...prev,
+                                            [scene.id]: (prev[scene.id] || []).map((x, xi) =>
+                                              xi === bi ? { ...x, enabled: e.target.checked } : x
+                                            ),
+                                          }))
+                                        }
+                                        className="h-3.5 w-3.5"
+                                      />
+                                      Beat {bi + 1}
+                                    </label>
+                                    <span className="shrink-0 text-gray-400">
+                                      {fmtT(t0)}–{fmtT(t1)}
+                                    </span>
+                                    {b.shot && <span className="truncate text-gray-400">· {b.shot}</span>}
+                                  </div>
+                                  <textarea
+                                    className="mt-1 w-full rounded border border-gray-300 px-1.5 py-1 text-xs leading-snug"
+                                    rows={2}
+                                    value={b.prompt}
+                                    onChange={(e) =>
+                                      setBeatsDrafts((prev) => ({
+                                        ...prev,
+                                        [scene.id]: (prev[scene.id] || []).map((x, xi) =>
+                                          xi === bi ? { ...x, prompt: e.target.value } : x
+                                        ),
+                                      }))
+                                    }
+                                  />
+                                  {b.narration && (
+                                    <p className="truncate text-[11px] italic text-gray-400" title={b.narration}>
+                                      “{b.narration}”
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -3225,102 +3223,85 @@ export default function VideoEditorPage() {
           onClick={() => setRenderModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-md space-y-2.5 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">🎬 Generate Video</h2>
-              <p className="text-sm text-gray-500">
-                Choose ads and music for this generation — untick either to skip it this time.
-                Defaults come from your channel settings.
-              </p>
+              <h2 className="text-base font-extrabold text-slate-900">🎬 Generate Video</h2>
+              <p className="text-xs text-gray-500">Defaults come from your channel — untick anything to skip it this time.</p>
             </div>
 
-            <p className="text-sm text-gray-500">
-              Build your ad rotation: each slot shows for its duration (multiples of 30s),
-              then the next one — the whole list loops until the video ends. Empty list = no overlay.
-            </p>
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-sm text-indigo-900">
-              <p className="font-bold">
-                📢 Ads:{" "}
-                {savedAdItems.length
-                  ? `${savedAdItems.length} slot(s) saved on this video — they will be added to the generated video`
-                  : "none on this video yet"}
-              </p>
-              <p className="mt-1 text-xs text-indigo-700/80">
-                Manage ads in the Output tab → Advertisement playlist (Save · Add to video · Remove from video) —
-                applies in seconds without regenerating the whole video. This dialog only decides music for Generate Video.
-              </p>
+            <div
+              className="rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-indigo-900"
+              title="Manage ads in the Output tab → Advertisement playlist (Save · Add to video · Remove). Each slot shows for its duration, then the next; the list loops until the video ends."
+            >
+              📢 Ads:{" "}
+              {savedAdItems.length
+                ? `${savedAdItems.length} slot(s) saved — added to the video`
+                : "none on this video (set them in the Output tab)"}
             </div>
 
-            <div className="rounded-xl border border-gray-200 p-3">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+            <div className="rounded-lg border border-gray-200 px-3 py-2">
+              <label
+                className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800"
+                title={`Vertical 9:16 clips (1080×1920), snapped to scene cuts, each ≤60s, from the clean master. Possible: up to ${possibleShots} · recommended ${recShots}.`}
+              >
                 <input
                   type="checkbox"
                   checked={socialShots}
                   onChange={(e) => setSocialShots(e.target.checked)}
                   className="h-4 w-4"
                 />
-                📱 Social shots for Shorts / Reels {socialShots ? "ON" : "OFF"}
+                📱 Social shots (Shorts / Reels)
               </label>
               {socialShots && (
-                <div className="mt-2 space-y-2">
-                  <p className="text-xs text-gray-500">
-                    Vertical 9:16 clips (1080×1920), snapped to scene cuts, each ≤60s,
-                    from the clean master. Possible: up to {possibleShots} (one per scene) ·
-                    Recommended: {recShots} curiosity shot{recShots === 1 ? "" : "s"}.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-sm text-gray-500">How many shots?</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={possibleShots || 1}
-                      step={1}
-                      placeholder={String(recShots)}
-                      value={shotsCount}
-                      onChange={(e) => setShotsCount(e.target.value)}
-                      className="w-20 rounded-md border border-gray-300 p-1.5 text-sm"
-                    />
-                    <span className="text-xs text-gray-400">blank = recommended {recShots}</span>
-                  </div>
-                  {Number(shotsCount || recShots) < minShots60 && (
-                    <p className="text-xs text-amber-600">
-                      Minimum {minShots60} keeps every part ≤60s — we&apos;ll adjust up if needed.
-                    </p>
-                  )}
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-6 text-xs">
+                  <span className="text-gray-500">Shots</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={possibleShots || 1}
+                    step={1}
+                    placeholder={String(recShots)}
+                    value={shotsCount}
+                    onChange={(e) => setShotsCount(e.target.value)}
+                    className="w-16 rounded-md border border-gray-300 px-1.5 py-1 text-xs"
+                    title={`Blank = recommended ${recShots} (max ${possibleShots})`}
+                  />
+                  <label className="flex cursor-pointer items-center gap-1 text-slate-700">
                     <input
                       type="checkbox"
                       checked={burnLabel}
                       onChange={(e) => setBurnLabel(e.target.checked)}
-                      className="h-4 w-4"
+                      className="h-3.5 w-3.5"
                     />
-                    Burn Part number into each shot (top-right)
+                    Part number on each
                   </label>
+                  {Number(shotsCount || recShots) < minShots60 && (
+                    <span className="w-full text-amber-600">
+                      Min {minShots60} keeps every part ≤60s — adjusted up if needed.
+                    </span>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="rounded-xl border border-gray-200 p-3">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+            <div className="rounded-lg border border-gray-200 px-3 py-2">
+              <label
+                className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800"
+                title="A subtitles .srt (exact script text) is always created and uploaded to YouTube as switchable captions. Burn in only if you want them always visible on the 16:9 video — Shorts/Parts are centre-cropped, so burned lines get clipped there."
+              >
                 <input
                   type="checkbox"
                   checked={burnSubs}
                   onChange={(e) => setBurnSubs(e.target.checked)}
                   className="h-4 w-4"
                 />
-                💬 Burn subtitles into the video {burnSubs ? "ON" : "OFF"}
+                💬 Burn subtitles into the video
               </label>
-              <p className="mt-1 text-xs text-gray-400">
-                A subtitles .srt (exact script text) is always created and uploaded to YouTube
-                as switchable captions. Burn in only if you want them always visible on the
-                16:9 video. The vertical Short and social Parts are centre-cropped from it, so
-                burned lines get clipped there — leave this off if you post the Parts.
-              </p>
             </div>
 
-            <div className="rounded-xl border border-gray-200 p-3">
+            <div className="rounded-lg border border-gray-200 px-3 py-2">
               <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
                 <input
                   type="checkbox"
@@ -3328,63 +3309,55 @@ export default function VideoEditorPage() {
                   onChange={(e) => setMusicEnabled(e.target.checked)}
                   className="h-4 w-4"
                 />
-                🎵 Background music {musicEnabled ? "ON" : "OFF"}
+                🎵 Background music
               </label>
               {musicEnabled &&
                 (data.video.music_url || channelMusicUrl ? (
-                  <div className="mt-2 space-y-2">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-6">
                     <audio
                       controls
                       src={absUrl(data.video.music_url || channelMusicUrl)}
-                      className="h-8 max-w-xs"
+                      className="h-7 min-w-0 flex-1"
                     />
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-500">Volume:</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={musicVolPct ?? 22}
-                        onChange={(e) => setMusicVolPct(Number(e.target.value))}
-                      />
-                      <span className="text-sm">{musicVolPct ?? 22}%</span>
-                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={musicVolPct ?? 22}
+                      onChange={(e) => setMusicVolPct(Number(e.target.value))}
+                      className="w-24"
+                      title="Music volume"
+                    />
+                    <span className="w-9 text-right text-xs font-semibold">{musicVolPct ?? 22}%</span>
                   </div>
                 ) : (
-                  <p className="mt-1 text-xs text-amber-600">
-                    No track set yet — pick one in the Output tab music section first.
+                  <p className="mt-1 pl-6 text-xs text-amber-600">
+                    No track set — pick one in the Output tab music section first.
                   </p>
                 ))}
             </div>
 
-            <div
-              className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                savedAdItems.length || musicEnabled
-                  ? "border-green-200 bg-green-50 text-green-800"
-                  : "border-gray-200 bg-gray-50 text-gray-500"
-              }`}
-            >
-              {savedAdItems.length
-                ? `📢 Ads: ${savedAdItems.length} slot(s) rotating`
-                : "📢 Ads: none"}
-              {" \u00b7 "}
-              {musicEnabled && (data.video.music_url || channelMusicUrl)
-                ? `🎵 Music: ON (${musicVolPct ?? 22}%)`
-                : "🎵 Music: off"}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <span className="mr-auto text-[11px] font-semibold text-gray-500">
+                {savedAdItems.length ? `📢 ${savedAdItems.length} ad(s)` : "📢 no ads"}
+                {" · "}
+                {musicEnabled && (data.video.music_url || channelMusicUrl)
+                  ? `🎵 ${musicVolPct ?? 22}%`
+                  : "🎵 off"}
+                {burnSubs ? " · 💬 subs" : ""}
+                {socialShots ? " · 📱 shots" : ""}
+              </span>
               <button
                 onClick={() => setRenderModalOpen(false)}
-                className="rounded-xl border px-4 py-2 text-sm font-semibold hover:bg-gray-50"
+                className="rounded-lg border px-3 py-1.5 text-sm font-semibold hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmRender}
-                className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
               >
-                🎬 Generate Video
+                🎬 Generate
               </button>
             </div>
           </div>

@@ -185,7 +185,7 @@ export default function CloneChannelPage() {
   const chip = "rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600";
 
   return (
-    <main className="mx-auto w-full max-w-5xl p-6">
+    <main className="mx-auto w-full max-w-5xl p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">🔗 Clone a channel style</h1>

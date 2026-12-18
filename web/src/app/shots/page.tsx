@@ -161,7 +161,7 @@ export default function ShotsPage() {
   const nParts = Math.max(1, Math.min(100, Number(count) || 1));
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-6">
+    <div className="mx-auto w-full max-w-6xl p-4">
       <div className="mb-4">
         <h1 className="text-xl font-extrabold tracking-tight text-slate-900">✂️ Shot Splitter</h1>
         <p className="text-xs text-gray-500">

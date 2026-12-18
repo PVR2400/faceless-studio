@@ -54,7 +54,7 @@ export default function DashboardPage() {
   ];
 
   return (
-    <main className="mx-auto w-full max-w-6xl p-6">
+    <main className="mx-auto w-full max-w-6xl p-4">
       {/* Hero */}
       <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-900 px-5 py-3.5 text-white shadow-md">
         <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-fuchsia-500/20 blur-3xl" />

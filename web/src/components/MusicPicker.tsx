@@ -83,13 +83,13 @@ export default function MusicPicker({
   };
 
   return (
-    <div className="mt-3 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
-      <p className="text-sm font-bold text-slate-800">
+    <div className="mt-2 space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5">
+      <p className="text-xs font-bold text-slate-800">
         🎵 Free music library <span className="font-normal text-gray-400">(CC0 — preview, then Use)</span>
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         <input
-          className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+          className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-xs"
           placeholder="Search mood/genre — e.g. calm piano documentary"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -98,52 +98,52 @@ export default function MusicPicker({
         <button
           onClick={search}
           disabled={searching}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
+          className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
         >
-          {searching ? "Searching…" : "Search tracks"}
+          {searching ? "Searching…" : "Search"}
         </button>
       </div>
 
       {tracks && tracks.length > 0 && (
-        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
           {tracks.map((t) => (
             <div
               key={t.url}
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2"
+              className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1"
             >
-              <div className="min-w-44 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-800">{t.title}</p>
-                <p className="text-xs text-gray-400">
+              <div className="min-w-36 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-800" title={t.title}>{t.title}</p>
+                <p className="truncate text-[11px] text-gray-400">
                   {t.creator || "Unknown artist"} · {t.license} · {fmtDuration(t.duration)}
                 </p>
               </div>
-              <audio controls preload="none" src={t.url} className="h-8 w-52" />
+              <audio controls preload="none" src={t.url} className="h-7 w-44" />
               <button
                 onClick={() => use(t)}
                 disabled={usingUrl === t.url}
-                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2 py-1 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
               >
-                {usingUrl === t.url ? "Setting…" : "Use track"}
+                {usingUrl === t.url ? "Setting…" : "Use"}
               </button>
             </div>
           ))}
         </div>
       )}
 
-      <div className="border-t border-indigo-100 pt-3">
-        <p className="text-sm font-bold text-slate-800">
+      <div className="border-t border-indigo-100 pt-2">
+        <p className="text-xs font-bold text-slate-800">
           ✨ Generate original track{" "}
           <span className="font-normal text-gray-400">(free, synthesized loop)</span>
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           <input
-            className="min-w-44 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
+            className="min-w-36 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-xs"
             placeholder="Mood — calm documentary, tense, uplifting, sad…"
             value={mood}
             onChange={(e) => setMood(e.target.value)}
           />
           <select
-            className="rounded-lg border border-gray-300 p-2 text-sm"
+            className="rounded-lg border border-gray-300 px-1.5 py-1 text-xs"
             value={seconds}
             onChange={(e) => setSeconds(Number(e.target.value))}
           >
@@ -154,15 +154,15 @@ export default function MusicPicker({
           <button
             onClick={generate}
             disabled={generating}
-            className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
           >
-            {generating ? "Composing…" : "✨ Generate track"}
+            {generating ? "Composing…" : "✨ Generate"}
           </button>
         </div>
       </div>
 
-      {doneMsg && <p className="text-sm font-semibold text-green-600">{doneMsg}</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {doneMsg && <p className="text-xs font-semibold text-green-600">{doneMsg}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }
