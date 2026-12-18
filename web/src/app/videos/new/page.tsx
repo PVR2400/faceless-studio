@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Input } from "../../../components/ui";
+import { Input } from "../../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -205,18 +205,24 @@ export default function NewVideoPage() {
     }
   };
 
-  const modeBtn = (active: boolean) =>
-    `rounded-xl border px-4 py-3 text-left transition ${
-      active
-        ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200"
-        : "border-gray-300 bg-white hover:border-indigo-300"
+  const lbl = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
+  const field =
+    "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
+  const card = "rounded-xl border border-gray-100 bg-white p-3 shadow-sm";
+  const chip = (active: boolean) =>
+    `rounded-full border px-2.5 py-1 text-xs font-semibold ${
+      active ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white hover:border-indigo-300"
+    }`;
+  const segBtn = (active: boolean) =>
+    `flex-1 rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+      active ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
     }`;
 
   return (
-    <div className="mx-auto max-w-2xl p-6">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">New video</h1>
-        <Link href="/videos" className="text-blue-600 underline">
+    <div className="mx-auto w-full max-w-5xl p-6">
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">➕ New video</h1>
+        <Link href="/videos" className="text-sm font-semibold text-indigo-600 hover:underline">
           ← Videos
         </Link>
       </div>
@@ -224,236 +230,246 @@ export default function NewVideoPage() {
       {loadingChannels ? (
         <p>Loading channels…</p>
       ) : channels.length === 0 ? (
-        <div className="rounded-lg border bg-white p-8 text-center text-gray-500">
+        <div className="rounded-xl border bg-white p-8 text-center text-gray-500">
           <p>You need a channel first.</p>
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
           <div className="mt-3 flex justify-center gap-2">
-            <button
-              onClick={loadChannels}
-              className="rounded-md border px-4 py-2 text-sm hover:bg-gray-100"
-            >
+            <button onClick={loadChannels} className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-100">
               Retry
             </button>
             <Link
               href="/channels"
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700"
+              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white"
             >
               Create a channel
             </Link>
           </div>
         </div>
       ) : (
-        <form
-          onSubmit={submit}
-          className="space-y-3 rounded-lg border bg-white p-4 shadow-sm"
-        >
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <label className="block text-sm font-medium">Channel</label>
-          <select
-            className="w-full rounded-md border border-gray-300 p-2"
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
-            required
-          >
-            {channels.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {ch.name} ({ch.language})
-              </option>
-            ))}
-          </select>
-          <p className="-mt-2 text-xs text-gray-400">
-            Voice, language, watermark and music defaults come from the channel.
-          </p>
-
-          <label className="block text-sm font-medium">How should the script be created?</label>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button type="button" onClick={() => setMode("auto")} className={modeBtn(mode === "auto")}>
-              <span className="block text-sm font-bold">🤖 Automated</span>
-              <span className="mt-0.5 block text-xs text-gray-500">
-                Claude writes the script + scenes from your topic (uses API credits).
-              </span>
-            </button>
-            <button type="button" onClick={() => setMode("manual")} className={modeBtn(mode === "manual")}>
-              <span className="block text-sm font-bold">✍️ Manual</span>
-              <span className="mt-0.5 block text-xs text-gray-500">
-                Paste your own script — scenes created instantly, no API credits.
-              </span>
-            </button>
+        <form onSubmit={submit} className="space-y-3">
+          {/* Channel + mode — one row */}
+          <div className={`${card} grid gap-3 sm:grid-cols-2`}>
+            <div>
+              <label className={lbl} title="Voice, language, watermark and music defaults come from the channel.">
+                Channel
+              </label>
+              <select className={field} value={channelId} onChange={(e) => setChannelId(e.target.value)} required>
+                {channels.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.name} ({ch.language})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={lbl}>Script</label>
+              <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setMode("auto")}
+                  className={segBtn(mode === "auto")}
+                  title="Claude writes the script + scenes from your topic (uses API credits)"
+                >
+                  🤖 Automated
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("manual")}
+                  className={segBtn(mode === "manual")}
+                  title="Paste your own script — scenes created instantly, no API credits"
+                >
+                  ✍️ Manual
+                </button>
+              </div>
+            </div>
           </div>
 
           {mode === "auto" ? (
-            <>
-              <label className="block text-sm font-medium">Topic</label>
-              <textarea
-                className="w-full rounded-md border border-gray-300 p-2"
-                rows={3}
-                placeholder="What should this video be about?"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                required
-              />
-              <label className="block text-sm font-medium">Target duration (minutes)</label>
-              <Input
-                type="number"
-                min={1}
-                max={30}
-                step={0.5}
-                value={targetMinutes}
-                onChange={(e) => setTargetMinutes(Number(e.target.value))}
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {[5, 8, 10, 12, 15, 20].map((m) => (
-                  <button
-                    type="button"
-                    key={m}
-                    onClick={() => setTargetMinutes(m)}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                      Number(targetMinutes) === m
-                        ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-                        : "border-gray-300 hover:border-indigo-300"
-                    }`}
-                  >
-                    {m} min
-                  </button>
-                ))}
+            <div className={`${card} space-y-3`}>
+              <p className="text-xs text-gray-500">
+                Claude writes the script + scenes from your topic (uses API credits).
+              </p>
+              <div>
+                <label className={lbl}>Topic</label>
+                <textarea
+                  className={field}
+                  rows={3}
+                  placeholder="What should this video be about?"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  required
+                />
               </div>
-              <p className="-mt-1 text-xs text-gray-400">
-                ≈ {autoWords} words of narration · ≈ {Math.round(autoWords / 20)} scenes
-                (converted internally at ~130 words per spoken minute)
-              </p>
-            </>
-          ) : (
-            <>
-              <label className="block text-sm font-medium">Title</label>
-              <Input
-                placeholder="Working title — you can generate a viral/SEO title later in the editor"
-                value={mTitle}
-                onChange={(e) => setMTitle(e.target.value)}
-              />
-              <label className="block text-sm font-medium">Target duration (minutes)</label>
-              <Input
-                type="number"
-                min={1}
-                max={30}
-                step={1}
-                value={mMinutes}
-                onChange={(e) => setMMinutes(Number(e.target.value))}
-              />
-              <p className="-mt-2 text-xs text-gray-400">
-                Goes into the copied Claude prompt below (“about {manualTargetWords} words
-                total”), and your pasted script is compared against it as you type.
-              </p>
-
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-sm text-indigo-900">
-                <p className="font-bold">💡 How to get a script (free — no API)</p>
-                <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-indigo-800">
-                  <li>Open the <b>Claude app</b> you already use.</li>
-                  <li>Tap below to copy our ready prompt, paste it there with your topic — or paste your own draft text and ask Claude to split it into scenes in that format.</li>
-                  <li>Copy Claude&apos;s reply and paste it into the script box below.</li>
-                </ol>
-                <p className="mt-1 text-xs text-indigo-700/80">
-                  Plain text (written by you or copied from anywhere) also works — it will be split into scenes automatically.
-                </p>
-                <button
-                  type="button"
-                  onClick={copyClaudePrompt}
-                  className="mt-2 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90"
-                >
-                  {copied ? "Copied ✓ — paste it in Claude app" : "📋 Copy prompt for Claude app"}
-                </button>
-              </div>
-
-              <label className="block text-sm font-medium">Your script</label>
-              <textarea
-                className="w-full rounded-md border border-gray-300 p-2 font-mono text-sm"
-                rows={12}
-                placeholder={
-                  "Paste here, either:\n• Claude format — Scene 1 / Narration: … / Visual prompt: …\n• Or a plain script — full narration text, we split it into scenes."
-                }
-                value={mScript}
-                onChange={(e) => setMScript(e.target.value)}
-              />
-              {preview.wordCount > 0 ? (
-                <p className="text-xs font-semibold text-gray-600">
-                  ≈ {preview.scenes} scene{preview.scenes === 1 ? "" : "s"} · {preview.wordCount} words · ≈{" "}
-                  {preview.duration} video · target {Number(mMinutes) || 10}:00
-                  {preview.wordCount < manualTargetWords * 0.85 ? (
-                    <span className="ml-1 text-amber-600">
-                      (short — aim for ≈{manualTargetWords} words)
-                    </span>
-                  ) : preview.wordCount > manualTargetWords * 1.15 ? (
-                    <span className="ml-1 text-amber-600">
-                      (long — aim for ≈{manualTargetWords} words)
-                    </span>
-                  ) : (
-                    <span className="ml-1 text-green-600">✓ on target</span>
-                  )}
-                  {preview.isSceneFormat ? (
-                    <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-green-800">
-                      Scene format detected — used as-is
-                    </span>
-                  ) : (
-                    <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">
-                      Plain script — auto-split into scenes
-                    </span>
-                  )}
-                </p>
-              ) : (
-                <p className="text-xs text-gray-400">
-                  Tip: for a 10-minute video, about 1,200–1,400 words.
-                </p>
-              )}
-
-              <p className="-mt-1 text-xs text-gray-400">
-                ℹ️ If this channel has intro/subscribe notes saved, they are added
-                automatically as the first, middle and last scenes — don&apos;t paste them yourself.
-                After creating, you&apos;ll land on the Scenes tab to generate voice + visuals.
-              </p>
-              <label className="block text-sm font-medium">Words per scene (plain scripts only)</label>
-              <select
-                className="w-full rounded-md border border-gray-300 p-2"
-                value={wordsPerScene}
-                onChange={(e) => setWordsPerScene(Number(e.target.value))}
-                disabled={preview.isSceneFormat}
-              >
-                <option value={25}>25 words — short scenes (≈12 sec)</option>
-                <option value={30}>30 words (≈15 sec)</option>
-                <option value={40}>40 words — documentary standard (≈20 sec)</option>
-                <option value={50}>50 words — longer scenes (≈25 sec)</option>
-                <option value={60}>60 words (≈30 sec)</option>
-              </select>
-
-              <details className="rounded-lg border border-gray-200 p-3">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Description &amp; tags <span className="font-normal text-gray-400">(optional — or generate later in the editor)</span>
-                </summary>
-                <div className="mt-2 space-y-2">
-                  <label className="block text-sm font-medium">Description</label>
-                  <textarea
-                    className="w-full rounded-md border border-gray-300 p-2"
-                    rows={4}
-                    placeholder="Paste a description (with hashtags) if you have one..."
-                    value={mDescription}
-                    onChange={(e) => setMDescription(e.target.value)}
+              <div>
+                <label className={lbl}>Target duration</label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    step={0.5}
+                    value={targetMinutes}
+                    onChange={(e) => setTargetMinutes(Number(e.target.value))}
+                    className={`${field} w-20`}
                   />
-                  <label className="block text-sm font-medium">Tags (comma-separated)</label>
+                  <span className="mr-1 text-sm text-gray-500">min</span>
+                  {[5, 8, 10, 12, 15, 20].map((m) => (
+                    <button type="button" key={m} onClick={() => setTargetMinutes(m)} className={chip(Number(targetMinutes) === m)}>
+                      {m}
+                    </button>
+                  ))}
+                  <span
+                    className="ml-auto text-xs text-gray-400"
+                    title="Converted internally at ~130 words per spoken minute"
+                  >
+                    ≈ {autoWords} words · ≈ {Math.round(autoWords / 20)} scenes
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-5">
+              {/* Left: the script */}
+              <div className={`${card} space-y-2 lg:col-span-3`}>
+                <div>
+                  <label className={lbl}>Title</label>
                   <Input
-                    placeholder="documentary, history, explainer"
-                    value={mTags}
-                    onChange={(e) => setMTags(e.target.value)}
+                    placeholder="Working title — generate a viral/SEO title later in the editor"
+                    value={mTitle}
+                    onChange={(e) => setMTitle(e.target.value)}
                   />
                 </div>
-              </details>
-            </>
+                <div>
+                  <label className={lbl}>Your script</label>
+                  <textarea
+                    className={`${field} font-mono`}
+                    rows={16}
+                    placeholder={
+                      "Paste here, either:\n• Claude format — Scene 1 / Narration: … / Visual prompt: …\n• Or a plain script — full narration text, we split it into scenes."
+                    }
+                    value={mScript}
+                    onChange={(e) => setMScript(e.target.value)}
+                  />
+                </div>
+                {preview.wordCount > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-600">
+                    <span>
+                      ≈ {preview.scenes} scene{preview.scenes === 1 ? "" : "s"} · {preview.wordCount} words · ≈{" "}
+                      {preview.duration} / {Number(mMinutes) || 10}:00
+                    </span>
+                    {preview.wordCount < manualTargetWords * 0.85 ? (
+                      <span className="text-amber-600">short — aim ≈{manualTargetWords} words</span>
+                    ) : preview.wordCount > manualTargetWords * 1.15 ? (
+                      <span className="text-amber-600">long — aim ≈{manualTargetWords} words</span>
+                    ) : (
+                      <span className="text-green-600">✓ on target</span>
+                    )}
+                    <span
+                      className={`rounded-full px-2 py-0.5 ${
+                        preview.isSceneFormat ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
+                      }`}
+                    >
+                      {preview.isSceneFormat ? "Scene format — used as-is" : "Plain script — auto-split"}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400">Tip: a 10-minute video is about 1,200–1,400 words.</p>
+                )}
+                <p className="text-[11px] text-gray-400">
+                  ℹ️ Channel intro/subscribe notes are added automatically as the first, middle and last
+                  scenes — don&apos;t paste them yourself.
+                </p>
+              </div>
+
+              {/* Right: settings + help */}
+              <div className="space-y-3 lg:col-span-2">
+                <div className={`${card} grid grid-cols-2 gap-2`}>
+                  <div>
+                    <label className={lbl} title={`Goes into the copied Claude prompt (≈${manualTargetWords} words) and your script is compared against it.`}>
+                      Target (min)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      step={1}
+                      value={mMinutes}
+                      onChange={(e) => setMMinutes(Number(e.target.value))}
+                      className={field}
+                    />
+                  </div>
+                  <div>
+                    <label className={lbl} title="Only used for plain scripts">
+                      Words / scene
+                    </label>
+                    <select
+                      className={field}
+                      value={wordsPerScene}
+                      onChange={(e) => setWordsPerScene(Number(e.target.value))}
+                      disabled={preview.isSceneFormat}
+                    >
+                      <option value={25}>25 (≈12s)</option>
+                      <option value={30}>30 (≈15s)</option>
+                      <option value={40}>40 (≈20s) ★</option>
+                      <option value={50}>50 (≈25s)</option>
+                      <option value={60}>60 (≈30s)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-900">
+                  <p className="text-sm font-bold">💡 Get a script free (no API)</p>
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-indigo-800">
+                    <li>Copy our prompt and paste it in the <b>Claude app</b> with your topic.</li>
+                    <li>Paste Claude&apos;s reply into the script box.</li>
+                  </ol>
+                  <p className="mt-1 text-indigo-700/80">Plain text from anywhere also works — it&apos;s auto-split.</p>
+                  <button
+                    type="button"
+                    onClick={copyClaudePrompt}
+                    className="mt-2 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90"
+                  >
+                    {copied ? "Copied ✓ — paste in Claude" : "📋 Copy prompt"}
+                  </button>
+                </div>
+
+                <details className={card}>
+                  <summary className="cursor-pointer text-sm font-bold text-slate-700">
+                    Description &amp; tags <span className="font-normal text-gray-400">(optional)</span>
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    <textarea
+                      className={field}
+                      rows={4}
+                      placeholder="Description (with hashtags)…"
+                      value={mDescription}
+                      onChange={(e) => setMDescription(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Tags — documentary, history, explainer"
+                      value={mTags}
+                      onChange={(e) => setMTags(e.target.value)}
+                    />
+                  </div>
+                </details>
+              </div>
+            </div>
           )}
 
-          <Button type="submit" disabled={saving}>
-            {saving
-              ? "Creating…"
-              : mode === "auto"
-                ? "Create video & generate script"
-                : "Create video with my script"}
-          </Button>
+          {/* Submit bar */}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {error && <p className="mr-auto text-sm font-semibold text-red-600">{error}</p>}
+            <span className="text-xs text-gray-400">
+              {mode === "auto" ? "Opens the editor while the script is written." : "Lands on the Scenes tab to generate voice + visuals."}
+            </span>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
+            >
+              {saving ? "Creating…" : mode === "auto" ? "🤖 Create & write script" : "✍️ Create with my script"}
+            </button>
+          </div>
         </form>
       )}
     </div>
