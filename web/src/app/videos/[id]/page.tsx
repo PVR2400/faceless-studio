@@ -1732,7 +1732,7 @@ export default function VideoEditorPage() {
                 📄 Narration script
               </label>
               <textarea
-                className="mt-1 min-h-64 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 lg:min-h-0"
+                className="mt-1 min-h-64 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-3 text-[17px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 lg:min-h-0"
                 rows={16}
                 value={dScript}
                 onChange={(e) => {
@@ -2816,10 +2816,10 @@ export default function VideoEditorPage() {
                     🎙 Narration
                   </label>
                   <textarea
-                    className="mt-1 w-full resize-y rounded-lg border border-gray-300 bg-slate-50/60 px-2 py-1 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    className="mt-1 w-full resize-y rounded-lg border border-gray-300 bg-slate-50/60 px-2.5 py-1.5 text-[17px] leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     rows={Math.max(
                       2,
-                      Math.min(14, Math.ceil(d.narration.length / 110) + (d.narration.match(/\n/g) || []).length)
+                      Math.min(16, Math.ceil(d.narration.length / 60) + (d.narration.match(/\n/g) || []).length)
                     )}
                     value={d.narration}
                     onChange={(e) => setDraft(scene, { narration: e.target.value })}
@@ -3198,7 +3198,7 @@ export default function VideoEditorPage() {
                                     }
                                   />
                                   {b.narration && (
-                                    <p className="truncate text-[11px] italic text-gray-400" title={b.narration}>
+                                    <p className="truncate text-sm italic text-gray-500" title={b.narration}>
                                       “{b.narration}”
                                     </p>
                                   )}

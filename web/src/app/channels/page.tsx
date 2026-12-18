@@ -953,7 +953,7 @@ export default function ChannelsPage() {
                             {label}
                           </label>
                           <textarea
-                            className={TA}
+                            className={TA.replace("text-sm", "text-[15px]")}
                             rows={2}
                             placeholder={
                               key === "intro"

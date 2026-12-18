@@ -275,7 +275,7 @@ export default function NewChannelPage() {
                 <span className="w-14 shrink-0 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   {label}
                 </span>
-                <textarea className={ta} rows={2} value={value} onChange={(e) => set(e.target.value)} placeholder={ph} />
+                <textarea className={ta.replace("text-sm", "text-[15px]")} rows={2} value={value} onChange={(e) => set(e.target.value)} placeholder={ph} />
               </div>
             ))}
           </section>
