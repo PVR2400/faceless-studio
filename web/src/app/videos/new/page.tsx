@@ -46,6 +46,50 @@ function lessonOpts(lang: "en-IN" | "te-IN", syllabus: Syllabus): { classes: rea
   if (lang === "te-IN") return LESSON_OPTS["te-IN"];
   return syllabus === "cbse" ? { classes: CBSE_CLASSES, subjects: CBSE_SUBJECTS } : LESSON_OPTS["en-IN"];
 }
+// Clickable "focus" ideas under the focus box (per subject).
+function focusHints(subject: string, minutes: number): { label: string; text: string }[] {
+  const short = minutes <= 5;
+  const common = [
+    {
+      label: "Core idea",
+      text: "The core idea explained simply, with 2 easy worked examples",
+    },
+    {
+      label: "Exam examples",
+      text: "2 board-exam style questions (NCERT exercise level) solved step by step, plus common mistakes students make",
+    },
+  ];
+  const bySubject: Record<string, { label: string; text: string }[]> = {
+    Mathematics: [
+      { label: "Word problems", text: "2 real-life word problems solved step by step, with how to set up the equation" },
+      { label: "Proof", text: "The main proof / derivation step by step, explaining why each step is true" },
+      { label: "Formula tricks", text: "Key formulas with when to use each one, one quick example per formula and a shortcut trick" },
+    ],
+    Science: [
+      { label: "Real life", text: "Explain with everyday real-life examples and describe the diagram clearly, then 3 likely board questions" },
+      { label: "Equations / numericals", text: "Key equations or formulas with 2 numericals solved step by step" },
+      { label: "Activity", text: "The NCERT activity: aim, what we do, what we observe and the conclusion" },
+    ],
+    "Social Science": [
+      { label: "Key points", text: "Key points, important terms and dates to remember, then 3 likely board questions with short answers" },
+      { label: "Causes & effects", text: "Causes, main events and effects explained as a simple story, with a quick recap" },
+      { label: "Map / source", text: "Map-work and source-based question practice for this chapter" },
+    ],
+    English: [
+      { label: "Summary", text: "Easy summary of the chapter, main characters and the theme / message" },
+      { label: "Q&A", text: "3 likely board questions with model answers and how to write them for full marks" },
+      { label: "Word meanings", text: "Difficult words with meanings and important lines explained" },
+    ],
+  };
+  const revision = {
+    label: "Quick revision",
+    text: "Quick revision for board exams — all key results with one exam question each",
+  };
+  const list = [...common, ...(bySubject[subject] ?? [])];
+  // Whole-chapter revision only fits longer videos.
+  return short ? list : [...list, revision];
+}
+
 const defaultClass = (classes: readonly string[]) => classes.find((c) => c.includes("10")) ?? classes[0];
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -655,6 +699,27 @@ export default function NewVideoPage() {
                   onChange={(e) => setTopic(e.target.value)}
                   required={!lChapter}
                 />
+                {lChapter && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-500">Ideas:</span>
+                    {focusHints(lSubject, Number(lMinutes) || 10).map((h) => (
+                      <button
+                        key={h.label}
+                        type="button"
+                        onClick={() => setTopic(h.text)}
+                        className={chip(topic === h.text)}
+                        title={h.text}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                    <span className="w-full text-xs text-gray-500">
+                      Tip: one idea per video works best
+                      {Number(lMinutes) <= 5 ? " — a 3–5 min video fits one sub-topic and about 2 examples" : ""}. Click an
+                      idea to fill the box, then edit it (e.g. name the sub-topic or an NCERT exercise).
+                    </span>
+                  </div>
+                )}
               </div>
               <div>
                 <label className={lbl}>Target duration</label>
