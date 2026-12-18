@@ -18,6 +18,24 @@ import httpx
 from ..config import settings
 
 API_URL = "https://api.sarvam.ai/text-to-speech"
+
+
+class SarvamAccountError(RuntimeError):
+    """Out of credits / bad key — retrying won't help, the user must act."""
+
+
+def sarvam_error(status: int, body: str) -> RuntimeError:
+    low = (body or "").lower()
+    if status == 402 or "insufficient_quota" in low or "no credits" in low:
+        return SarvamAccountError(
+            "Sarvam has no credits left — top up at dashboard.sarvam.ai (Billing), then click "
+            "Generate voice again. Scenes already voiced are kept."
+        )
+    if status in (401, 403):
+        return SarvamAccountError(
+            f"Sarvam rejected the API key ({status}) — check SARVAM_API_KEY on the Railway api and worker services."
+        )
+    return RuntimeError(f"Sarvam TTS failed ({status}): {(body or '')[:300]}")
 DEFAULT_SPEAKER = "shubh"  # bulbul:v3 default per docs
 MAX_CHARS = 2500
 
@@ -233,9 +251,7 @@ async def synthesize(
                 },
             )
             if resp.status_code != 200:
-                raise RuntimeError(
-                    f"Sarvam TTS failed ({resp.status_code}): {resp.text[:300]}"
-                )
+                raise sarvam_error(resp.status_code, resp.text)
             data = resp.json()
             items = data.get("audios") or []
             if not items:

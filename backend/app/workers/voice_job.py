@@ -152,4 +152,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
         except NotImplementedError as e:
             await _fail(session, job, video, str(e), retryable=False)
         except Exception as e:
-            await _fail(session, job, video, str(e), scene_id=scene_id)
+            from app.services.sarvam_tts import SarvamAccountError
+
+            await _fail(session, job, video, str(e), retryable=not isinstance(e, SarvamAccountError),
+                        scene_id=scene_id)
