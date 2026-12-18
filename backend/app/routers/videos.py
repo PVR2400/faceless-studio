@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..db import get_db
-from ..models import Channel, Job, Scene, Video
+from ..models import Channel, Job, Publication, Scene, Video
 from ..schemas import JobOut, ManualVideoCreate, SceneOut, VideoCreate, VideoOut
 from ..queue import enqueue_job
 from ..services.claude_client import generate_seo_metadata
@@ -463,6 +463,10 @@ async def delete_video(video_id: int, db: AsyncSession = Depends(get_db)):
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
+    # Publication rows reference the video without ON DELETE CASCADE; remove
+    # them first or deleting a published video fails (the YouTube upload
+    # itself is untouched).
+    await db.execute(delete(Publication).where(Publication.video_id == video_id))
     await db.execute(delete(Scene).where(Scene.video_id == video_id))
     await db.execute(delete(Job).where(Job.video_id == video_id))
     await db.delete(v)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Button, Input, StatusPill } from "../../../components/ui";
 import MusicPicker from "../../../components/MusicPicker";
 import OverlayPlaylistEditor, {
@@ -121,7 +121,6 @@ const MOTION_OPTIONS = ["", "zoom_in", "zoom_out", "pan_left", "pan_right"];
 
 export default function VideoEditorPage() {
   const params = useParams();
-  const router = useRouter();
   const videoId = String(params.id);
 
   const [data, setData] = useState<Detail | null>(null);
@@ -368,16 +367,6 @@ export default function VideoEditorPage() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scene save failed");
-    }
-  };
-
-  const removeVideo = async () => {
-    if (!confirm("Delete this video? This cannot be undone.")) return;
-    const res = await fetch(`${API}/videos/${videoId}`, { method: "DELETE" });
-    if (res.ok) {
-      router.push("/videos");
-    } else {
-      setError(`Delete failed (${res.status})`);
     }
   };
 
@@ -1488,90 +1477,6 @@ export default function VideoEditorPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1400px] p-6">
-      {/* Header toolbar */}
-      <div className="mb-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <Link href="/videos" className="text-xs font-bold text-indigo-600 hover:underline">
-              ← All Videos
-            </Link>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h1
-                className="truncate text-xl font-extrabold leading-snug text-slate-900"
-                title={video.title || video.topic}
-              >
-                {video.title || video.topic}
-              </h1>
-              <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
-              {renderProgress != null && video.status === "rendering" && (
-                <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
-              )}
-            </div>
-            <p className="mt-0.5 truncate text-sm text-gray-500" title={video.topic}>
-              Topic: {video.topic}
-            </p>
-            {channelName && (
-              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
-                📺 {channelName}
-              </span>
-            )}
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              onClick={regenerateScript}
-              className="rounded-lg border px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-gray-50"
-            >
-              ↺ Regenerate script
-            </button>
-            <button
-              onClick={removeVideo}
-              className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-            >
-              🗑 Delete
-            </button>
-            <button
-              onClick={generateVoice}
-              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700 hover:bg-blue-100"
-            >
-              🎙 Generate voice
-            </button>
-            <button
-              onClick={openRenderModal}
-              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 hover:opacity-90"
-            >
-              🎬 Generate Video
-            </button>
-          </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-slate-50 p-1">
-            {(["script", "scenes", "output", "publish"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${
-                  tab === t
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-500 hover:bg-white hover:text-slate-800"
-                }`}
-              >
-                {t === "script"
-                  ? "📄 Script"
-                  : t === "scenes"
-                    ? `🎬 Scenes (${data.scenes.length})`
-                    : t === "publish"
-                      ? "🚀 Publish"
-                      : "📤 Output"}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs text-gray-400">
-            {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals ready
-          </span>
-        </div>
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      </div>
-
       {/* Auto-pipeline: visible on every tab */}
       <div className="mb-4 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1673,6 +1578,67 @@ export default function VideoEditorPage() {
         </p>
       </div>
 
+      {/* Video header: title, status, tabs (actions live in their tabs) */}
+      <div className="mb-4 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Link
+            href="/videos"
+            title="All videos"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+          >
+            ←
+          </Link>
+          <h1
+            className="min-w-0 max-w-full flex-1 truncate text-lg font-extrabold text-slate-900 sm:flex-none sm:max-w-[60%]"
+            title={video.title || video.topic}
+          >
+            {video.title || video.topic}
+          </h1>
+          <StatusPill status={video.status} youtubeUrl={video.youtube_url} />
+          {renderProgress != null && video.status === "rendering" && (
+            <span className="text-sm font-bold text-indigo-600">{renderProgress}%</span>
+          )}
+          {channelName && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
+              📺 {channelName}
+            </span>
+          )}
+        </div>
+        {video.title && video.topic && video.topic.trim() !== video.title.trim() && (
+          <p className="ml-11 mt-0.5 truncate text-xs text-gray-400" title={video.topic}>
+            Topic: {video.topic}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-slate-50 p-1">
+            {(["script", "scenes", "output", "publish"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${
+                  tab === t
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "text-slate-500 hover:bg-white hover:text-slate-800"
+                }`}
+              >
+                {t === "script"
+                  ? "📄 Script"
+                  : t === "scenes"
+                    ? `🎬 Scenes (${data.scenes.length})`
+                    : t === "publish"
+                      ? "🚀 Publish"
+                      : "📤 Output"}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs font-semibold text-gray-400">
+            🎧 {data.scenes.filter((s) => s.audio_url).length}/{data.scenes.length} voiced · 🖼{" "}
+            {data.scenes.filter((s) => s.visual_url).length}/{data.scenes.length} visuals
+          </span>
+        </div>
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      </div>
+
       {tab === "script" ? (
         <div className="space-y-4">
           {/* Metadata card */}
@@ -1766,9 +1732,16 @@ export default function VideoEditorPage() {
             />
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={saveScript}>💾 Save script</Button>
+              <button
+                onClick={regenerateScript}
+                title="Write a fresh script with Claude — existing scenes are replaced"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
+              >
+                ↺ Regenerate script
+              </button>
               <span className="text-xs text-gray-400">
-                Editing the script text here does not re-split scenes — regenerate the script
-                or edit scenes individually in the Scenes tab.
+                Editing the text here does not re-split scenes — regenerate the script or edit
+                scenes individually in the Scenes tab.
               </span>
             </div>
           </div>
@@ -2052,6 +2025,19 @@ export default function VideoEditorPage() {
                 ? "Generating… this tab updates automatically."
                 : "No video generated yet. Every scene needs voice + visual, then click Generate Video."}
             </p>
+          )}
+          {!busy && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={openRenderModal}
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
+              >
+                🎬 {video.final_url ? "Re-generate video" : "Generate Video"}
+              </button>
+              <span className="text-xs text-gray-400">
+                Re-render after changing scenes, music, watermark or ads.
+              </span>
+            </div>
           )}
           {socialManifest?.parts && socialManifest.parts.length > 0 && (
             <div className="mt-4">
@@ -2471,6 +2457,7 @@ export default function VideoEditorPage() {
                         its card below.
                       </p>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-bold ${
                         ready ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
@@ -2485,6 +2472,15 @@ export default function VideoEditorPage() {
                             .filter(Boolean)
                             .join(" + ") || "scenes"} before Generate Video`}
                     </span>
+                    <button
+                      onClick={openRenderModal}
+                      disabled={!ready}
+                      title={ready ? "Render the final video" : "Every scene needs a voice and a visual first"}
+                      className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      🎬 Generate Video
+                    </button>
+                    </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {status("Voiceover", voiced)}
@@ -2562,13 +2558,20 @@ export default function VideoEditorPage() {
                       >
                         {bulkPreviewing ? "Generating sample…" : bulkPreviewPlaying ? "⏹ Stop" : "🔊 Preview"}
                       </button>
-                      <button onClick={applyVoicesToAll} className={primaryBtn}>
+                      <button onClick={applyVoicesToAll} className={secondaryBtn}>
                         Apply to all scenes
+                      </button>
+                      <button
+                        onClick={generateVoice}
+                        title="Create the voiceover for every scene with its voice settings"
+                        className={primaryBtn}
+                      >
+                        🎙 Generate voice
                       </button>
                     </div>
                     <p className="mt-2 text-[11px] text-gray-400">
-                      Multiple speakers (dialogue, guests)? Apply here, then change single scenes below.
-                      Then use 🎙 Generate voice at the top.
+                      Multiple speakers (dialogue, guests)? Apply here, change single scenes below,
+                      then Generate voice.
                     </p>
                   </section>
 

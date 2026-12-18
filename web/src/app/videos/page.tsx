@@ -63,6 +63,15 @@ export default function VideosPage() {
     ? videos.filter((v) => v.channel_id === channelFilter)
     : videos;
 
+  const deleteVideo = async (v: Video) => {
+    const name = v.title || v.topic;
+    if (!confirm(`Delete "${name}"?\n\nIts script and scenes are removed from the studio. Anything already published on YouTube stays there. This cannot be undone.`)) return;
+    setError(null);
+    const res = await fetch(`${API}/videos/${v.id}`, { method: "DELETE" });
+    if (res.ok) setVideos((list) => list.filter((x) => x.id !== v.id));
+    else setError(`Delete failed (${res.status})`);
+  };
+
   const onChannelChange = (value: string) => {
     const v = value ? Number(value) : null;
     setChannelFilter(v);
@@ -160,7 +169,19 @@ export default function VideosPage() {
                   <td className="whitespace-nowrap px-4 py-3.5">
                     <StatusPill status={v.status} youtubeUrl={v.youtube_url} />
                   </td>
-                  <td className="px-4 py-3.5 text-lg text-gray-300">›</td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteVideo(v);
+                      }}
+                      title="Delete this video"
+                      className="mr-2 rounded-lg px-2 py-1 text-sm text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                    >
+                      🗑
+                    </button>
+                    <span className="text-lg text-gray-300">›</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
