@@ -11,7 +11,7 @@ import {
   type VoiceOption,
 } from "../../../lib/voices";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 const selectClass = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm";
 
 type Analysis = {

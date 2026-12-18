@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
 type Channel = { id: number; name: string; language: string };
 

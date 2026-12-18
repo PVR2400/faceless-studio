@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Input } from "../../../components/ui";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
 type Channel = {
   id: number;

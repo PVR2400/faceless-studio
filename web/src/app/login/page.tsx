@@ -1,26 +1,45 @@
 "use client";
 
-import { useState } from "react";
-import { Input, Button } from "../../components/ui";
+import { useEffect, useState } from "react";
+import { Input } from "../../components/ui";
+
+/** Only same-site paths are allowed as the post-login destination. */
+function safeNext(raw: string | null): string {
+  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [configured, setConfigured] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/login")
+      .then((r) => r.json())
+      .then((b) => setConfigured(Boolean(b?.configured)))
+      .catch(() => {});
+  }, []);
 
   const handleLogin = async () => {
+    setBusy(true);
+    setError(null);
     try {
       const res = await fetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      if (!res.ok) throw new Error("Invalid credentials");
-      const data = await res.json();
-      // Store token, redirect
-      window.location.href = "/dashboard";
-    } catch (e: any) {
-      setError(e.message || "Login failed");
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || "Sign-in failed");
+      }
+      window.location.href = safeNext(new URLSearchParams(window.location.search).get("next"));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Sign-in failed");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -40,6 +59,12 @@ export default function LoginPage() {
             <p className="text-xs text-gray-500">Topic → script, voice, visuals → YouTube video.</p>
           </div>
         </div>
+        {!configured && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+            Login is not set up yet. In Railway, add <b>ADMIN_EMAIL</b>, <b>ADMIN_PASSWORD</b> and{" "}
+            <b>SESSION_SECRET</b> (16+ random characters) to the <b>web</b> service.
+          </p>
+        )}
         {error && (
           <p className="mt-3 rounded-lg bg-red-50 px-3 py-1.5 text-center text-sm text-red-600">
             {error}
@@ -70,14 +95,12 @@ export default function LoginPage() {
           />
           <button
             type="submit"
-            className="w-full rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:opacity-90"
+            disabled={busy}
+            className="w-full rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:opacity-90 disabled:opacity-60"
           >
-            Sign In →
+            {busy ? "Signing in…" : "Sign In →"}
           </button>
         </form>
-        <p className="mt-3 text-center text-[11px] text-gray-400">
-          Demo build — any email & password works.
-        </p>
       </div>
     </div>
   );

@@ -147,8 +147,23 @@ docker compose up --build
 | `WEB_BASE_URL` | api | Public web origin; the OAuth callback redirects back to `<web>/publish` |
 | `SECRET_KEY` | api, worker | Encrypts stored YouTube tokens — **same value on both services** |
 | `TOKEN_ENCRYPTION_KEY` | api, worker | Optional ready Fernet key; overrides `SECRET_KEY` |
-| `NEXT_PUBLIC_API_URL` | web | Public API origin — **baked in at build time** (Dockerfile declares ARG+ENV) |
+| `NEXT_PUBLIC_API_URL` | web | API origin the web server's `/backend` proxy forwards to (baked in at build time; `API_INTERNAL_URL` overrides at runtime) |
+| `API_INTERNAL_URL` | web | Optional runtime target for the proxy, e.g. Railway private URL `http://<api>.railway.internal:<port>` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | web | The login. Required — without them nobody can sign in |
+| `SESSION_SECRET` | web | 16+ random characters signing the login cookie (changing it signs everyone out) |
+| `API_SECRET` | api, web | Same random value on both: the API rejects every request without it (except `/health` and the YouTube OAuth callback) |
 | `PORT` | injected | Railway assigns; api/worker/image containers listen on it |
+
+## Login protection
+
+The browser never calls the API directly. Every request goes to the web app's
+same-origin `/backend/*` route, which checks the signed login cookie and
+forwards to FastAPI with `X-Api-Key: $API_SECRET`. FastAPI refuses requests
+without the key (including `/docs`), so the API URL alone is useless to
+anyone else. Pages without a valid session redirect to `/login`.
+
+Generate secrets with e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Leaving `API_SECRET` unset keeps the API open (local development only).
 
 ## YouTube publishing setup (one-time)
 

@@ -19,6 +19,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  const signOut = async () => {
+    await fetch("/api/logout", { method: "POST" }).catch(() => {});
+    window.location.href = "/login";
+  };
+
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
@@ -67,7 +72,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           >
             <p className="text-xs font-extrabold">⭐ Go Pro <span className="font-normal text-violet-200">· coming soon</span></p>
           </div>
-          <p className="mt-2 text-center text-[10px] text-slate-500">
+          <button
+            onClick={signOut}
+            className="mt-2 w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-400 transition hover:bg-white/5 hover:text-white"
+          >
+            ⎋ Sign out
+          </button>
+          <p className="mt-1 text-center text-[10px] text-slate-500">
             youtube.com/@FacelessStudio
           </p>
         </div>
@@ -82,12 +93,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
             <span className="font-extrabold">Faceless Studio</span>
           </div>
-          <Link
-            href="/videos/new"
-            className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold"
-          >
-            ➕ New
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/videos/new"
+              className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-xs font-bold"
+            >
+              ➕ New
+            </Link>
+            <button onClick={signOut} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-300" title="Sign out">
+              ⎋
+            </button>
+          </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2.5 pb-2">
           {NAV.map((item) => (

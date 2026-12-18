@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
 const absUrl = (u?: string | null) =>
   !u ? "" : u.startsWith("http") || u.startsWith("data:") || u.startsWith("blob:") ? u : `${API}${u}`;

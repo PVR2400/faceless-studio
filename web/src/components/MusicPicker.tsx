@@ -22,7 +22,7 @@ export default function MusicPicker({
   onUseUrl: (url: string, title: string) => Promise<void> | void;
   onGenerate: (mood: string, seconds: number) => Promise<void> | void;
 }) {
-  const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  const API = "/backend"; // same-origin proxy: checks login, adds the API key
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [searching, setSearching] = useState(false);

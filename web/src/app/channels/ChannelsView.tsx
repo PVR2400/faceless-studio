@@ -17,7 +17,7 @@ import {
   type VoiceOption,
 } from "../../lib/voices";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
 type Channel = {
   id: number;

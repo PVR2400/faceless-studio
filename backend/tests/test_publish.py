@@ -24,8 +24,14 @@ def test_auth_url_and_state(monkeypatch):
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
     assert "client-123" in url
     assert "youtube.upload" in url
-    assert youtube_pub.parse_state(youtube_pub.make_state(7).split(":")[0] + ":x") == 7
+    assert youtube_pub.parse_state(youtube_pub.make_state(7)) == 7
+    # The callback URL is public: unsigned, tampered or expired states are refused.
+    assert youtube_pub.parse_state(youtube_pub.make_state(7).split(":")[0] + ":x") is None
+    good = youtube_pub.make_state(7)
+    assert youtube_pub.parse_state("8" + good[1:]) is None
     assert youtube_pub.parse_state("nonsense") is None
+    monkeypatch.setattr(youtube_pub, "STATE_TTL", -10)
+    assert youtube_pub.parse_state(youtube_pub.make_state(7)) is None
 
 
 def test_auth_url_requires_client_id(monkeypatch):

@@ -32,13 +32,36 @@ def has_captions_scope(scopes: str | None) -> bool:
 _CHUNK = 8 * 1024 * 1024
 
 
+STATE_TTL = 3600  # seconds the user has to finish Google's consent screen
+
+
+def _state_sig(payload: str) -> str:
+    import hashlib
+    import hmac
+
+    key = (settings.API_SECRET or settings.GOOGLE_CLIENT_SECRET or "").encode()
+    return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()[:32]
+
+
 def make_state(channel_id: int) -> str:
-    return f"{channel_id}:{secrets.token_urlsafe(9)}"
+    """channel:expiry:nonce:signature — the OAuth callback is a public URL,
+    so the state must prove the flow was started from this app."""
+    payload = f"{channel_id}:{int(datetime.now(timezone.utc).timestamp()) + STATE_TTL}:{secrets.token_urlsafe(9)}"
+    return f"{payload}:{_state_sig(payload)}"
 
 
 def parse_state(state: str) -> int | None:
+    """Channel id from a valid, unexpired, correctly signed state; else None."""
+    import hmac
+
     try:
-        return int(str(state).split(":", 1)[0])
+        payload, sig = str(state).rsplit(":", 1)
+        channel, exp, _nonce = payload.split(":", 2)
+        if not hmac.compare_digest(sig, _state_sig(payload)):
+            return None
+        if int(exp) < datetime.now(timezone.utc).timestamp():
+            return None
+        return int(channel)
     except Exception:
         return None
 

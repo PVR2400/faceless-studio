@@ -12,7 +12,7 @@ import OverlayPlaylistEditor, {
 } from "../../../components/OverlayPlaylistEditor";
 import { PACE_PRESETS, voicesForModel } from "../../../lib/voices";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = "/backend"; // same-origin proxy: checks login, adds the API key
 
 const absUrl = (u?: string | null) =>
   !u ? undefined : u.startsWith("http") ? u : `${API}${u}`;
