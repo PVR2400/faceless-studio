@@ -60,6 +60,15 @@ THEMES: dict[str, dict] = {
         "animate": True,
     },
 }
+# Colourful: dark glowing board, every point in its own bright colour (handwritten).
+THEMES["colour"] = {
+    **THEMES["whiteboard"],
+    "bg": "#0F1B3D", "title": "#FFD54F", "text": "#E3F2FD", "dim": "#E3F2FD",
+    "current": "#FFFFFF", "bar": "#FF7043", "note": "#80DEEA", "rule": "#FF4081",
+    "title_bold": True,
+    "palette": ["#4FC3F7", "#AED581", "#FFB74D", "#F48FB1", "#CE93D8", "#FFF176", "#80CBC4"],
+    "decor": True,
+}
 DEFAULT_THEME = "whiteboard"
 
 X0, X1 = 130, 1790          # body left/right
@@ -696,7 +705,11 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
     blocks = []
     for j, it in enumerate(slide["items"][:reveal]):
         current = j == reveal - 1
-        color = t["current"] if current else (t["dim"] if typ == "steps" else t["text"])
+        if t.get("palette"):
+            # Colourful board: each point keeps its own bright colour.
+            color = t["palette"][j % len(t["palette"])]
+        else:
+            color = t["current"] if current else (t["dim"] if typ == "steps" else t["text"])
         prefix = f"{j + 1}." if typ == "steps" else ("•" if typ in ("points", "summary") else "")
         indent = 70 if prefix else 0
         avail = x1 - X0 - indent
@@ -786,6 +799,8 @@ def _tighten(png: bytes, boxes: list[list[int]]) -> tuple[list[list[int]], str]:
         region = img[y:y + h, x:x + w]
         if region.size == 0:
             continue
+        # Board colour right where this line is written (padded corner = board).
+        bg = img[min(max(0, y), img.shape[0] - 1), min(max(0, x), img.shape[1] - 1)]
         ink = np.abs(region - bg).max(axis=2) > 24
         cols = np.where(ink.any(axis=0))[0]
         rows = np.where(ink.any(axis=1))[0]
@@ -794,8 +809,8 @@ def _tighten(png: bytes, boxes: list[list[int]]) -> tuple[list[list[int]], str]:
         x0, x1 = x + int(cols[0]) - 4, x + int(cols[-1]) + 6
         y0, y1 = y + int(rows[0]) - 4, y + int(rows[-1]) + 6
         x0, y0 = max(0, x0), max(0, y0)
-        out.append([x0, y0, min(W, x1) - x0, min(H, y1) - y0])
-    return out, "{:02X}{:02X}{:02X}".format(*(int(v) for v in bg))
+        out.append([x0, y0, min(W, x1) - x0, min(H, y1) - y0, "{:02X}{:02X}{:02X}".format(*(int(v) for v in bg))])
+    return out, "{:02X}{:02X}{:02X}".format(*(int(v) for v in img[3, 3]))
 
 
 def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> tuple[bytes, list[list[int]]]:
@@ -808,8 +823,13 @@ def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | Non
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
         ass = tdp / "slide.ass"
-        ass.write_text(_ass_doc(events, shadow=theme == "board"), encoding="utf-8")
-        inputs = ["-f", "lavfi", "-i", f"color=c=0x{bg.lstrip('#')}:s={W}x{H}:d=1"]
+        ass.write_text(_ass_doc(events, shadow=theme in ("board", "colour")), encoding="utf-8")
+        if THEMES[theme].get("decor"):
+            bgp = tdp / "bg.png"
+            bgp.write_bytes(_decor_bg(theme))
+            inputs = ["-i", str(bgp)]
+        else:
+            inputs = ["-f", "lavfi", "-i", f"color=c=0x{bg.lstrip('#')}:s={W}x{H}:d=1"]
         for n, (png, _, _) in enumerate(overlays):
             p = tdp / f"m{n}.png"
             p.write_bytes(png)
@@ -833,8 +853,48 @@ def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | Non
         png = out.read_bytes()
     if not THEMES[theme]["animate"] or not ink:
         return png, []
-    boxes, bg_hex = _tighten(png, ink)
-    return png, [b + [bg_hex] for b in boxes]
+    boxes, _bg_hex = _tighten(png, ink)
+    return png, boxes  # [x, y, w, h, board colour under this line]
+
+
+@lru_cache(maxsize=4)
+def _decor_bg(theme: str) -> bytes:
+    """Colourful board background: flat navy writing area (so the handwriting
+    cover matches exactly) framed by glowing corners, a rainbow top strip and
+    faint science doodles at the edges."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    base = THEMES[theme]["bg"]
+    img = Image.new("RGBA", (W, H), base)
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    g = ImageDraw.Draw(glow)
+    for (cx, cy, r, col) in ((-90, -90, 250, (30, 136, 229, 150)), (W, 0, 300, (236, 64, 122, 140)),
+                             (0, H, 300, (255, 112, 67, 150)), (W, H, 220, (124, 77, 255, 120))):
+        g.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col)
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(90)))
+    d = ImageDraw.Draw(img)
+    # Rainbow strip along the top and bottom edges.
+    stops = [(255, 64, 129), (255, 167, 38), (255, 238, 88), (102, 187, 106), (41, 182, 246), (171, 71, 188)]
+    for x in range(W):
+        f = x / (W - 1) * (len(stops) - 1)
+        i = min(int(f), len(stops) - 2)
+        t_ = f - i
+        c = tuple(int(stops[i][k] + (stops[i + 1][k] - stops[i][k]) * t_) for k in range(3))
+        d.line([(x, 0), (x, 9)], fill=c)
+        d.line([(x, H - 6), (x, H - 1)], fill=c)
+    # Faint doodles in the right margin (outside the text area).
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d2 = ImageDraw.Draw(layer)
+    doodle = (255, 255, 255, 60)
+    for (cx, cy) in ((1856, 300), (1846, 560)):
+        d2.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], outline=doodle, width=3)
+        for dx, dy in ((-34, -28), (34, -22), (0, 38)):
+            d2.line([(cx, cy), (cx + dx, cy + dy)], fill=doodle, width=3)
+            d2.ellipse([cx + dx - 9, cy + dy - 9, cx + dx + 9, cy + dy + 9], outline=doodle, width=3)
+    img.alpha_composite(layer)
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "PNG")
+    return out.getvalue()
 
 
 def render_slide_png(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> bytes:

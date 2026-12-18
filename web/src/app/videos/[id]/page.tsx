@@ -796,16 +796,31 @@ export default function VideoEditorPage() {
   const [pThumb, setPThumb] = useState("none");
   const pubInitRef = useRef<number | null>(null);
   const thumbChosenRef = useRef(false);
+  // Publish title/description/tags follow the Script tab until edited here.
+  const pubEditedRef = useRef(false);
+  const copyMetaFromScript = () => {
+    if (!data) return;
+    setPTitle(data.video.title || "");
+    setPDesc(data.video.description || "");
+    setPTags((data.video.tags || []).join(", "));
+    pubEditedRef.current = false;
+  };
   useEffect(() => {
     if (data?.video.id && pubInitRef.current !== data.video.id) {
       pubInitRef.current = data.video.id;
+      pubEditedRef.current = false;
+      thumbChosenRef.current = false;
+      setPThumb(data.video.thumbnail_url ? "generated" : "firstscene");
+      // Lessons are Education on YouTube.
+      setPCategory(data.video.kind === "lesson" ? "27" : "24");
+    }
+    if (data && !pubEditedRef.current) {
       setPTitle(data.video.title || "");
       setPDesc(data.video.description || "");
       setPTags((data.video.tags || []).join(", "));
-      thumbChosenRef.current = false;
-      setPThumb(data.video.thumbnail_url ? "generated" : "firstscene");
     }
-  }, [data?.video.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.video.id, data?.video.title, data?.video.description, (data?.video.tags || []).join(",")]);
   // Auto-generated thumbnail (after render or via the button above) becomes
   // the publish default unless the user explicitly picked another option.
   useEffect(() => {
@@ -2334,13 +2349,21 @@ export default function VideoEditorPage() {
                   {/* Left: what viewers see */}
                   <div className="space-y-3 rounded-lg border border-gray-100 bg-white p-3 lg:col-span-3">
                     <div>
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <label className={pubLabel}>Title</label>
+                        <button
+                          type="button"
+                          onClick={copyMetaFromScript}
+                          className="ml-auto rounded-md border border-gray-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                          title="Fill title, description and tags from the Script tab (replaces edits made here)"
+                        >
+                          ↻ Copy from Script tab
+                        </button>
                         <span className={`text-xs ${pTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
                           {pTitle.length}/100
                         </span>
                       </div>
-                      <Input className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-lg" value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
+                      <Input className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-lg" value={pTitle} onChange={(e) => { pubEditedRef.current = true; setPTitle(e.target.value); }} />
                     </div>
                     <div>
                       <div className="flex items-center justify-between">
@@ -2353,7 +2376,10 @@ export default function VideoEditorPage() {
                         className="w-full resize-y rounded-md border border-gray-300 p-2 text-[17px] leading-relaxed"
                         rows={7}
                         value={pDesc}
-                        onChange={(e) => setPDesc(e.target.value)}
+                        onChange={(e) => {
+                          pubEditedRef.current = true;
+                          setPDesc(e.target.value);
+                        }}
                       />
                     </div>
                     <div>
@@ -2365,7 +2391,7 @@ export default function VideoEditorPage() {
                           {tagsTotal}/500
                         </span>
                       </div>
-                      <Input value={pTags} onChange={(e) => setPTags(e.target.value)} />
+                      <Input value={pTags} onChange={(e) => { pubEditedRef.current = true; setPTags(e.target.value); }} />
                     </div>
                   </div>
 
@@ -2447,6 +2473,11 @@ export default function VideoEditorPage() {
                           <option value="notkids">Not made for kids</option>
                           <option value="kids">Made for kids</option>
                         </select>
+                        {isLessonVideo && (
+                          <span className="mt-0.5 block text-[11px] leading-snug text-gray-400">
+                            Class 6–10 lessons: <b>Not made for kids</b> (keeps comments, notifications and playlists on)
+                          </span>
+                        )}
                       </label>
                     </div>
                     <div className="space-y-1.5 rounded-md bg-slate-50 p-2">
@@ -2818,7 +2849,7 @@ export default function VideoEditorPage() {
                       >
                         📐 Board
                       </h4>
-                      {(["whiteboard", "board"] as const).map((th) => (
+                      {(["colour", "whiteboard", "board"] as const).map((th) => (
                         <button
                           key={th}
                           onClick={async () => {
@@ -2841,7 +2872,7 @@ export default function VideoEditorPage() {
                               : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
                           }`}
                         >
-                          {th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
+                          {th === "colour" ? "🌈 Colourful" : th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
                         </button>
                       ))}
                     </section>

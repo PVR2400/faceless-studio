@@ -258,7 +258,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except Exception as _ce:
                     await _log(session, job, f"Chapter timestamps skipped ({str(_ce)[:200]})")
 
-            _cat = str(opts.get("category_id") or "24")
+            _cat = str(opts.get("category_id") or ("27" if video.kind == "lesson" else "24"))
             if not _cat.isdigit():
                 _cat = "24"
             if publish_at is not None:

@@ -162,7 +162,7 @@ export default function NewVideoPage() {
   const [lSubject, setLSubject] = useState<string>("Mathematics");
   const [lChapter, setLChapter] = useState("");
   const [lMinutes, setLMinutes] = useState(10);
-  const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
+  const [lTheme, setLTheme] = useState<"colour" | "whiteboard" | "board">("colour");
   const [lTeacher, setLTeacher] = useState<TeacherKind>("female");
   const [lVoice, setLVoice] = useState(voiceKey(DEFAULT_TEACHER_VOICE.female));
   const [lPace, setLPace] = useState(1.0);
@@ -585,6 +585,14 @@ export default function NewVideoPage() {
                     title="Handwriting fonts; a marker pen writes each point while the voice speaks"
                   >
                     ✍️ Whiteboard · handwriting
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLTheme("colour")}
+                    className={segBtn(lTheme === "colour")}
+                    title="Dark glowing board, every point in its own bright colour, handwritten by a marker pen"
+                  >
+                    🌈 Colourful
                   </button>
                   <button
                     type="button"

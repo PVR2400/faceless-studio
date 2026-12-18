@@ -100,3 +100,16 @@ def test_pad_audio_appends_silence(tmp_path):
     pad_audio(src, dst, 0.9)
     with wave.open(str(dst)) as w:
         assert abs(w.getnframes() / w.getframerate() - 1.9) < 0.05
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_colour_board_renders_with_per_line_cover_colour():
+    from app.services.lesson_slides import THEMES, render_slide
+
+    lesson = {**LESSON, "theme": "colour", "teacher": "female"}
+    png, ink = render_slide(lesson, 2, 2)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert ink and len(ink[0]) == 5
+    r, g, b = (int(ink[0][4][i:i + 2], 16) for i in (0, 2, 4))
+    assert r < 0x30 and g < 0x30 and 0x30 < b < 0x50  # the dark navy board under the text
+    assert len(THEMES["colour"]["palette"]) >= 5

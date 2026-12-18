@@ -70,7 +70,7 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
                 "language": payload.language if payload.language in ("en-IN", "te-IN") else "en-IN",
                 "class_name": (payload.class_name or "").strip(),
                 "subject": (payload.subject or "").strip(),
-                "theme": payload.theme if payload.theme in ("whiteboard", "board") else "whiteboard",
+                "theme": payload.theme if payload.theme in ("whiteboard", "board", "colour") else "whiteboard",
                 "teacher": payload.teacher if payload.teacher in ("female", "male", "none") else "female",
                 "slides": [],
             },
@@ -448,8 +448,8 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             raise HTTPException(status_code=400, detail=str(e)[:300])
     lesson_changes = {}
     if "lesson_theme" in payload and v.kind == "lesson":
-        if payload["lesson_theme"] not in ("whiteboard", "board"):
-            raise HTTPException(status_code=400, detail="lesson_theme must be 'whiteboard' or 'board'")
+        if payload["lesson_theme"] not in ("whiteboard", "board", "colour"):
+            raise HTTPException(status_code=400, detail="lesson_theme must be 'whiteboard', 'board' or 'colour'")
         lesson_changes["theme"] = payload["lesson_theme"]
     if "lesson_pause" in payload and v.kind == "lesson":
         from ..services.lesson_slides import PAUSE_LEVELS
