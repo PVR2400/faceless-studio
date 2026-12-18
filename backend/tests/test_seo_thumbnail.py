@@ -35,16 +35,51 @@ def test_thumbnail_title_ass_uses_script_font_and_escapes():
 def test_strip_segment_and_motion_filter():
     assert _strip_segment(0) == ""
     assert "crop=iw:ih*0.880" in _strip_segment(0.12)
-    assert "crop=iw:ih*0.880" in motion_filter("zoom_in", 90, 0.12)
-    assert "crop=" not in motion_filter("zoom_in", 90, 0.0).split("zoompan")[-1].split("fps=")[-1]
+    # Ken Burns: the bottom strip is cropped ONCE on the source frame, before
+    # zoompan (which rescales back to 1920x1080) — 12% of 1080 -> keep 950 rows.
+    mf = motion_filter("zoom_in", 90, 0.12)
+    pre, _, post = mf.partition("zoompan")
+    assert "crop=1920:950:0:0" in pre
+    assert "s=1920x1080" in post and "crop=" not in post
+    # no strip requested -> only the aspect-fill crop, no bottom crop
+    plain = motion_filter("zoom_in", 90, 0.0)
+    assert "crop=1920:950" not in plain
+    assert plain.partition("zoompan")[0].count("crop=") == 1
+
+
+class _FakeSession:
+    """Stand-in for the DB session: db.get(Model, id) looks up a dict."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def get(self, model, ident):
+        return self.rows.get((model.__name__, ident))
+
+
+def _override_db(rows):
+    from app.db import get_db
+
+    async def fake_get_db():
+        yield _FakeSession(rows)
+
+    app.dependency_overrides[get_db] = fake_get_db
 
 
 def test_generate_metadata_mocked(monkeypatch):
+    """Runs without Postgres: the DB dependency is replaced by a fake session."""
+    from types import SimpleNamespace
+
     import app.routers.videos as videos_router
+    from app.db import get_db
     from app.services.claude_client import SeoResult
 
+    seen = {}
+
     async def fake_seo(topic, script, language="te-IN", channel_name=""):
-        assert "Lehman" in topic
+        seen.update(topic=topic, language=language, channel_name=channel_name)
+        if "boom" in topic:
+            raise RuntimeError("Claude unavailable")
         return SeoResult(
             titles=["158-Year-Old Bank Died Overnight! | Lehman Story"],
             description="Hook line.\n\nBody text.\n\n#finance #telugu",
@@ -52,9 +87,30 @@ def test_generate_metadata_mocked(monkeypatch):
         )
 
     monkeypatch.setattr(videos_router, "generate_seo_metadata", fake_seo)
-    # Video may not exist in DB-less unit run: endpoint should 404 gracefully, not 500.
-    r = client.post("/videos/999999/generate-metadata")
-    assert r.status_code in (404, 502)
+    channel = SimpleNamespace(language="te-IN", name="Telugu Docs")
+    rows = {
+        ("Video", 1): SimpleNamespace(topic="Lehman Brothers collapse", script="s", channel_id=7),
+        ("Video", 2): SimpleNamespace(topic="boom", script="", channel_id=7),
+        ("Channel", 7): channel,
+    }
+    _override_db(rows)
+    try:
+        # missing video -> 404, not a 500
+        assert client.post("/videos/999999/generate-metadata").status_code == 404
+
+        r = client.post("/videos/1/generate-metadata")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["titles"][0].startswith("158-Year-Old Bank")
+        assert body["tags"] == ["lehman", "2008 crisis"]
+        assert seen == {"topic": "Lehman Brothers collapse", "language": "te-IN",
+                        "channel_name": "Telugu Docs"}
+
+        # SEO provider failure -> 502 with the reason
+        r = client.post("/videos/2/generate-metadata")
+        assert r.status_code == 502 and "Claude unavailable" in r.json()["detail"]
+    finally:
+        app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.mark.skipif(
