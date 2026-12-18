@@ -2591,6 +2591,9 @@ export default function VideoEditorPage() {
               "rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-400";
             const secondaryBtn =
               "rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
+            // Bigger variants for the Voice / Visuals rows (match the lesson rows).
+            const rowSelect = selectCls.replace("px-2 py-1 text-xs", "px-2.5 py-1.5 text-sm");
+            const rowBtn = secondaryBtn.replace("px-2.5 py-1 text-xs", "px-3 py-1.5 text-sm");
             // One step button in the Voice → Visuals → Video sequence.
             const stepBtn = (opts: {
               n: number;
@@ -2703,7 +2706,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
+                        className="w-28 shrink-0 text-base font-extrabold text-slate-800"
                         title="Whiteboard: handwriting fonts + a marker pen writes each point while the voice speaks. Chalkboard: clean fonts, points appear instantly."
                       >
                         📐 Board
@@ -2751,7 +2754,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
+                        className="w-28 shrink-0 text-base font-extrabold text-slate-800"
                         title="A printable A4 handout built from this lesson: points with explanations, every worked example step by step, common mistakes, practice with solutions and a summary — branded with the channel name. Always matches the current lesson (fixes included)."
                       >
                         📄 Notes
@@ -2823,7 +2826,7 @@ export default function VideoEditorPage() {
                   {isLessonVideo && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
-                        className="w-20 shrink-0 text-base font-extrabold text-slate-800"
+                        className="w-28 shrink-0 text-base font-extrabold text-slate-800"
                         title="A cartoon teacher stands in the bottom-right corner and talks along with the voice (lip-sync + blinks). Slides leave room for them."
                       >
                         🧑‍🏫 Teacher
@@ -2865,13 +2868,13 @@ export default function VideoEditorPage() {
                   {/* Voice — one line */}
                   <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                     <h4
-                      className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                      className="w-28 shrink-0 text-base font-extrabold text-slate-800"
                       title="Optional — left on channel default, every scene uses the channel's voice. Multiple speakers? Apply here, then change single scenes below."
                     >
                       🎙️ Voice
                     </h4>
                     <select
-                      className={`${selectCls} w-40`}
+                      className={`${rowSelect} w-48`}
                       value={bulkVoiceModel}
                       onChange={(e) => {
                         setBulkVoiceModel(e.target.value);
@@ -2884,7 +2887,7 @@ export default function VideoEditorPage() {
                       <option value="bulbul:v4-flash">Bulbul v4 Flash</option>
                     </select>
                     <select
-                      className={`${selectCls} w-44`}
+                      className={`${rowSelect} w-52`}
                       value={bulkVoice}
                       onChange={(e) => setBulkVoice(e.target.value)}
                       disabled={!bulkVoiceModel}
@@ -2902,7 +2905,7 @@ export default function VideoEditorPage() {
                         ))}
                     </select>
                     <select
-                      className={`${selectCls} w-40`}
+                      className={`${rowSelect} w-48`}
                       value={bulkPace}
                       onChange={(e) => setBulkPace(e.target.value)}
                       title="Speaking pace"
@@ -2918,7 +2921,7 @@ export default function VideoEditorPage() {
                       onClick={testBulkVoice}
                       disabled={bulkPreviewing && previewOwner === "bulk"}
                       title="Hear a short sample of the selected model / speaker / pace"
-                      className={secondaryBtn}
+                      className={rowBtn}
                     >
                       {previewOwner === "bulk"
                         ? bulkPreviewing
@@ -2928,7 +2931,7 @@ export default function VideoEditorPage() {
                     </button>
                     <button
                       onClick={applyVoicesToAll}
-                      className={secondaryBtn}
+                      className={rowBtn}
                       title="Save these voice settings on every scene (then click 🎙 Generate Voice)"
                     >
                       Apply to all scenes
@@ -2937,9 +2940,9 @@ export default function VideoEditorPage() {
 
                   {/* Visuals — one line */}
                   <section className="flex flex-wrap items-center gap-2 px-3 py-2">
-                    <h4 className="w-20 shrink-0 text-sm font-extrabold text-slate-800">🖼️ Visuals</h4>
+                    <h4 className="w-28 shrink-0 text-base font-extrabold text-slate-800">🖼️ Visuals</h4>
                     <select
-                      className={`${selectCls} w-40`}
+                      className={`${rowSelect} w-48`}
                       value={bulkKind}
                       onChange={(e) => setBulkKind(e.target.value)}
                       title="Visual type"
@@ -2948,14 +2951,14 @@ export default function VideoEditorPage() {
                       <option value="gif">🎞 GIF (AI)</option>
                       <option value="video">🎬 Video clip (AI)</option>
                     </select>
-                    <button onClick={applyKindToAll} className={secondaryBtn}>
+                    <button onClick={applyKindToAll} className={rowBtn}>
                       Set type for all
                     </button>
                     <span className="mx-1 h-6 w-px bg-gray-200" />
                     <button
                       onClick={fetchAllVisuals}
                       title="Fill missing visuals with free stock photos"
-                      className={secondaryBtn}
+                      className={rowBtn}
                     >
                       📸 Fetch stock photos
                     </button>
@@ -2963,12 +2966,12 @@ export default function VideoEditorPage() {
                       onClick={splitAllBeats}
                       disabled={splittingAll}
                       title={`Free: auto-split every scene into ~${segSeconds}s visual beats and save the prompts, so you can review them before generating. If beats are already saved, you'll be asked before overwriting them.`}
-                      className={secondaryBtn}
+                      className={rowBtn}
                     >
                       {splittingAll ? "Splitting…" : "▦ Split into beats"}
                     </button>
                     {estBulkImages > 0 && (
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
                         ≈ {estBulkImages} images · one every ~{segSeconds}s
                       </span>
                     )}

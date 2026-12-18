@@ -78,7 +78,7 @@ export function QuestionBankRow({
     <section className="space-y-2 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <h4
-          className="w-20 shrink-0 text-base font-extrabold text-slate-800"
+          className="w-28 shrink-0 text-base font-extrabold text-slate-800"
           title="A paid practice pack for this lesson: MCQs, short and long (board-exam) questions with a full answer key. Long-answer solutions are verified with SymPy. Sell the PDF on your store (Instamojo, Gumroad…) and link it from the video."
         >
           📝 Q-bank
@@ -122,7 +122,7 @@ export function QuestionBankRow({
         )}
       </div>
       {english && qbank?.issues && qbank.issues.length > 0 && (
-        <ul className="ml-[5.5rem] list-disc space-y-0.5 pl-4 text-sm text-rose-700">
+        <ul className="ml-[7.5rem] list-disc space-y-0.5 pl-4 text-sm text-rose-700">
           {qbank.issues.map((i) => (
             <li key={i.index}>
               Q{i.index + 1} ({i.q}): {i.msg}
@@ -131,7 +131,7 @@ export function QuestionBankRow({
         </ul>
       )}
       {english && qbank?.ready && (
-        <div className="flex flex-wrap items-center gap-2 sm:ml-[5.5rem]">
+        <div className="flex flex-wrap items-center gap-2 sm:ml-[7.5rem]">
           <input
             value={link}
             onChange={(e) => setLink(e.target.value)}

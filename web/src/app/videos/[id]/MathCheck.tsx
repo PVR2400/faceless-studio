@@ -126,7 +126,7 @@ export function MathCheckPanel({
     <section className="space-y-2 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <h4
-          className="w-20 shrink-0 text-base font-extrabold text-slate-800"
+          className="w-28 shrink-0 text-base font-extrabold text-slate-800"
           title="Every maths line is verified with SymPy: arithmetic, algebra identities, and that each solving step keeps the right answers. Lines it can't decide (geometry, inequalities, first lines) are 'not checkable', never marked wrong."
         >
           🧮 Maths
