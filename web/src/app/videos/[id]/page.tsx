@@ -1952,8 +1952,8 @@ export default function VideoEditorPage() {
             </p>
           </div>
           {video.final_url ? (
-            <>
-              <div>
+            <div className="flex flex-wrap items-start gap-6">
+              <div className="w-full max-w-2xl">
                 <div className="mb-2 flex max-w-2xl items-center justify-between">
                   <h3 className="font-medium">Final (16:9)</h3>
                   <button
@@ -2023,7 +2023,7 @@ export default function VideoEditorPage() {
                   </div>
                 </div>
               )}
-            </>
+            </div>
           ) : (
             <p className="text-gray-500">
               {busy
@@ -2062,27 +2062,38 @@ export default function VideoEditorPage() {
                   ⬇ Download all shots (.zip)
                 </a>
               )}
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-3 flex flex-wrap gap-3">
                 {socialManifest.parts.map((p) => (
-                  <div key={p.index} className="overflow-hidden rounded-lg border">
+                  <div key={p.index} className="w-36 overflow-hidden rounded-lg border bg-white shadow-sm">
                     <video
                       controls
                       preload="metadata"
                       src={absUrl(p.url)}
-                      className="w-full bg-black"
+                      className="aspect-[9/16] w-full bg-black object-cover"
                     />
-                    <div className="flex items-center justify-between p-2">
-                      <span className="text-sm font-bold">
+                    <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                      <span className="min-w-0 truncate text-xs font-bold" title={p.label}>
                         {p.label}{" "}
                         <span className="font-normal text-gray-400">· {fmtT(p.duration)}</span>
                       </span>
-                      <a
-                        href={absUrl(p.url)}
-                        download={`${p.label}.mp4`}
-                        className="rounded-md border px-2 py-1 text-sm hover:bg-gray-100"
-                      >
-                        ⬇ Download
-                      </a>
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setLightbox({ src: absUrl(p.url) || "", kind: "video", caption: p.label })}
+                          className="rounded px-1 py-0.5 text-xs hover:bg-gray-100"
+                          title="Large view"
+                        >
+                          🔍
+                        </button>
+                        <a
+                          href={absUrl(p.url)}
+                          download={`${p.label}.mp4`}
+                          className="rounded px-1 py-0.5 text-xs hover:bg-gray-100"
+                          title="Download"
+                        >
+                          ⬇
+                        </a>
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -2705,252 +2716,236 @@ export default function VideoEditorPage() {
                       </span>
                     ) : null}
                   </div>
-                  {scene.visual_url && (
-                    <div className="group relative mb-2 w-full max-w-xs">
-                      {scene.visual_type === "video" ? (
-                        <video
-                          controls
-                          muted
-                          src={absUrl(scene.visual_url)}
-                          className="aspect-video w-full rounded-xl bg-black object-cover shadow-sm"
-                        />
-                      ) : (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={absUrl(scene.visual_url)}
-                          alt={`Scene ${scene.order} visual`}
-                          onClick={() => setLightbox({ src: absUrl(scene.visual_url!) || "", kind: "image", caption: `Scene ${scene.order}` })}
-                          className="aspect-video w-full cursor-zoom-in rounded-xl object-cover shadow-sm"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLightbox({
-                            src: absUrl(scene.visual_url!) || "",
-                            kind: scene.visual_type === "video" ? "video" : "image",
-                            caption: `Scene ${scene.order}`,
-                          })
-                        }
-                        title="View large"
-                        className="absolute right-2 top-2 rounded-lg bg-black/60 px-2 py-1 text-xs font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
-                      >
-                        🔍 Zoom
-                      </button>
-                    </div>
-                  )}
-                  {scene.visual_url && (
-                    <div className="mb-3 flex flex-wrap items-center gap-2">
-                      {subCount(scene) > 1 && (
-                        <span
-                          className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-800"
-                          title="This scene cuts between multiple visuals while the narration plays"
-                        >
-                          ▦ {subCount(scene)} visuals in this scene (~{segSeconds}s each)
-                        </span>
-                      )}
-                      <button
-                        onClick={() =>
-                          setLightbox({
-                            src: absUrl(scene.visual_url) || "",
-                            kind: scene.visual_type || "image",
-                          })
-                        }
-                        className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                      >
-                        🔍 Zoom
-                      </button>
-                      <a
-                        href={absUrl(scene.visual_url)}
-                        download
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                      >
-                        ⬇ Download
-                      </a>
-                    </div>
-                  )}
-                  {subCount(scene) > 1 && (
-                    <div className="mb-3">
-                      <p className="mb-1 text-xs font-semibold text-gray-500">
-                        All {subCount(scene)} visuals in this scene — click any to zoom:
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {parseSubs(scene).map((sub, i) => {
-                          const subs = parseSubs(scene);
-                          const wOf = (x: (typeof subs)[number]) =>
-                            x.words ||
-                            (x.narration ? x.narration.trim().split(/\s+/).length : 0);
-                          const totalW = subs.reduce((a, x) => a + wOf(x), 0) || 1;
-                          const durEst =
-                            scene.audio_duration ||
-                            (scene.narration
-                              ? scene.narration.trim().split(/\s+/).length / 2.17
-                              : 0);
-                          const before = subs
-                            .slice(0, i)
-                            .reduce((a, x) => a + wOf(x), 0);
-                          const t0 = (durEst * before) / totalW;
-                          const t1 = t0 + (durEst * wOf(sub)) / totalW;
-                          const caption =
-                            `Beat ${i + 1} of ${subs.length} · ${fmtT(t0)}–${fmtT(t1)}` +
-                            (sub.prompt ? `\n${sub.prompt}` : "");
-                          return (
-                            <button
-                              key={i}
-                              onClick={() =>
-                                setLightbox({
-                                  src: absUrl(sub.url) || "",
-                                  kind: sub.type === "video" ? "video" : "image",
-                                  caption,
-                                })
-                              }
-                              className="text-left"
-                              title={caption}
-                            >
-                              {sub.type === "video" ? (
-                                <video
-                                  muted
-                                  preload="metadata"
-                                  src={absUrl(sub.url)}
-                                  className={`h-16 w-28 rounded object-cover ${i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300"}`}
-                                />
-                              ) : (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={absUrl(sub.url)}
-                                  alt=""
-                                  className={`h-16 w-28 rounded object-cover ${i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300"}`}
-                                />
-                              )}
-                              <span className="mt-0.5 block text-[10px] font-semibold text-gray-500">
-                                Beat {i + 1} · {fmtT(t0)}–{fmtT(t1)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                  <label className="mt-1 block text-xs font-bold uppercase tracking-wide text-slate-400">
+                  {/* 1 · Narration + voice */}
+                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">
                     🎙 Narration
                   </label>
                   <textarea
-                    className="w-full rounded-xl border border-gray-300 bg-slate-50/60 p-2.5 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                    rows={3}
+                    className="mt-1 w-full resize-y rounded-xl border border-gray-300 bg-slate-50/60 px-3 py-2 text-[15px] leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    rows={Math.max(
+                      2,
+                      Math.min(14, Math.ceil(d.narration.length / 110) + (d.narration.match(/\n/g) || []).length)
+                    )}
                     value={d.narration}
-                    onChange={(e) =>
-                      setDraft(scene, { narration: e.target.value })
-                    }
+                    onChange={(e) => setDraft(scene, { narration: e.target.value })}
                   />
-                  {scene.audio_url && (
-                    <audio
-                      controls
-                      src={absUrl(scene.audio_url)}
-                      className="mt-2 w-full"
-                    />
-                  )}
-                  <div className="mt-2 flex items-center gap-3">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs lg:flex-nowrap">
+                    {scene.audio_url ? (
+                      <audio
+                        controls
+                        src={absUrl(scene.audio_url)}
+                        className="h-8 w-full min-w-0 max-w-sm lg:w-80 lg:shrink-0"
+                      />
+                    ) : (
+                      <span className="rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-500">
+                        ○ No voice yet
+                      </span>
+                    )}
                     <button
                       onClick={() => revoiceScene(scene.id)}
-                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                      className="shrink-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                     >
-                      {scene.audio_url ? "Re-voice" : "Generate voice"}
+                      🎙 {scene.audio_url ? "Re-voice" : "Generate voice"}
                     </button>
-                      <select
-                        value={
-                          scene.tts_model && scene.voice_id
-                            ? `${scene.tts_model}|${scene.voice_id}`
-                            : ""
-                        }
-                        onChange={(e) => setSceneVoice(scene, e.target.value)}
-                        className="max-w-52 rounded-md border border-gray-300 p-1.5 text-sm"
-                        title="Voice for this scene only (multi-speaker)"
-                      >
-                        <option value="">🎙 Channel voice</option>
-                        {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
-                          <optgroup
-                            key={model}
-                            label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
-                          >
-                            {voicesForModel(model).map((v) => (
-                              <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
-                                {v.gender === "Female" ? "♀" : "♂"} {v.label}
-                                {v.recommended ? " ★" : ""}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
+                    <select
+                      value={
+                        scene.tts_model && scene.voice_id ? `${scene.tts_model}|${scene.voice_id}` : ""
+                      }
+                      onChange={(e) => setSceneVoice(scene, e.target.value)}
+                      className="min-w-0 max-w-56 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs"
+                      title="Voice for this scene only (multi-speaker)"
+                    >
+                      <option value="">Channel voice</option>
+                      {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
+                        <optgroup
+                          key={model}
+                          label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
+                        >
+                          {voicesForModel(model).map((v) => (
+                            <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
+                              {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                              {v.recommended ? " ★" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
                     {scene.audio_duration ? (
-                      <span className="text-sm text-gray-500">
-                        {scene.audio_duration.toFixed(1)}s
+                      <span className="shrink-0 font-semibold text-gray-500">
+                        ⏱ {scene.audio_duration.toFixed(1)}s
                       </span>
                     ) : null}
                   </div>
-                  <div className="mt-3 flex items-center gap-3">
-                    <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
-                      {scene.visual_url ? "Replace visual" : "Upload visual"}
-                      <input
-                        type="file"
-                        accept="image/*,video/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) uploadVisual(scene, f);
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                    <span className="text-sm text-gray-500">
-                      {uploadingId === scene.id
-                        ? "Uploading…"
-                        : "or drag & drop onto this card"}
-                    </span>
+
+                  {/* 2 · Visual prompt, then visuals */}
+                  <div className="mt-4 border-t border-gray-100 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                        🎨 Visual prompt (English)
+                      </label>
+                      <button
+                        onClick={() => copyPrompt(scene.id, d.visual_prompt)}
+                        className="rounded-md px-2 py-0.5 text-xs font-semibold text-slate-500 hover:bg-gray-100"
+                      >
+                        {copiedId === scene.id ? "Copied ✓" : "📋 Copy"}
+                      </button>
+                    </div>
+                    <textarea
+                      className="mt-1 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 text-sm leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                      rows={Math.max(2, Math.min(8, Math.ceil(d.visual_prompt.length / 140)))}
+                      value={d.visual_prompt}
+                      onChange={(e) => setDraft(scene, { visual_prompt: e.target.value })}
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <select
                         value={d.visual_kind}
                         onChange={(e) => setKind(scene, e.target.value)}
-                        className="rounded-md border border-gray-300 p-1.5 text-sm"
-                        title="Generation kind for this scene only"
+                        className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs"
+                        title="Visual type for this scene only"
                       >
                         <option value="image">🖼 Image</option>
                         <option value="gif">🎞 GIF</option>
                         <option value="video">🎬 Video</option>
                       </select>
-                    <button
-                      onClick={() => fetchSceneVisual(scene.id)}
-                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                    >
-                      Fetch photo
-                    </button>
-                    <button
-                      onClick={() => generateSceneVisual(scene.id)}
-                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                      title="Generate with AI — image/GIF ~₹0.25 (fal) or free-quota (gemini), video clip ~₹25-45 (fal)"
-                    >
-                      Generate AI
-                    </button>
+                      <button
+                        onClick={() => generateSceneVisual(scene.id)}
+                        className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-2.5 py-1.5 font-bold text-white shadow-sm hover:opacity-90"
+                        title="Generate with AI — image/GIF ~₹0.25 (fal) or free-quota (gemini), video clip ~₹25-45 (fal)"
+                      >
+                        ✨ Generate AI
+                      </button>
+                      <button
+                        onClick={() => fetchSceneVisual(scene.id)}
+                        className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      >
+                        📸 Fetch photo
+                      </button>
+                      <label className="cursor-pointer rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">
+                        ⬆ {scene.visual_url ? "Replace" : "Upload"}
+                        <input
+                          type="file"
+                          accept="image/*,video/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadVisual(scene, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {scene.visual_url && (
+                        <a
+                          href={absUrl(scene.visual_url)}
+                          download
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-gray-50"
+                        >
+                          ⬇ Download
+                        </a>
+                      )}
+                      <span className="text-gray-400">
+                        {uploadingId === scene.id ? "Uploading…" : "or drag & drop a file onto this card"}
+                      </span>
+                    </div>
+
+                    {scene.visual_url && (
+                      <div className="mt-3 flex flex-wrap items-start gap-4">
+                        <div className="group relative w-full max-w-xs shrink-0">
+                          {scene.visual_type === "video" ? (
+                            <video
+                              controls
+                              muted
+                              src={absUrl(scene.visual_url)}
+                              className="aspect-video w-full rounded-xl bg-black object-cover shadow-sm"
+                            />
+                          ) : (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={absUrl(scene.visual_url)}
+                              alt={`Scene ${scene.order} visual`}
+                              onClick={() =>
+                                setLightbox({ src: absUrl(scene.visual_url!) || "", kind: "image", caption: `Scene ${scene.order}` })
+                              }
+                              className="aspect-video w-full cursor-zoom-in rounded-xl object-cover shadow-sm"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightbox({
+                                src: absUrl(scene.visual_url!) || "",
+                                kind: scene.visual_type === "video" ? "video" : "image",
+                                caption: `Scene ${scene.order}`,
+                              })
+                            }
+                            title="View large"
+                            className="absolute right-2 top-2 rounded-lg bg-black/60 px-2 py-1 text-xs font-bold text-white opacity-80 shadow transition hover:bg-black/80 group-hover:opacity-100"
+                          >
+                            🔍 Zoom
+                          </button>
+                        </div>
+                        {subCount(scene) > 1 && (
+                          <div className="min-w-0 flex-1">
+                            <p className="mb-1.5 text-xs font-semibold text-indigo-800">
+                              ▦ {subCount(scene)} visuals in this scene (~{segSeconds}s each) — click to zoom
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {parseSubs(scene).map((sub, i) => {
+                                const subs = parseSubs(scene);
+                                const wOf = (x: (typeof subs)[number]) =>
+                                  x.words || (x.narration ? x.narration.trim().split(/\s+/).length : 0);
+                                const totalW = subs.reduce((a, x) => a + wOf(x), 0) || 1;
+                                const durEst =
+                                  scene.audio_duration ||
+                                  (scene.narration ? scene.narration.trim().split(/\s+/).length / 2.17 : 0);
+                                const before = subs.slice(0, i).reduce((a, x) => a + wOf(x), 0);
+                                const t0 = (durEst * before) / totalW;
+                                const t1 = t0 + (durEst * wOf(sub)) / totalW;
+                                const caption =
+                                  `Beat ${i + 1} of ${subs.length} · ${fmtT(t0)}–${fmtT(t1)}` +
+                                  (sub.prompt ? `\n${sub.prompt}` : "");
+                                const ring = i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300";
+                                return (
+                                  <button
+                                    key={i}
+                                    onClick={() =>
+                                      setLightbox({
+                                        src: absUrl(sub.url) || "",
+                                        kind: sub.type === "video" ? "video" : "image",
+                                        caption,
+                                      })
+                                    }
+                                    className="text-left"
+                                    title={caption}
+                                  >
+                                    {sub.type === "video" ? (
+                                      <video
+                                        muted
+                                        preload="metadata"
+                                        src={absUrl(sub.url)}
+                                        className={`aspect-video w-28 rounded-lg object-cover ${ring}`}
+                                      />
+                                    ) : (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={absUrl(sub.url)}
+                                        alt=""
+                                        className={`aspect-video w-28 rounded-lg object-cover ${ring}`}
+                                      />
+                                    )}
+                                    <span className="mt-0.5 block text-[10px] font-semibold text-gray-500">
+                                      Beat {i + 1} · {fmtT(t0)}–{fmtT(t1)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 flex items-start justify-between gap-2">
-                    <label className="block text-xs font-bold uppercase tracking-wide text-slate-400">
-                      🎨 Visual prompt (English)
-                    </label>
-                    <button
-                      onClick={() => copyPrompt(scene.id, d.visual_prompt)}
-                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-                    >
-                      {copiedId === scene.id ? "Copied ✓" : "Copy"}
-                    </button>
-                  </div>
-                  <textarea
-                    className="w-full rounded-md border border-gray-300 p-2"
-                    rows={2}
-                    value={d.visual_prompt}
-                    onChange={(e) =>
-                      setDraft(scene, { visual_prompt: e.target.value })
-                    }
-                  />
                   {estSceneVisuals(scene) > 1 && (
                     <div className="mt-2">
                       {!beatsOpen[scene.id] ? (
@@ -3070,14 +3065,13 @@ export default function VideoEditorPage() {
                       )}
                     </div>
                   )}
-                  <div className="mt-3 flex items-center gap-3">
-                    <label className="text-sm font-medium">Motion</label>
+                  {/* 3 · Motion, save, scene structure */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs">
+                    <label className="font-bold uppercase tracking-wide text-slate-400">Motion</label>
                     <select
-                      className="rounded-md border border-gray-300 p-2"
+                      className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs"
                       value={d.motion}
-                      onChange={(e) =>
-                        setDraft(scene, { motion: e.target.value })
-                      }
+                      onChange={(e) => setDraft(scene, { motion: e.target.value })}
                     >
                       {MOTION_OPTIONS.map((m) => (
                         <option key={m} value={m}>
@@ -3085,27 +3079,30 @@ export default function VideoEditorPage() {
                         </option>
                       ))}
                     </select>
-                    <Button onClick={() => saveScene(scene)}>Save scene</Button>
+                    <button
+                      onClick={() => saveScene(scene)}
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white hover:bg-slate-700"
+                      title="Save narration, visual prompt and motion"
+                    >
+                      💾 Save scene
+                    </button>
                     {savedSceneId === scene.id && (
-                      <span className="text-sm text-green-600">Saved ✓</span>
+                      <span className="font-semibold text-green-600">Saved ✓</span>
                     )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+                    <span className="ml-auto" />
                     <button
                       onClick={() => addSceneAfter(scene.id)}
-                      className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                      className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-gray-50"
+                      title="New scenes start blank — write narration, then voice + visual"
                     >
                       ➕ Add scene below
                     </button>
                     <button
                       onClick={() => removeScene(scene)}
-                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                      className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 font-semibold text-red-600 hover:bg-red-50"
                     >
-                      🗑 Remove scene
+                      🗑 Remove
                     </button>
-                    <span className="text-xs text-gray-400">
-                      New scenes start blank — write narration, then voice + visual.
-                    </span>
                   </div>
                 </div>
               );
