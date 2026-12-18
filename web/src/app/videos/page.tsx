@@ -173,7 +173,7 @@ export default function VideosPage() {
                   <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-gray-500 sm:table-cell">
                     {fmtDate(v.created_at)}
                   </td>
-                  <td className="truncate px-3 py-2 font-semibold text-slate-800" title={v.title || v.topic}>
+                  <td className="truncate px-3 py-2 text-base font-semibold text-slate-800" title={v.title || v.topic}>
                     {v.title || v.topic}
                   </td>
                   {!channelFilter && (

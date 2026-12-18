@@ -1296,6 +1296,12 @@ export default function VideoEditorPage() {
   const [renderBlock, setRenderBlock] = useState<string | null>(null);
   const fmtT = (sec: number) =>
     `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+  // Beat ranges as whole seconds that never share a second: 0:00–0:04, 0:05–0:09, 0:10–0:16.
+  const fmtRange = (t0: number, t1: number, last: boolean) => {
+    const s0 = Math.round(t0);
+    const s1 = last ? Math.max(s0, Math.round(t1)) : Math.max(s0, Math.round(t1) - 1);
+    return `${fmtT(s0)}–${fmtT(s1)}`;
+  };
 
   const planBeatsFE = (scene: Scene): VisualBeat[] => {
     const base =
@@ -3053,7 +3059,7 @@ export default function VideoEditorPage() {
                                 const t0 = (durEst * before) / totalW;
                                 const t1 = t0 + (durEst * wOf(sub)) / totalW;
                                 const caption =
-                                  `Beat ${i + 1} of ${subs.length} · ${fmtT(t0)}–${fmtT(t1)}` +
+                                  `Beat ${i + 1} of ${subs.length} · ${fmtRange(t0, t1, i === subs.length - 1)}` +
                                   (sub.prompt ? `\n${sub.prompt}` : "");
                                 const ring = i === 0 ? "ring-2 ring-indigo-500" : "ring-1 ring-gray-300";
                                 return (
@@ -3183,7 +3189,7 @@ export default function VideoEditorPage() {
                                       Beat {bi + 1}
                                     </label>
                                     <span className="shrink-0 text-gray-400">
-                                      {fmtT(t0)}–{fmtT(t1)}
+                                      {fmtRange(t0, t1, bi === beats.length - 1)}
                                     </span>
                                     {b.shot && <span className="truncate text-gray-400">· {b.shot}</span>}
                                   </div>
