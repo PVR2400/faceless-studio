@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Input } from "../../../components/ui";
@@ -22,6 +22,9 @@ type Channel = {
   language: string;
   visual_style_prompt?: string | null;
   style_image_desc?: string | null;
+  voice_id?: string | null;
+  tts_model?: string | null;
+  tts_pace?: number | null;
 };
 
 // Lesson class/subject choices per lesson language (index 4 = Class 10 default).
@@ -115,6 +118,10 @@ export default function NewVideoPage() {
   const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
   const [lTeacher, setLTeacher] = useState<TeacherKind>("female");
   const [lVoice, setLVoice] = useState(voiceKey(DEFAULT_TEACHER_VOICE.female));
+  // Teacher voice test: "" idle, "loading", "playing".
+  const [voiceTest, setVoiceTest] = useState<"" | "loading" | "playing">("");
+  const testAudio = useRef<HTMLAudioElement | null>(null);
+  const testCache = useRef(new Map<string, string>());
   const [topic, setTopic] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
@@ -191,6 +198,55 @@ export default function NewVideoPage() {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const stopVoiceTest = () => {
+    testAudio.current?.pause();
+    testAudio.current = null;
+    setVoiceTest("");
+  };
+
+  // Play a short sample of the chosen teacher voice (or the channel's voice).
+  const testTeacherVoice = async () => {
+    if (voiceTest) return stopVoiceTest();
+    const ch = channels.find((c) => String(c.id) === channelId);
+    const v = parseVoiceKey(lVoice);
+    const body = {
+      voice_id: v ? v.id : ch?.voice_id || null,
+      tts_model: v ? v.model : ch?.tts_model || null,
+      tts_pace: v ? 1.0 : ch?.tts_pace || 1.0,
+      language: lLang,
+      text:
+        lLang === "en-IN"
+          ? "Hello students! Today we will learn this chapter step by step. Watch the board carefully."
+          : null,
+    };
+    const key = JSON.stringify(body);
+    setError(null);
+    let src = testCache.current.get(key);
+    if (!src) {
+      setVoiceTest("loading");
+      try {
+        const res = await fetch(`${API}/channels/voice-preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: key,
+        });
+        if (!res.ok) throw new Error(await errText(res, `Voice test failed (${res.status})`));
+        const d = await res.json();
+        src = `data:${d.content_type || "audio/wav"};base64,${d.audio_base64}`;
+        testCache.current.set(key, src);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Voice test failed");
+        setVoiceTest("");
+        return;
+      }
+    }
+    const audio = new Audio(src);
+    testAudio.current = audio;
+    audio.onended = () => stopVoiceTest();
+    setVoiceTest("playing");
+    audio.play().catch(() => stopVoiceTest());
   };
 
   const errText = async (res: Response, fallback: string) => {
@@ -491,51 +547,68 @@ export default function NewVideoPage() {
                 </div>
               </div>
               <div>
-                <label className={lbl}>Animated teacher</label>
-                <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
-                  {(
-                    [
-                      ["female", "👩‍🏫 Teacher (madam)"],
-                      ["male", "👨‍🏫 Teacher (sir)"],
-                      ["none", "No teacher"],
-                    ] as const
-                  ).map(([v, label]) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => {
-                        setLTeacher(v);
-                        if (!voiceFitsTeacher(parseVoiceKey(lVoice), v)) setLVoice(voiceKey(DEFAULT_TEACHER_VOICE[v]));
-                      }}
-                      className={segBtn(lTeacher === v)}
-                      title="A cartoon teacher stands in the corner and talks along with the voice (lip-sync + blinks)"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
                 <label
                   className={lbl}
-                  title="Every scene is spoken in this voice. Madam lists female voices, Sir male ones. Change it later in the editor's Teacher row."
+                  title="A cartoon teacher stands in the corner and talks along with the voice. Every scene is spoken in the chosen voice — Madam lists female voices, Sir male ones. Change both later in the editor's Teacher row."
                 >
-                  Teacher voice
+                  Animated teacher · voice
                 </label>
-                <select className={field.replace("text-sm", "text-base")} value={lVoice} onChange={(e) => setLVoice(e.target.value)}>
-                  <option value="">Channel default voice</option>
-                  {teacherVoiceGroups(lTeacher).map((g) => (
-                    <optgroup key={g.model} label={g.label}>
-                      {g.voices.map((v) => (
-                        <option key={v.id} value={`${g.model}|${v.id}`}>
-                          {v.gender === "Female" ? "♀" : "♂"} {v.label}
-                          {v.recommended ? " ★" : ""}
-                          {v.tag ? ` — ${v.tag}` : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-[18rem] flex-1 gap-1 rounded-xl bg-slate-100 p-1">
+                    {(
+                      [
+                        ["female", "👩‍🏫 Madam"],
+                        ["male", "👨‍🏫 Sir"],
+                        ["none", "No teacher"],
+                      ] as const
+                    ).map(([v, label]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => {
+                          setLTeacher(v);
+                          if (!voiceFitsTeacher(parseVoiceKey(lVoice), v)) {
+                            stopVoiceTest();
+                            setLVoice(voiceKey(DEFAULT_TEACHER_VOICE[v]));
+                          }
+                        }}
+                        className={segBtn(lTeacher === v)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    className="w-48 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                    value={lVoice}
+                    onChange={(e) => {
+                      stopVoiceTest();
+                      setLVoice(e.target.value);
+                    }}
+                    title="Teacher voice for every scene"
+                  >
+                    <option value="">🎙 Channel voice</option>
+                    {teacherVoiceGroups(lTeacher).map((g) => (
+                      <optgroup key={g.model} label={g.label}>
+                        {g.voices.map((v) => (
+                          <option key={v.id} value={`${g.model}|${v.id}`}>
+                            {v.gender === "Female" ? "♀" : "♂"} {v.label}
+                            {v.recommended ? " ★" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={testTeacherVoice}
+                    disabled={voiceTest === "loading"}
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-60"
+                    title="Hear a short sample of this voice"
+                  >
+                    {voiceTest === "loading" ? "Generating…" : voiceTest === "playing" ? "⏹ Stop" : "🔊 Test"}
+                  </button>
+                </div>
               </div>
               {lLang === "en-IN" && lSyllabus === "cbse" && cbseChapters(lClass, lSubject).length > 0 && (
                 <div>
