@@ -119,6 +119,22 @@ const CHANNEL_GRADIENTS = [
   "from-emerald-500 to-teal-500",
 ];
 
+// Compact layout tokens
+const ROW_GRID =
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[1.75rem_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:grid-cols-[1.75rem_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]";
+const CARD = "space-y-2 rounded-xl border border-gray-100 bg-white p-3 shadow-sm";
+const CARD_H = "text-sm font-extrabold text-slate-800";
+const SEL =
+  "rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
+const TA =
+  "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
+const BTN =
+  "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
+const BTN_PRIMARY =
+  "rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50";
+const BTN_DANGER =
+  "rounded-lg border border-red-300 px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50";
+
 export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -541,10 +557,10 @@ export default function ChannelsPage() {
 
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto w-full max-w-6xl p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
             Your Channels
           </h1>
           <p className="text-sm text-gray-500">
@@ -554,15 +570,15 @@ export default function ChannelsPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/channels/clone"
-            className="rounded-xl border px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-gray-50"
+            className="rounded-xl border bg-white px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-gray-50"
           >
             🔗 Clone from YouTube
           </Link>
           <Link
             href="/channels/new"
-            className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90"
+            className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
           >
-            ➕ Create New Channel
+            ➕ New Channel
           </Link>
         </div>
       </div>
@@ -583,55 +599,71 @@ export default function ChannelsPage() {
           </Link>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-          <div className="grid min-w-[900px] grid-cols-[3rem_7rem_minmax(220px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 border-b bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">
-            <span>S.No</span>
-            <span>Date</span>
-            <span>Channel Name</span>
-            <span>Voice</span>
-            <span>Model · Pace</span>
-            <span>Music</span>
-            <span>Watermark</span>
+        <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <div className={`${ROW_GRID} border-b bg-slate-50 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-gray-400`}>
+            <span>#</span>
+            <span>Channel</span>
+            <span className="hidden lg:block">Voice</span>
+            <span className="hidden md:block">Music · Watermark</span>
             <span className="text-right">Actions</span>
           </div>
           {channels.map((ch, i) => (
-            <div key={ch.id} className="border-b border-gray-50 last:border-b-0">
-              <div className="grid min-w-[900px] grid-cols-[3rem_7rem_minmax(220px,1.7fr)_auto_auto_auto_auto_auto] items-center gap-3 px-5 py-3.5 transition hover:bg-indigo-50/40">
-                <span className="font-semibold text-slate-400">{i + 1}</span>
-                <span className="whitespace-nowrap text-sm text-gray-500">{fmtDate(ch.created_at)}</span>
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-base font-extrabold text-white shadow-md ${CHANNEL_GRADIENTS[i % CHANNEL_GRADIENTS.length]}`}>
+            <div key={ch.id} className="border-b border-gray-100 last:border-b-0">
+              <div
+                className={`${ROW_GRID} px-4 py-2 transition hover:bg-indigo-50/40 ${
+                  editingId === ch.id ? "bg-indigo-50/60" : ""
+                }`}
+              >
+                <span className="text-xs font-semibold text-slate-400">{i + 1}</span>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-extrabold text-white shadow-sm ${CHANNEL_GRADIENTS[i % CHANNEL_GRADIENTS.length]}`}
+                  >
                     {ch.name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-extrabold leading-tight tracking-tight text-slate-900" title={ch.name}>
+                    <h3 className="truncate text-sm font-extrabold leading-tight text-slate-900" title={ch.name}>
                       {ch.name}
                     </h3>
-                    <p className="truncate text-xs text-gray-400">
-                      {ch.language} · {ch.tts_provider}
+                    <p className="truncate text-[11px] text-gray-400">
+                      {ch.language} · {ch.tts_provider} · {fmtDate(ch.created_at)}
                     </p>
                   </div>
                 </div>
-                <span className="w-fit whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                  🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}
+                <span
+                  className="hidden min-w-0 truncate text-xs font-semibold text-indigo-700 lg:block"
+                  title={`${ch.tts_model || "bulbul:v3"} · ${ch.tts_pace || 1.0}×`}
+                >
+                  🎙 {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)}{" "}
+                  <span className="font-normal text-gray-400">
+                    · {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
+                  </span>
                 </span>
-                <span className="w-fit whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                  {ch.tts_model || "bulbul:v3"} · {ch.tts_pace || 1.0}×
-                </span>
-                <span className={`w-fit whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${ch.music_url ? "bg-fuchsia-50 text-fuchsia-700" : "bg-gray-50 text-gray-400"}`}>
-                  🎵 {ch.music_url ? "Music set" : "No music"}
-                </span>
-                <span className="w-fit whitespace-nowrap rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700">
-                  💧 {ch.watermark_text ? `${ch.watermark_text} (${ch.watermark_type || "static"})` : "—"}
-                </span>
-                <span className="flex shrink-0 items-center gap-2 justify-self-end">
-                  <button
-                    onClick={() =>
-                      editingId === ch.id ? setEditingId(null) : startEdit(ch)
-                    }
-                    className="rounded-lg border px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                <span className="hidden min-w-0 items-center gap-1.5 md:flex">
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      ch.music_url ? "bg-fuchsia-50 text-fuchsia-700" : "bg-gray-50 text-gray-400"
+                    }`}
                   >
-                    {editingId === ch.id ? "Close" : "✏️ Edit"}
+                    🎵 {ch.music_url ? "Music" : "No music"}
+                  </span>
+                  <span
+                    className="min-w-0 truncate rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-700"
+                    title={ch.watermark_text ? `${ch.watermark_text} (${ch.watermark_type || "static"})` : "No watermark"}
+                  >
+                    💧 {ch.watermark_text || "—"}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center justify-end gap-1.5">
+                  <button
+                    onClick={() => (editingId === ch.id ? setEditingId(null) : startEdit(ch))}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                      editingId === ch.id
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "text-slate-600 hover:bg-slate-900 hover:text-white"
+                    }`}
+                  >
+                    {editingId === ch.id ? "✕ Close" : "✏️ Edit"}
                   </button>
                   <Link
                     href={`/videos?channel_id=${ch.id}`}
@@ -641,490 +673,452 @@ export default function ChannelsPage() {
                   </Link>
                   <Link
                     href={`/videos/new?channel_id=${ch.id}`}
-                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700"
+                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-slate-700"
                   >
-                    + New video
+                    + New
                   </Link>
                 </span>
               </div>
+
               {editingId === ch.id && (
-                <div className="space-y-3 border-t border-gray-100 bg-slate-50/70 px-5 py-4">
-              {profileDrafts[ch.id] && (
-                <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
-                  <Input
-                    value={profileDrafts[ch.id].name}
-                    onChange={(e) =>
-                      setProfileDrafts((prev) => ({
-                        ...prev,
-                        [ch.id]: { ...prev[ch.id], name: e.target.value },
-                      }))
-                    }
-                    placeholder="Channel name"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <select
-                      className="rounded-md border border-gray-300 p-2"
-                      value={profileDrafts[ch.id].language}
-                      onChange={(e) =>
-                        setProfileDrafts((prev) => ({
-                          ...prev,
-                          [ch.id]: { ...prev[ch.id], language: e.target.value },
-                        }))
-                      }
-                    >
-                      <option value="te-IN">Telugu (te-IN)</option>
-                      <option value="en-IN">English — India (en-IN)</option>
-                      <option value="en-US">English — US (en-US)</option>
-                    </select>
-                    <select
-                      className="rounded-md border border-gray-300 p-2"
-                      value={profileDrafts[ch.id].tts_provider}
-                      onChange={(e) =>
-                        setProfileDrafts((prev) => ({
-                          ...prev,
-                          [ch.id]: { ...prev[ch.id], tts_provider: e.target.value },
-                        }))
-                      }
-                    >
-                      <option value="sarvam">Sarvam</option>
-                      <option value="elevenlabs">ElevenLabs (later)</option>
-                    </select>
+                <div className="grid gap-3 border-t border-gray-100 bg-slate-50/70 p-3 lg:grid-cols-2">
+                  {/* ── Left column ── */}
+                  <div className="space-y-3">
+                    {/* Profile */}
+                    {profileDrafts[ch.id] && (
+                      <section className={CARD}>
+                        <h4 className={CARD_H}>📺 Profile</h4>
+                        <Input
+                          value={profileDrafts[ch.id].name}
+                          onChange={(e) =>
+                            setProfileDrafts((prev) => ({
+                              ...prev,
+                              [ch.id]: { ...prev[ch.id], name: e.target.value },
+                            }))
+                          }
+                          placeholder="Channel name"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            className={SEL}
+                            value={profileDrafts[ch.id].language}
+                            onChange={(e) =>
+                              setProfileDrafts((prev) => ({
+                                ...prev,
+                                [ch.id]: { ...prev[ch.id], language: e.target.value },
+                              }))
+                            }
+                          >
+                            <option value="te-IN">Telugu (te-IN)</option>
+                            <option value="en-IN">English — India (en-IN)</option>
+                            <option value="en-US">English — US (en-US)</option>
+                          </select>
+                          <select
+                            className={SEL}
+                            value={profileDrafts[ch.id].tts_provider}
+                            onChange={(e) =>
+                              setProfileDrafts((prev) => ({
+                                ...prev,
+                                [ch.id]: { ...prev[ch.id], tts_provider: e.target.value },
+                              }))
+                            }
+                          >
+                            <option value="sarvam">Sarvam</option>
+                            <option value="elevenlabs">ElevenLabs (later)</option>
+                          </select>
+                        </div>
+                        <textarea
+                          className={TA}
+                          rows={3}
+                          value={profileDrafts[ch.id].style_prompt}
+                          onChange={(e) =>
+                            setProfileDrafts((prev) => ({
+                              ...prev,
+                              [ch.id]: { ...prev[ch.id], style_prompt: e.target.value },
+                            }))
+                          }
+                          placeholder="Style prompt — tone, audience, format rules…"
+                        />
+                        <button onClick={() => saveProfile(ch)} className={BTN_PRIMARY}>
+                          💾 Save profile
+                        </button>
+                      </section>
+                    )}
+
+                    {/* Voice */}
+                    {ch.tts_provider === "sarvam" && (
+                      <section className={CARD}>
+                        <h4 className={CARD_H}>🎙️ Voice</h4>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            className={SEL}
+                            value={cardModel(ch)}
+                            onChange={(e) => {
+                              setModelDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }));
+                              setVoiceDrafts((prev) => ({ ...prev, [ch.id]: "" }));
+                            }}
+                            title="Voice model"
+                          >
+                            {TTS_MODELS.map((m) => (
+                              <option key={m.value} value={m.value}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            className={SEL}
+                            value={String(cardPace(ch))}
+                            onChange={(e) =>
+                              setPaceDrafts((prev) => ({ ...prev, [ch.id]: Number(e.target.value) }))
+                            }
+                            title="Speaking pace"
+                          >
+                            {PACE_PRESETS.map((p) => (
+                              <option key={p.value} value={p.value}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="min-w-52 flex-1">
+                            <VoiceSelect
+                              model={cardModel(ch)}
+                              value={cardVoice(ch)}
+                              onChange={(v) => setVoiceDrafts((prev) => ({ ...prev, [ch.id]: v }))}
+                            />
+                          </div>
+                          <button
+                            onClick={() =>
+                              previewVoice(`ch-${ch.id}`, {
+                                voice_id: cardVoice(ch),
+                                tts_model: cardModel(ch),
+                                tts_pace: cardPace(ch),
+                                language: ch.language,
+                              })
+                            }
+                            className={BTN}
+                          >
+                            {previewingKey === `ch-${ch.id}` ? "Playing…" : "🔊 Preview"}
+                          </button>
+                          <button onClick={() => saveVoice(ch)} className={BTN_PRIMARY}>
+                            💾 Save
+                          </button>
+                        </div>
+                      </section>
+                    )}
+
+                    {/* Music */}
+                    <section className={CARD}>
+                      <h4
+                        className={CARD_H}
+                        title="Looped + ducked under narration in every generated video of this channel. One short tune is enough — it repeats automatically."
+                      >
+                        🎵 Background music
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ch.music_url ? (
+                          <audio controls src={absUrl(ch.music_url)} className="h-8 min-w-0 flex-1" />
+                        ) : (
+                          <span className="flex-1 text-xs text-gray-500">None — videos are voice-only.</span>
+                        )}
+                        <label className={`${BTN} cursor-pointer`}>
+                          ⬆ {ch.music_url ? "Replace" : "Upload"}
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) uploadChannelMusic(ch, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {ch.music_url && (
+                          <button onClick={() => removeChannelMusic(ch)} className={BTN_DANGER} title="Remove music">
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                          placeholder="Mood — e.g. calm documentary piano"
+                          value={musicQueryDrafts[ch.id] || ""}
+                          onChange={(e) =>
+                            setMusicQueryDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          onClick={() => fetchChannelMusic(ch)}
+                          disabled={busyKey === `music-${ch.id}`}
+                          className={BTN}
+                        >
+                          {busyKey === `music-${ch.id}` ? "Fetching…" : "Fetch"}
+                        </button>
+                        <button
+                          onClick={() => setPickerOpenFor((prev) => (prev === ch.id ? null : ch.id))}
+                          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          {pickerOpenFor === ch.id ? "Close library" : "📚 Library / Generate"}
+                        </button>
+                      </div>
+                      {pickerOpenFor === ch.id && (
+                        <MusicPicker
+                          onUseUrl={(url) => useMusicUrl(ch, url)}
+                          onGenerate={(mood, secs) => generateMusic(ch, mood, secs)}
+                        />
+                      )}
+                    </section>
+
+                    {/* Watermark */}
+                    <section className={CARD}>
+                      <h4
+                        className={CARD_H}
+                        title="White bold text at the bottom of every generated video — fixed or drifting. Stripping crops the bottom of source visuals to remove provider watermarks."
+                      >
+                        💧 Watermark
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          className="min-w-36 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                          placeholder="@YourChannel"
+                          value={wmOf(ch).text}
+                          onChange={(e) =>
+                            setWmDrafts((prev) => ({ ...prev, [ch.id]: { ...wmOf(ch), text: e.target.value } }))
+                          }
+                        />
+                        <select
+                          className={SEL}
+                          value={wmOf(ch).type}
+                          onChange={(e) =>
+                            setWmDrafts((prev) => ({ ...prev, [ch.id]: { ...wmOf(ch), type: e.target.value } }))
+                          }
+                          title="Watermark style"
+                        >
+                          <option value="">Off</option>
+                          <option value="static">Static</option>
+                          <option value="motion">Drifting</option>
+                        </select>
+                        <select
+                          className={SEL}
+                          value={wmOf(ch).strip}
+                          onChange={(e) =>
+                            setWmDrafts((prev) => ({ ...prev, [ch.id]: { ...wmOf(ch), strip: e.target.value } }))
+                          }
+                          title="Crop this much off the bottom of every visual when generating to strip provider watermarks"
+                        >
+                          <option value="">No strip</option>
+                          <option value="0.08">Strip 8%</option>
+                          <option value="0.12">Strip 12%</option>
+                          <option value="0.15">Strip 15%</option>
+                        </select>
+                        <button onClick={() => saveWatermark(ch)} className={BTN_PRIMARY}>
+                          💾 Save
+                        </button>
+                      </div>
+                    </section>
                   </div>
-                  <textarea
-                    className="w-full rounded-md border border-gray-300 p-2"
-                    rows={3}
-                    value={profileDrafts[ch.id].style_prompt}
-                    onChange={(e) =>
-                      setProfileDrafts((prev) => ({
-                        ...prev,
-                        [ch.id]: { ...prev[ch.id], style_prompt: e.target.value },
-                      }))
-                    }
-                    placeholder="Style prompt — tone, audience, format rules…"
-                  />
-                  <button
-                    onClick={() => saveProfile(ch)}
-                    className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700"
-                  >
-                    Save profile
-                  </button>
-                </div>
-              )}
-              <p className="mt-1 text-sm text-gray-500">
-                Voice: {voiceLabel(ch.tts_model || "bulbul:v3", ch.voice_id)} ·{" "}
-                {ch.tts_model || "bulbul:v3"} · pace {ch.tts_pace || 1.0}×
-              </p>
-              {ch.style_prompt && (
-                <p className="mt-1 text-sm text-gray-500">{ch.style_prompt}</p>
-              )}
-              <div className="mt-3 rounded-md border bg-gray-50 p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">🎵 Background music:</span>
-                  {ch.music_url ? (
-                    <audio controls src={absUrl(ch.music_url)} className="h-8 max-w-xs" />
-                  ) : (
-                    <span className="text-sm text-gray-500">
-                      none (videos generated voice-only)
-                    </span>
-                  )}
-                  <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
-                    {ch.music_url ? "Replace" : "Upload"}
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) uploadChannelMusic(ch, f);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {ch.music_url && (
-                    <button
-                      onClick={() => removeChannelMusic(ch)}
-                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-                <p className="mt-1 text-xs text-gray-400">
-                  Looped + ducked under narration in every generated video of this channel.
-                  One short tune is enough — it repeats automatically.
-                </p>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <input
-                  className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                  placeholder="🎵 Mood for music fetch — e.g. calm documentary piano"
-                  value={musicQueryDrafts[ch.id] || ""}
-                  onChange={(e) =>
-                    setMusicQueryDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
-                  }
-                />
-                <button
-                  onClick={() => fetchChannelMusic(ch)}
-                  disabled={busyKey === `music-${ch.id}`}
-                  className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
-                >
-                  {busyKey === `music-${ch.id}` ? "Fetching…" : "Fetch music track"}
-                </button>
-                <button
-                  onClick={() =>
-                    setPickerOpenFor((prev) => (prev === ch.id ? null : ch.id))
-                  }
-                  className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
-                >
-                  {pickerOpenFor === ch.id ? "Close music library" : "🎵 Browse free tracks / Generate"}
-                </button>
-              </div>
-              {pickerOpenFor === ch.id && (
-                <MusicPicker
-                  onUseUrl={(url) => useMusicUrl(ch, url)}
-                  onGenerate={(mood, secs) => generateMusic(ch, mood, secs)}
-                />
-              )}
 
-              <div className="mt-3 rounded-md border bg-gray-50 p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">💧 Watermark:</span>
-                  <input
-                    className="min-w-40 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                    placeholder="@YourChannel"
-                    value={wmOf(ch).text}
-                    onChange={(e) =>
-                      setWmDrafts((prev) => ({
-                        ...prev,
-                        [ch.id]: { ...wmOf(ch), text: e.target.value },
-                      }))
-                    }
-                  />
-                  <select
-                    className="rounded-lg border border-gray-300 p-2 text-sm"
-                    value={wmOf(ch).type}
-                    onChange={(e) =>
-                      setWmDrafts((prev) => ({
-                        ...prev,
-                        [ch.id]: { ...wmOf(ch), type: e.target.value },
-                      }))
-                    }
-                  >
-                    <option value="">Off</option>
-                    <option value="static">Static (fixed)</option>
-                    <option value="motion">Motion (drifting)</option>
-                  </select>
-                  <select
-                    className="rounded-lg border border-gray-300 p-2 text-sm"
-                    value={wmOf(ch).strip}
-                    onChange={(e) =>
-                      setWmDrafts((prev) => ({
-                        ...prev,
-                        [ch.id]: { ...wmOf(ch), strip: e.target.value },
-                      }))
-                    }
-                    title="Crop this much off the bottom of every visual when generating to strip provider watermarks"
-                  >
-                    <option value="">No stripping</option>
-                    <option value="0.08">Strip bottom 8%</option>
-                    <option value="0.12">Strip bottom 12%</option>
-                    <option value="0.15">Strip bottom 15%</option>
-                  </select>
-                  <button
-                    onClick={() => saveWatermark(ch)}
-                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                  >
-                    Save watermark
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-gray-400">
-                  White bold text at the bottom of every generated video — recognizable, hard to crop out.
-                  Pick ONE style: fixed, or drifting along the bottom edge.
-                  Stripping crops the bottom of source visuals when generating (removes provider watermarks there).
-                </p>
-              </div>
-
-              <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
-                <p className="text-sm font-medium">
-                  🎬 Intro & subscribe notes{" "}
-                  <span className="font-normal text-gray-400">
-                    (spoken verbatim in every video: start · middle · end)
-                  </span>
-                </p>
-                {(
-                  [
-                    ["intro", "Introduction (video start)"],
-                    ["mid", "Subscribe reminder (middle)"],
-                    ["end", "Subscribe note (end)"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key}>
-                    <label className="mb-1 block text-xs font-semibold text-gray-500">
-                      {label}
-                    </label>
-                    <textarea
-                      className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-                      rows={2}
-                      placeholder={
-                        key === "intro"
-                          ? "e.g. నమస్కారం, మీరు చూస్తున్నారు StoryTelling…"
-                          : key === "mid"
-                            ? "e.g. ఇలాంటి మరిన్ని కథలు కావాలంటే Subscribe చేయండి…"
-                            : "e.g. మళ్ళీ కలుద్దాం తదుపరి వీడియోలో. జై హింద్!"
-                      }
-                      value={ctaOf(ch)[key]}
-                      onChange={(e) =>
-                        setCtaDrafts((prev) => ({
-                          ...prev,
-                          [ch.id]: { ...ctaOf(ch), [key]: e.target.value },
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => generateCta(ch)}
-                    disabled={busyKey === `cta-${ch.id}`}
-                    title="Draft intro + subscribe lines with Claude AI from this channel's name/style — review them here, then Save"
-                    className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-                  >
-                    {busyKey === `cta-${ch.id}` ? "Generating with AI…" : "✨ Generate with AI"}
-                  </button>
-                  <button
-                    onClick={() => saveCta(ch)}
-                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                  >
-                    Save intro/subscribe notes
-                  </button>
-                  <span className="text-xs text-gray-400">
-                    Auto-added to every new video on this channel (Automated + Manual).
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-3 space-y-2 rounded-md border bg-gray-50 p-3">
-                <p className="text-sm font-medium">
-                  📢 On-screen ads{" "}
-                  <span className="font-normal text-gray-400">
-                    (default rotation for renders — each ad plays its slot, then loops)
-                  </span>
-                </p>
-                <OverlayPlaylistEditor
-                  items={plOf(ch)}
-                  onChange={(items) =>
-                    setPlDrafts((prev) => ({ ...prev, [ch.id]: items }))
-                  }
-                  onUploadImage={(file) => uploadChannelOverlay(ch, file)}
-                />
-                <button
-                  onClick={() => saveOverlayPlaylist(ch)}
-                  className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                >
-                  Save overlay playlist
-                </button>
-              </div>
-
-              <div className="mt-3 space-y-3 rounded-md border bg-gray-50 p-3">
-                <p className="text-sm font-medium">
-                  🎨 Style reference{" "}
-                  <span className="font-normal text-gray-400">
-                    (new scripts will match this look — for generated images, set the Visual style lock below)
-                  </span>
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {ch.style_image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={absUrl(ch.style_image_url)}
-                      alt="Style reference"
-                      className="h-20 rounded-lg object-cover"
-                    />
-                  )}
-                  {ch.style_image_desc && (
-                    <p className="max-w-md text-xs text-gray-500">{ch.style_image_desc}</p>
-                  )}
-                  <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
-                    {busyKey === `styleimg-${ch.id}`
-                      ? "Analyzing…"
-                      : ch.style_image_url
-                        ? "Replace style image"
-                        : "Upload style image"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) uploadStyleImage(ch, f);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {ch.style_image_url && (
-                    <button
-                      onClick={() => removeStyleImage(ch)}
-                      className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-                <textarea
-                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-                  rows={4}
-                  placeholder="Paste a reference video's transcript here (YouTube → ⋯ → Open transcript → copy) — structure, pacing and hook style will be matched, content will not be copied."
-                  value={transcriptDrafts[ch.id] ?? ch.style_transcript ?? ""}
-                  onChange={(e) =>
-                    setTranscriptDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
-                  }
-                />
-                <p className="text-sm font-medium">
-                  🎬 Visual style lock{" "}
-                  <span className="font-normal text-gray-400">
-                    (appended to EVERY AI image prompt on this channel — same look in all scenes)
-                  </span>
-                </p>
-                <textarea
-                  className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-                  rows={3}
-                  placeholder="Grade/mood ONLY, never people or objects — e.g. sepia-toned photorealistic historical reenactment, muted earthy palette, soft dawn light, 35mm film grain. Leave empty for the clean documentary default."
-                  value={visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? ""}
-                  onChange={(e) =>
-                    setVisualStyleDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
-                  }
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => saveVisualStyle(ch)}
-                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                  >
-                    Save visual style
-                  </button>
-                  <label className="text-sm text-gray-500">New visual every:</label>
-                  <select
-                    className="rounded-md border border-gray-300 p-1.5 text-sm"
-                    value={String(visualSegDrafts[ch.id] ?? ch.visual_segment_seconds ?? 5)}
-                    onChange={(e) =>
-                      setVisualSegDrafts((prev) => ({ ...prev, [ch.id]: Number(e.target.value) }))
-                    }
-                    title="Long scenes get multiple images, cut every few seconds. More images = more AI cost (Gemini ≈ ₹3.3/image)."
-                  >
-                    <option value={3}>3 sec (fast cuts, highest cost)</option>
-                    <option value={4}>4 sec</option>
-                    <option value={5}>5 sec (recommended)</option>
-                    <option value={6}>6 sec</option>
-                    <option value={8}>8 sec (cheaper)</option>
-                    <option value={10}>10 sec (cheapest)</option>
-                  </select>
-                  <span className="text-xs text-gray-400">
-                    Every prompt also carries the video title as a topic anchor, so each scene stays strictly tied to the subject.
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => saveTranscript(ch)}
-                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100"
-                  >
-                    Save transcript
-                  </button>
-                  {(ch.style_transcript || transcriptDrafts[ch.id]) && (
-                    <button
-                      onClick={() => removeTranscript(ch)}
-                      className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  )}
-                  <span className="text-xs text-gray-400">
-                    {(transcriptDrafts[ch.id] ?? ch.style_transcript ?? "").length} chars
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    className="min-w-52 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                    placeholder="Or paste a YouTube video URL to fetch its transcript…"
-                    value={ytUrlDrafts[ch.id] || ""}
-                    onChange={(e) =>
-                      setYtUrlDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
-                    }
-                  />
-                  <button
-                    onClick={() => fetchTranscriptFromUrl(ch)}
-                    disabled={busyKey === `yt-${ch.id}`}
-                    className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
-                  >
-                    {busyKey === `yt-${ch.id}` ? "Fetching…" : "Fetch from YouTube"}
-                  </button>
-                </div>
-              </div>
-
-              {ch.tts_provider === "sarvam" && (
-                <div className="mt-3 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-sm text-gray-500">Model:</label>
-                    <select
-                      className="rounded-md border border-gray-300 p-2"
-                      value={cardModel(ch)}
-                      onChange={(e) => {
-                        setModelDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }));
-                        setVoiceDrafts((prev) => ({ ...prev, [ch.id]: "" }));
-                      }}
-                    >
-                      {TTS_MODELS.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
+                  {/* ── Right column ── */}
+                  <div className="space-y-3">
+                    {/* Intro & subscribe */}
+                    <section className={CARD}>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4
+                          className={CARD_H}
+                          title="Spoken verbatim in every new video on this channel (Automated + Manual): start · middle · end"
+                        >
+                          🎬 Intro &amp; subscribe notes
+                        </h4>
+                        <button
+                          onClick={() => generateCta(ch)}
+                          disabled={busyKey === `cta-${ch.id}`}
+                          title="Draft intro + subscribe lines with Claude AI from this channel's name/style — review them here, then Save"
+                          className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                        >
+                          {busyKey === `cta-${ch.id}` ? "Generating…" : "✨ Generate with AI"}
+                        </button>
+                      </div>
+                      {(
+                        [
+                          ["intro", "Start"],
+                          ["mid", "Middle"],
+                          ["end", "End"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <div key={key} className="flex items-start gap-2">
+                          <label className="w-14 shrink-0 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                            {label}
+                          </label>
+                          <textarea
+                            className={TA}
+                            rows={2}
+                            placeholder={
+                              key === "intro"
+                                ? "e.g. నమస్కారం, మీరు చూస్తున్నారు StoryTelling…"
+                                : key === "mid"
+                                  ? "e.g. ఇలాంటి మరిన్ని కథలు కావాలంటే Subscribe చేయండి…"
+                                  : "e.g. మళ్ళీ కలుద్దాం తదుపరి వీడియోలో. జై హింద్!"
+                            }
+                            value={ctaOf(ch)[key]}
+                            onChange={(e) =>
+                              setCtaDrafts((prev) => ({
+                                ...prev,
+                                [ch.id]: { ...ctaOf(ch), [key]: e.target.value },
+                              }))
+                            }
+                          />
+                        </div>
                       ))}
-                    </select>
-                    <label className="text-sm text-gray-500">Pace:</label>
-                    <select
-                      className="rounded-md border border-gray-300 p-2"
-                      value={String(cardPace(ch))}
-                      onChange={(e) =>
-                        setPaceDrafts((prev) => ({ ...prev, [ch.id]: Number(e.target.value) }))
-                      }
-                    >
-                      {PACE_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-sm text-gray-500">Voice:</label>
-                    <div className="min-w-56 flex-1">
-                      <VoiceSelect
-                        model={cardModel(ch)}
-                        value={cardVoice(ch)}
-                        onChange={(v) =>
-                          setVoiceDrafts((prev) => ({ ...prev, [ch.id]: v }))
+                      <button onClick={() => saveCta(ch)} className={BTN_PRIMARY}>
+                        💾 Save notes
+                      </button>
+                    </section>
+
+                    {/* Ads */}
+                    <section className={CARD}>
+                      <h4
+                        className={CARD_H}
+                        title="Default rotation for renders — each ad plays its slot, then loops"
+                      >
+                        📢 On-screen ads
+                      </h4>
+                      <OverlayPlaylistEditor
+                        items={plOf(ch)}
+                        onChange={(items) => setPlDrafts((prev) => ({ ...prev, [ch.id]: items }))}
+                        onUploadImage={(file) => uploadChannelOverlay(ch, file)}
+                      />
+                      <button onClick={() => saveOverlayPlaylist(ch)} className={BTN_PRIMARY}>
+                        💾 Save ads
+                      </button>
+                    </section>
+
+                    {/* Visual style */}
+                    <section className={CARD}>
+                      <h4
+                        className={CARD_H}
+                        title="Appended to EVERY AI image prompt on this channel — same look in all scenes. Every prompt also carries the video title as a topic anchor."
+                      >
+                        🎨 Visual style lock
+                      </h4>
+                      <textarea
+                        className={TA}
+                        rows={2}
+                        placeholder="Grade/mood ONLY, never people or objects — e.g. sepia-toned photorealistic reenactment, muted earthy palette, soft dawn light, 35mm grain. Empty = clean documentary default."
+                        value={visualStyleDrafts[ch.id] ?? ch.visual_style_prompt ?? ""}
+                        onChange={(e) =>
+                          setVisualStyleDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
                         }
                       />
-                    </div>
-                    <button
-                      onClick={() =>
-                        previewVoice(`ch-${ch.id}`, {
-                          voice_id: cardVoice(ch),
-                          tts_model: cardModel(ch),
-                          tts_pace: cardPace(ch),
-                          language: ch.language,
-                        })
-                      }
-                      className="rounded-md border px-3 py-2 text-sm hover:bg-gray-100"
-                    >
-                      {previewingKey === `ch-${ch.id}` ? "Playing…" : "▶ Preview"}
-                    </button>
-                    <button
-                      onClick={() => saveVoice(ch)}
-                      className="rounded-md border px-3 py-2 text-sm hover:bg-gray-100"
-                    >
-                      Save voice
-                    </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          className={SEL}
+                          value={String(visualSegDrafts[ch.id] ?? ch.visual_segment_seconds ?? 5)}
+                          onChange={(e) =>
+                            setVisualSegDrafts((prev) => ({ ...prev, [ch.id]: Number(e.target.value) }))
+                          }
+                          title="Long scenes get multiple images, cut every few seconds. More images = more AI cost (Gemini ≈ ₹3.3/image)."
+                        >
+                          <option value={3}>New visual every 3s (highest cost)</option>
+                          <option value={4}>New visual every 4s</option>
+                          <option value={5}>New visual every 5s (recommended)</option>
+                          <option value={6}>New visual every 6s</option>
+                          <option value={8}>New visual every 8s (cheaper)</option>
+                          <option value={10}>New visual every 10s (cheapest)</option>
+                        </select>
+                        <button onClick={() => saveVisualStyle(ch)} className={BTN_PRIMARY}>
+                          💾 Save
+                        </button>
+                      </div>
+                    </section>
+
+                    {/* Style reference */}
+                    <section className={CARD}>
+                      <h4
+                        className={CARD_H}
+                        title="New scripts match this reference's structure, pacing and hook style — content is not copied."
+                      >
+                        🧭 Style reference
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ch.style_image_url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={absUrl(ch.style_image_url)}
+                            alt="Style reference"
+                            className="h-12 rounded-md object-cover"
+                            title={ch.style_image_desc || ""}
+                          />
+                        )}
+                        <label className={`${BTN} cursor-pointer`}>
+                          {busyKey === `styleimg-${ch.id}`
+                            ? "Analyzing…"
+                            : ch.style_image_url
+                              ? "⬆ Replace image"
+                              : "⬆ Style image"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) uploadStyleImage(ch, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {ch.style_image_url && (
+                          <button onClick={() => removeStyleImage(ch)} className={BTN_DANGER} title="Remove style image">
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      {ch.style_image_desc && (
+                        <p className="line-clamp-2 text-[11px] text-gray-500" title={ch.style_image_desc}>
+                          {ch.style_image_desc}
+                        </p>
+                      )}
+                      <textarea
+                        className={TA}
+                        rows={3}
+                        placeholder="Paste a reference video's transcript (YouTube → ⋯ → Open transcript → copy)…"
+                        value={transcriptDrafts[ch.id] ?? ch.style_transcript ?? ""}
+                        onChange={(e) =>
+                          setTranscriptDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))
+                        }
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                          placeholder="…or a YouTube URL to fetch its transcript"
+                          value={ytUrlDrafts[ch.id] || ""}
+                          onChange={(e) => setYtUrlDrafts((prev) => ({ ...prev, [ch.id]: e.target.value }))}
+                        />
+                        <button
+                          onClick={() => fetchTranscriptFromUrl(ch)}
+                          disabled={busyKey === `yt-${ch.id}`}
+                          className={BTN}
+                        >
+                          {busyKey === `yt-${ch.id}` ? "Fetching…" : "Fetch"}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button onClick={() => saveTranscript(ch)} className={BTN_PRIMARY}>
+                          💾 Save transcript
+                        </button>
+                        {(ch.style_transcript || transcriptDrafts[ch.id]) && (
+                          <button onClick={() => removeTranscript(ch)} className={BTN_DANGER}>
+                            Remove
+                          </button>
+                        )}
+                        <span className="text-[11px] text-gray-400">
+                          {(transcriptDrafts[ch.id] ?? ch.style_transcript ?? "").length} chars
+                        </span>
+                      </div>
+                    </section>
                   </div>
-                </div>
-              )}
                 </div>
               )}
             </div>
