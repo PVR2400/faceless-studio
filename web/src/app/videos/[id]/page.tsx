@@ -2160,8 +2160,24 @@ export default function VideoEditorPage() {
       ) : tab === "publish" ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-red-100 bg-red-50/40 p-4">
-            <h3 className="flex items-center justify-between font-bold">
-              <span>🚀 Publish to YouTube</span>
+            <h3 className="flex flex-wrap items-center justify-between gap-2 font-bold">
+              <span className="flex flex-wrap items-center gap-3">
+                <span>🚀 Publish to YouTube</span>
+                {video.final_url && ytConn && (
+                  <button
+                    onClick={publishToYouTube}
+                    disabled={publishing || pubBusy}
+                    title="Progress shows in Jobs below. Add end screens/cards in YouTube Studio afterwards (link appears below)."
+                    className="rounded-lg bg-red-600 px-4 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {publishing
+                      ? "Starting…"
+                      : privacySel === "schedule"
+                        ? "🗓 Upload & schedule"
+                        : "▶ Publish video"}
+                  </button>
+                )}
+              </span>
               {ytConn && (
                 <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-red-700 shadow-sm">
                   📺 {ytConn.display_name || ytConn.external_id}
@@ -2358,23 +2374,6 @@ export default function VideoEditorPage() {
                       <div className="mt-2">{thumbTools}</div>
                     </div>
                   </div>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-red-100 bg-white px-3 py-2">
-                  <button
-                    onClick={publishToYouTube}
-                    disabled={publishing || pubBusy}
-                    className="rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"
-                  >
-                    {publishing
-                      ? "Starting…"
-                      : privacySel === "schedule"
-                        ? "🗓 Upload & schedule"
-                        : "▶ Publish video"}
-                  </button>
-                  <span className="text-xs text-gray-400">
-                    Progress shows in Jobs below. Add end screens/cards in YouTube Studio afterwards
-                    (link appears below).
-                  </span>
                 </div>
               </>
             ) : (
