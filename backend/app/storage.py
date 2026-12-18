@@ -65,6 +65,13 @@ class LocalStorage:
         shutil.rmtree(root)
         return count
 
+    def list_subfolders(self, prefix: str) -> list[str]:
+        """Immediate sub-folder names under prefix, e.g. "videos/" -> ["1", "12"]."""
+        root = self._path(prefix)
+        if not root.is_dir():
+            return []
+        return sorted(p.name for p in root.iterdir() if p.is_dir())
+
     def get_path(self, key: str) -> Path:
         return self._path(key)
 
@@ -138,6 +145,17 @@ class R2Storage:
                 client.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
                 deleted += len(keys)
         return deleted
+
+    def list_subfolders(self, prefix: str) -> list[str]:
+        """Immediate sub-folder names under prefix, e.g. "videos/" -> ["1", "12"]."""
+        prefix = prefix.lstrip("/")
+        client = self._client()
+        names: list[str] = []
+        paginator = client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix, Delimiter="/"):
+            for cp in page.get("CommonPrefixes", []):
+                names.append(cp["Prefix"][len(prefix):].rstrip("/"))
+        return sorted(names)
 
     def exists(self, key: str) -> bool:
         client = self._client()

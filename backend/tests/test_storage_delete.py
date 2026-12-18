@@ -25,6 +25,77 @@ def test_local_delete_prefix_rejects_unsafe(tmp_path, bad):
         st.delete_prefix(bad)
 
 
+def test_list_subfolders_and_find_orphans(tmp_path):
+    from app.cleanup_orphans import find_orphans
+
+    st = LocalStorage(str(tmp_path / "store"))
+    for key in ("videos/1/a.mp4", "videos/5/b.png", "videos/12/c.wav", "videos/tmp/x"):
+        st.put_bytes(key, b"x")
+    folders = st.list_subfolders("videos/")
+    assert folders == ["1", "12", "5", "tmp"]
+    # 1 and 12 are live; 5 was deleted; non-numeric folders are never touched
+    assert find_orphans(folders, {1, 12}) == [5]
+    assert st.list_subfolders("missing/") == []
+
+
+def test_cleanup_dry_run_deletes_nothing_and_apply_removes_orphans(tmp_path, monkeypatch, capsys):
+    import asyncio
+
+    import app.cleanup_orphans as co
+
+    st = LocalStorage(str(tmp_path / "store"))
+    st.put_bytes("videos/1/keep.mp4", b"x")
+    st.put_bytes("videos/9/gone.mp4", b"x")
+    st.put_bytes("channels/1/music.mp3", b"x")
+    monkeypatch.setattr(co, "get_storage", lambda: st)
+
+    async def live_ids():
+        return {1}
+
+    monkeypatch.setattr(co, "_video_ids", live_ids)
+
+    assert asyncio.run(co.main([])) == 0
+    assert st.exists("videos/9/gone.mp4")  # dry run
+    assert "ids [9]" in capsys.readouterr().out
+
+    assert asyncio.run(co.main(["--apply"])) == 0
+    assert not st.exists("videos/9/gone.mp4")
+    assert st.exists("videos/1/keep.mp4") and st.exists("channels/1/music.mp3")
+
+
+def test_cleanup_refuses_apply_on_empty_database(tmp_path, monkeypatch):
+    import asyncio
+
+    import app.cleanup_orphans as co
+
+    st = LocalStorage(str(tmp_path / "store"))
+    st.put_bytes("videos/3/a.mp4", b"x")
+    monkeypatch.setattr(co, "get_storage", lambda: st)
+
+    async def none():
+        return set()
+
+    monkeypatch.setattr(co, "_video_ids", none)
+    assert asyncio.run(co.main(["--apply"])) == 2
+    assert st.exists("videos/3/a.mp4")
+
+
+def test_r2_list_subfolders_uses_delimiter(monkeypatch):
+    class FakePaginator:
+        def paginate(self, Bucket, Prefix, Delimiter):
+            assert (Prefix, Delimiter) == ("videos/", "/")
+            yield {"CommonPrefixes": [{"Prefix": "videos/2/"}, {"Prefix": "videos/10/"}]}
+            yield {"CommonPrefixes": [{"Prefix": "videos/3/"}]}
+
+    class FakeClient:
+        def get_paginator(self, name):
+            return FakePaginator()
+
+    st = R2Storage("https://example.invalid", "k", "s", "bucket")
+    monkeypatch.setattr(st, "_client", lambda: FakeClient())
+    assert st.list_subfolders("videos/") == ["10", "2", "3"]
+
+
 def test_r2_delete_prefix_batches_listed_keys(monkeypatch):
     calls = {"deleted": []}
 
