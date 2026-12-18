@@ -73,6 +73,10 @@ DEFAULT_THEME = "whiteboard"
 
 X0, X1 = 130, 1790          # body left/right
 TEACHER_X1 = 1440           # body right edge when the animated teacher stands bottom-right
+# Visual-aid panel (animation / picture) beside the text: left of the teacher,
+# or larger on the right when there is no teacher. (x, y, w, h)
+PANEL_TEACHER = (1000, 205, 460, 345)
+PANEL_FULL = (1110, 205, 680, 510)
 TEACHERS = ("female", "male")
 TITLE_Y = 56
 BODY_Y0, BODY_Y1 = 200, 1010
@@ -317,6 +321,16 @@ def normalize_lesson(raw) -> dict:
             item = {"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say}
             if kind == "math" and isinstance(it.get("check"), dict):
                 item["check"] = it["check"]  # SymPy verification result (math_check)
+            # Visual aid beside the board: a built-in animation or a cartoon picture.
+            if isinstance(it.get("anim"), str) and it["anim"].strip():
+                from app.services.lesson_anim import parse_anim
+
+                if parse_anim(it["anim"]):
+                    item["anim"] = it["anim"].strip()[:120]
+            elif isinstance(it.get("picture"), str) and it["picture"].strip():
+                item["picture"] = _clean(it["picture"])[:300]
+                if isinstance(it.get("picture_url"), str) and it["picture_url"]:
+                    item["picture_url"] = it["picture_url"]
             items.append(item)
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
@@ -646,7 +660,40 @@ def _box(x: float, y: float, w: float, h: float) -> list[int]:
     return [max(0, x0), max(0, y0), int(min(W - max(0, x0), w + 24)), int(min(H - max(0, y0), h + 12))]
 
 
-def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
+def panel_box(lesson: dict) -> tuple[int, int, int, int]:
+    return PANEL_TEACHER if lesson.get("teacher") in TEACHERS else PANEL_FULL
+
+
+def item_visual(item: dict) -> tuple[str, str] | None:
+    """('anim', spec) | ('picture', url) | None for a lesson item."""
+    if item.get("anim"):
+        return "anim", item["anim"]
+    if item.get("picture_url"):
+        return "picture", item["picture_url"]
+    return None
+
+
+def slide_visual_items(slide: dict) -> list[int]:
+    return [i for i, it in enumerate(slide.get("items") or []) if item_visual(it)]
+
+
+def _panel_png(lesson: dict, item: dict, final: bool, assets: dict | None) -> bytes | None:
+    """The panel image on the board: first frame while its item is being
+    spoken (the render animates over it), final frame afterwards."""
+    from app.services.lesson_anim import anim_frame, picture_frame, png_bytes
+
+    kind, ref = item_visual(item)
+    _, _, w, h = panel_box(lesson)
+    theme = lesson.get("theme") or DEFAULT_THEME
+    if kind == "anim":
+        return png_bytes(anim_frame(ref, w, h, 1.0 if final else 0.0, theme))
+    data = (assets or {}).get(ref)
+    if not data:
+        return None
+    return png_bytes(picture_frame(data, w, h, 1.08 if final else 1.0, theme))
+
+
+def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, assets: dict | None = None):
     """Returns (ass_events, overlays[(png_bytes, x, y)], ink_boxes).
 
     ink_boxes are the [x, y, w, h] regions of what is NEW on this board
@@ -662,6 +709,9 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
     tb = t["title_bold"]
     teacher = lesson.get("teacher") in TEACHERS
     x1 = TEACHER_X1 if teacher else X1
+    vis = slide_visual_items(slide) if typ not in ("title", "cta") else []
+    if vis:
+        x1 = panel_box(lesson)[0] - 40  # text column leaves room for the visual panel
     # Centered boards shift left of the teacher when one is standing there.
     cx, cw = ((X0 + TEACHER_X1) / 2, 1230) if teacher else (W / 2, 1500)
 
@@ -781,6 +831,17 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
                 bx = X0 if (n == 0 and b["prefix"]) else x
                 ink.append(_box(bx, y + dy, (x - bx) + pw, ph))
         y += b["h"] + GAP
+    # Visual panel: the newest visual among the revealed items.
+    shown = [i for i in vis if i < reveal]
+    if shown:
+        i = shown[-1]
+        try:
+            pp = _panel_png(lesson, slide["items"][i], final=i != reveal - 1, assets=assets)
+        except Exception:
+            pp = None
+        if pp:
+            px, py, _, _ = panel_box(lesson)
+            overlays.append((pp, px, py))
     return events, overlays, ink
 
 
@@ -813,12 +874,13 @@ def _tighten(png: bytes, boxes: list[list[int]]) -> tuple[list[list[int]], str]:
     return out, "{:02X}{:02X}{:02X}".format(*(int(v) for v in img[3, 3]))
 
 
-def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None) -> tuple[bytes, list[list[int]]]:
+def render_slide(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None = None,
+                 assets: dict | None = None) -> tuple[bytes, list[list[int]]]:
     """Render one board state (slide `slide_idx`, items 1..`reveal`).
     Returns (png_bytes, ink_boxes) — ink boxes are only meaningful for
     animated themes (whiteboard handwriting)."""
     theme = lesson.get("theme") or DEFAULT_THEME
-    events, overlays, ink = _layout(lesson, slide_idx, reveal, fonts_dir)
+    events, overlays, ink = _layout(lesson, slide_idx, reveal, fonts_dir, assets)
     bg = THEMES[theme]["bg"]
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)

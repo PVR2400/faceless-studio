@@ -16,7 +16,34 @@ from sqlalchemy.orm import selectinload
 
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
-from app.services.lesson_slides import normalize_lesson, render_slide, theme_bg
+from app.services.lesson_slides import item_visual, normalize_lesson, panel_box, render_slide, theme_bg
+
+MAX_PICTURES = 8  # free cartoon pictures per lesson
+
+
+def _key(url: str) -> str:
+    return url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
+
+
+async def _make_pictures(session, job, video, lesson: dict, storage) -> bool:
+    """Generate the free cartoon pictures the lesson asks for (once each)."""
+    from app.services.image_gen import generate_image_any
+    from app.services.lesson_anim import PICTURE_STYLE
+
+    todo = [(si, ii, it) for si, s in enumerate(lesson["slides"]) for ii, it in enumerate(s["items"])
+            if it.get("picture") and not it.get("picture_url")]
+    have = sum(1 for s in lesson["slides"] for it in s["items"] if it.get("picture_url"))
+    changed = False
+    for si, ii, it in todo[: max(0, MAX_PICTURES - have)]:
+        try:
+            data, provider = await generate_image_any(PICTURE_STYLE + it["picture"])
+            key = f"videos/{video.id}/pics/s{si:02d}_i{ii:02d}_{uuid.uuid4().hex[:6]}.png"
+            it["picture_url"] = storage.put_bytes(key, data, "image/png")
+            changed = True
+            await _log(session, job, f"Picture for slide {si + 1}: {it['picture'][:60]!r} ({provider})")
+        except Exception as e:
+            await _log(session, job, f"Picture skipped for slide {si + 1} ({str(e)[:160]})")
+    return changed
 from app.storage import get_storage
 
 
@@ -57,6 +84,17 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
             await _log(session, job, f"Rendering {len(targets)} slide(s) · theme {lesson['theme']}"
                                      f" · teacher {lesson['teacher'] or 'off'}…")
             storage = get_storage()
+            if await _make_pictures(session, job, video, lesson, storage):
+                video.lesson = json.dumps(lesson, ensure_ascii=False)
+                await session.commit()
+            assets: dict[str, bytes] = {}
+            for sl in lesson["slides"]:
+                for it in sl["items"]:
+                    if it.get("picture_url") and it["picture_url"] not in assets:
+                        try:
+                            assets[it["picture_url"]] = storage.read_bytes(_key(it["picture_url"]))
+                        except Exception:
+                            pass
             cache: dict[tuple[int, int], tuple[str, list]] = {}
             bg = theme_bg(lesson)
             done = 0
@@ -74,16 +112,26 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                     continue
                 hit = cache.get(key)
                 if hit is None:
-                    png, ink = await asyncio.to_thread(render_slide, lesson, key[0], key[1])
+                    png, ink = await asyncio.to_thread(render_slide, lesson, key[0], key[1], None, assets)
                     storage_key = f"videos/{video.id}/slides/{s.order:03d}_{uuid.uuid4().hex[:8]}.png"
                     hit = (storage.put_bytes(storage_key, png, "image/png"), ink)
                     cache[key] = hit
                 url, ink = hit
                 # Ink boxes drive the handwriting animation at render (whiteboard).
                 # The teacher variant rides along so render knows to animate it.
+                # Visual aid that plays while this scene's item is spoken.
+                panel = {}
+                items = lesson["slides"][key[0]]["items"]
+                if 0 < key[1] <= len(items) and item_visual(items[key[1] - 1]):
+                    kind, ref = item_visual(items[key[1] - 1])
+                    if kind == "anim" or ref in assets:
+                        px, py, pw, ph = panel_box(lesson)
+                        panel = {"panel": {"kind": kind, "ref": ref, "x": px, "y": py, "w": pw, "h": ph,
+                                           "theme": lesson["theme"]}}
                 s.slide = json.dumps({"slide": key[0], "reveal": key[1],
                                       **({"write": ink, "bg": bg} if ink else {}),
-                                      **({"teacher": lesson["teacher"]} if lesson["teacher"] else {})})
+                                      **({"teacher": lesson["teacher"]} if lesson["teacher"] else {}),
+                                      **panel})
                 s.visual_url = url
                 s.visual_type = "image"
                 s.sub_visuals = None

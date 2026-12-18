@@ -265,6 +265,25 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 # Lessons: animated teacher talking in the corner.
                 if isinstance(_sl, dict) and _sl.get("teacher"):
                     entry["teacher"] = _sl["teacher"]
+                # Lessons: science animation / picture zoom beside the board.
+                _pn = _sl.get("panel") if isinstance(_sl, dict) else None
+                if isinstance(_pn, dict) and _pn.get("ref"):
+                    try:
+                        from app.services.lesson_anim import write_frames
+
+                        _adir = f"anim/{s.order:03d}"
+                        _pic = None
+                        if _pn.get("kind") == "picture":
+                            _pic = storage.read_bytes(_key_from_url(_pn["ref"]))
+                        n_fr = await asyncio.to_thread(
+                            write_frames, tmpdir / _adir, int(_pn["w"]), int(_pn["h"]), _pn.get("theme") or "colour",
+                            _pn["ref"] if _pn.get("kind") == "anim" else None, _pic,
+                        )
+                        if n_fr:
+                            entry["anim"] = {"dir": _adir, "x": int(_pn["x"]), "y": int(_pn["y"]),
+                                             "key": f"{_pn.get('kind')}|{_pn['ref']}|{_pn.get('theme')}|{_pn['w']}x{_pn['h']}"}
+                    except Exception as _ae:
+                        await _log(session, job, f"Scene {s.order}: visual aid skipped ({str(_ae)[:160]})")
                 # Sub-visuals: cut to a new image every few seconds within
                 # this scene (weighted by narration chunk word counts).
                 try:
@@ -388,6 +407,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "weights": [_v.get("weight") for _v in _entry.get("visuals", [])],
                     "write": _entry.get("write"),
                     "teacher": _entry.get("teacher"),
+                    "anim": (_entry.get("anim") or {}).get("key"),
                 }
                 try:
                     _ckey = _scene_cache_key(_files, _params)

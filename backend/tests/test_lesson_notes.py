@@ -46,9 +46,9 @@ def test_lesson_prompt_is_language_aware():
     from app.services.claude_client import _LESSON_LANG, LESSON_SYSTEM
 
     en = LESSON_SYSTEM.format(language="English (India)", target_words=900, class_name="Class 10",
-                              subject="Mathematics", syllabus="CBSE (NCERT)", examples="3 to 4", **_LESSON_LANG["en"])
+                              subject="Mathematics", syllabus="CBSE (NCERT)", examples="3 to 4", anim_library="", **_LESSON_LANG["en"])
     te = LESSON_SYSTEM.format(language="Telugu", target_words=900, class_name="10వ తరగతి",
-                              subject="గణితం", syllabus="AP/TS SSC", examples="3 to 4", **_LESSON_LANG["te"])
+                              subject="గణితం", syllabus="AP/TS SSC", examples="3 to 4", anim_library="", **_LESSON_LANG["te"])
     assert "x squared minus five x" in en and "(continued)" in en and "ఎక్స్" not in en
     assert "ఎక్స్ స్క్వేర్" in te and "కొనసాగింపు" in te
     assert "CBSE (NCERT) syllabus" in en and "AP/TS SSC syllabus" in te

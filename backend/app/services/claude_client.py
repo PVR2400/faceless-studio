@@ -325,6 +325,8 @@ class LessonItemSpec(BaseModel):
     show: str  # board text (video language) or a mathtext LaTeX expression (no $)
     note: str  # short side note on the board ("" for none)
     say: str  # exactly what the teacher says while this item appears
+    anim: str = ""  # optional built-in animation "name: arg | arg" (services/lesson_anim.LIBRARY)
+    picture: str = ""  # optional real-life example to illustrate as a 2D cartoon picture
 
 
 class LessonSlideSpec(BaseModel):
@@ -363,6 +365,12 @@ Speech rules (say):
 - Write ALL numbers, symbols and expressions as SPOKEN WORDS in {language} — never digits, never LaTeX, never symbols. Example: x² − 5x + 6 = 0 is said as {say_example}.
 - Friendly, clear, classroom tone; short sentences; address the student directly.
 
+Visual aids beside the board (optional, per item — never both on one item, at most one per slide):
+- anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (short English labels or chemical formulas):
+{anim_library}
+  Use where it really explains a process or result (a reaction, balancing, a circuit, refraction, prime factors…); about 2-6 per lesson; "" otherwise.
+- picture: a short description of an everyday real-life example to draw as a simple 2D cartoon (e.g. "an egg frying in a pan", "a rusted iron gate", "curd setting in a bowl"). About 2-5 per lesson on concept/explanation items; never on pure maths steps; "" otherwise.
+
 Lesson structure (in this order):
 1. type "title": title = the lesson name, say = a one-line hook (why this matters / where it is used), items = [].
 2. type "points": what we will learn (3-4 items).
@@ -391,6 +399,12 @@ _LESSON_LANG = {
         ),
     },
 }
+
+
+def _anim_lib() -> str:
+    from app.services.lesson_anim import library_prompt
+
+    return library_prompt()
 
 
 def lesson_examples(target_words: int) -> str:
@@ -426,7 +440,7 @@ async def extend_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=extra_words,
             class_name=class_name or "Class 10", subject=subject or "Mathematics",
-            syllabus=_syllabus_label(syllabus), examples=lesson_examples(extra_words),
+            syllabus=_syllabus_label(syllabus), examples=lesson_examples(extra_words), anim_library=_anim_lib(),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[{
@@ -473,7 +487,7 @@ async def generate_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=target_words,
             class_name=class_name or "10th class", subject=subject or "Mathematics",
-            syllabus=_syllabus_label(syllabus), examples=lesson_examples(target_words),
+            syllabus=_syllabus_label(syllabus), examples=lesson_examples(target_words), anim_library=_anim_lib(),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[
