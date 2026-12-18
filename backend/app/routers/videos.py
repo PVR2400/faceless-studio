@@ -564,13 +564,22 @@ async def render_video(video_id: int, payload: dict | None = None, db: AsyncSess
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
 
-    # Refuse if any scene lacks audio or visual
-    for s in v.scenes:
-        if not s.audio_url or not s.visual_url:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Scene {s.id} missing audio or visual",
-            )
+    # Refuse if any scene lacks audio or visual — say exactly which ones.
+    scenes = sorted(v.scenes, key=lambda s: s.order or 0)
+    if not scenes:
+        raise HTTPException(status_code=409, detail="This video has no scenes yet.")
+    no_voice = [str(s.order) for s in scenes if not s.audio_url]
+    no_visual = [str(s.order) for s in scenes if not s.visual_url]
+    if no_voice or no_visual:
+        parts = []
+        if no_voice:
+            parts.append(f"voice is not generated for scene {', '.join(no_voice)}")
+        if no_visual:
+            parts.append(f"visuals are not generated for scene {', '.join(no_visual)}")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Can't generate the video yet: " + "; ".join(parts) + ".",
+        )
 
     opts = payload or {}
     render_opts: dict = {}

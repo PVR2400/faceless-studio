@@ -347,7 +347,10 @@ async def voice_preview(payload: dict):
     """Generate a short sample in the requested voice (returned as base64 WAV)."""
     _validate_voice_fields(payload)
     language = str(payload.get("language") or "en-IN")
-    text = SAMPLE_TEXTS.get(language, SAMPLE_TEXTS["en-IN"])
+    # Optional custom text (e.g. a scene's own narration) — capped so a
+    # preview stays a cheap, short sample.
+    custom = str(payload.get("text") or "").strip()
+    text = custom[:300] if custom else SAMPLE_TEXTS.get(language, SAMPLE_TEXTS["en-IN"])
     try:
         wav = await synthesize(
             text,
