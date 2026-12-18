@@ -241,19 +241,27 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         meta = json.loads(video.lesson or "{}")
     except Exception:
         meta = {}
-    class_name = meta.get("class_name") or "10వ తరగతి"
-    subject = meta.get("subject") or "గణితం"
-    await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, model={settings.CLAUDE_MODEL})")
+    # Lessons carry their own language (new ones are English); older lessons
+    # have none and follow the channel.
+    language = meta.get("language") or channel.language or "te-IN"
+    english = language.startswith("en")
+    same_lang = language == (channel.language or "")
+    class_name = meta.get("class_name") or ("Class 10" if english else "10వ తరగతి")
+    subject = meta.get("subject") or ("Mathematics" if english else "గణితం")
+    await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
+                             f"model={settings.CLAUDE_MODEL})")
 
     result = await generate_lesson(
         topic=video.topic,
-        language=channel.language,
+        language=language,
         target_words=video.target_words or 1300,
         class_name=class_name,
         subject=subject,
-        style_prompt=channel.style_prompt or "",
+        # The channel's style notes are written for its own language/videos.
+        style_prompt=(channel.style_prompt or "") if same_lang else "",
     )
     lesson = normalize_lesson({
+        "language": meta.get("language"),
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),
         "title": result.lesson_title or result.title,
@@ -264,10 +272,19 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     bad = sanitize_math(lesson)
     if bad:
         await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
-    lesson = await _verify_lesson_math(session, job, lesson, channel.language, class_name, subject)
-    lesson = add_channel_cta(
-        lesson, channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text, channel.name or ""
-    )
+    lesson = await _verify_lesson_math(session, job, lesson, language, class_name, subject)
+    if same_lang or not english:
+        intro, mid, end = channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text
+    else:
+        # Channel intro/subscribe lines are in another language: use simple
+        # English lines instead of mixing languages in one lesson.
+        name = channel.name or "our channel"
+        intro = f"Hello students, welcome to {name}."
+        mid = None
+        end = (f"That's all for this lesson. If it helped you, like and share this video, "
+               f"and subscribe to {name} for more lessons.")
+        await _log(session, job, "Channel intro/subscribe lines are not in English — using built-in English lines")
+    lesson = add_channel_cta(lesson, intro, mid, end, channel.name or "")
     units = expand_scenes(lesson)
     if not units:
         raise ValueError("Lesson has no spoken items")

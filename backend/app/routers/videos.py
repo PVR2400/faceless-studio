@@ -6,7 +6,7 @@ import json
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -18,6 +18,7 @@ from ..queue import enqueue_job
 from ..services.claude_client import generate_seo_metadata
 from ..services.music_gen import generate_track
 from ..services.thumbnail import compose_thumbnail, generate_base_image
+from ..services.lesson_slides import video_language
 from ..services.overlay import normalize_playlist_raw
 from ..services.script_import import insert_channel_cta, parse_script_import
 from ..services.visual_prompt import build_visual_prompt
@@ -41,6 +42,7 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
         kind="lesson" if is_lesson else None,
         lesson=json.dumps(
             {
+                "language": payload.language if payload.language in ("en-IN", "te-IN") else "en-IN",
                 "class_name": (payload.class_name or "").strip(),
                 "subject": (payload.subject or "").strip(),
                 "theme": payload.theme if payload.theme in ("whiteboard", "board") else "whiteboard",
@@ -161,7 +163,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
-    lesson_theme = lesson_teacher = lesson_check = None
+    lesson_theme = lesson_teacher = lesson_check = lesson_language = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -170,11 +172,13 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         lesson_theme = _ld.get("theme") or "whiteboard"
         lesson_teacher = _ld.get("teacher") if _ld.get("teacher") in ("female", "male") else "none"
         lesson_check = _lesson_check_payload(_ld)
+        lesson_language = _ld.get("language") or None
     return {
         "video": video_out,
         "lesson_theme": lesson_theme,
         "lesson_teacher": lesson_teacher,
         "lesson_check": lesson_check if v.kind == "lesson" else None,
+        "lesson_language": lesson_language,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
@@ -218,6 +222,32 @@ async def check_lesson_math(video_id: int, db: AsyncSession = Depends(get_db)):
     v.lesson = json.dumps(lesson, ensure_ascii=False)
     await db.commit()
     return _lesson_check_payload(lesson)
+
+
+@router.get("/{video_id}/lesson/notes.pdf")
+async def lesson_notes_pdf(video_id: int, db: AsyncSession = Depends(get_db)):
+    """Printable A4 study notes built from the lesson (free, always current)."""
+    from ..services.lesson_notes import build_notes_pdf, notes_filename
+    from ..services.math_check import summarize
+
+    v, lesson = await _load_lesson(db, video_id)
+    if not lesson["slides"]:
+        raise HTTPException(status_code=400, detail="The lesson has no slides yet")
+    channel = await db.get(Channel, v.channel_id)
+    url = (await _youtube_url_map(db, [v.id])).get(v.id)
+    summary = summarize(lesson)
+    try:
+        pdf = await asyncio.to_thread(
+            build_notes_pdf, lesson, channel.name if channel else "", url,
+            summary["ok"] > 0 and summary["error"] == 0,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{notes_filename(lesson)}"'},
+    )
 
 
 @router.patch("/{video_id}/lesson/item")
@@ -485,7 +515,7 @@ async def generate_metadata(video_id: int, db: AsyncSession = Depends(get_db)):
         result = await generate_seo_metadata(
             topic=v.topic,
             script=v.script or "",
-            language=channel.language if channel else "te-IN",
+            language=video_language(v, channel.language if channel else None),
             channel_name=channel.name if channel else "",
         )
     except Exception as e:

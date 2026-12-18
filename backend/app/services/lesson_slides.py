@@ -88,6 +88,23 @@ def _clean(s) -> str:
     return re.sub(r"[ \t]+", " ", str(s or "")).strip()
 
 
+LESSON_LANGUAGES = ("en-IN", "te-IN")
+DEFAULT_LESSON_LANGUAGE = "en-IN"
+
+
+def video_language(video, channel_language: str | None) -> str:
+    """Language a video is written/voiced in: a lesson's own language
+    (new lessons are English) or else the channel's language."""
+    if getattr(video, "kind", None) == "lesson" and getattr(video, "lesson", None):
+        try:
+            lang = (json.loads(video.lesson) or {}).get("language")
+        except Exception:
+            lang = None
+        if lang in LESSON_LANGUAGES:
+            return lang
+    return channel_language or "te-IN"
+
+
 def normalize_lesson(raw) -> dict:
     """Coerce a lesson (dict or JSON string) into the canonical shape:
     {title, subject, class_name, theme, teacher, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
@@ -115,7 +132,9 @@ def normalize_lesson(raw) -> dict:
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None
+    language = data.get("language") if data.get("language") in LESSON_LANGUAGES else None
     return {
+        "language": language,
         "title": _clean(data.get("title")),
         "subject": _clean(data.get("subject")),
         "class_name": _clean(data.get("class_name")),
@@ -183,7 +202,7 @@ def _register_font_file(path: str) -> None:
     font_manager.fontManager.addfont(path)
 
 
-def _mathtext_png(tex: str, color: str, pt: float, font: str | None = None) -> bytes:
+def _mathtext_png(tex: str, color: str, pt: float, font: str | None = None, dpi: int = 100) -> bytes:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -212,7 +231,7 @@ def _mathtext_png(tex: str, color: str, pt: float, font: str | None = None) -> b
         FigureCanvasAgg(fig)
         fig.text(0, 0, tex, fontproperties=FontProperties(size=pt), color=color)
         buf = io.BytesIO()
-        fig.savefig(buf, dpi=100, format="png", transparent=True, bbox_inches="tight", pad_inches=0.08)
+        fig.savefig(buf, dpi=dpi, format="png", transparent=True, bbox_inches="tight", pad_inches=0.08)
     return buf.getvalue()
 
 

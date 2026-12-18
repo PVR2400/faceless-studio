@@ -49,6 +49,7 @@ class VideoCreate(BaseModel):
     subject: Optional[str] = None  # lesson only, e.g. "గణితం"
     theme: Optional[str] = None  # lesson only: whiteboard (handwriting) | board (chalkboard)
     teacher: Optional[str] = None  # lesson only: female | male | none (animated teacher)
+    language: Optional[str] = None  # lesson only: en-IN (default) | te-IN
 
 
 class ManualVideoCreate(BaseModel):

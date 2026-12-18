@@ -358,21 +358,37 @@ Math rules (kind = "math"):
 - Double-check every calculation. Final answers must be correct — verify by substitution and show the check as the last step of every worked example.
 
 Speech rules (say):
-- Write ALL numbers, symbols and expressions as SPOKEN WORDS in {language} — never digits, never LaTeX, never symbols. Example: x² − 5x + 6 = 0 is said as ఎక్స్ స్క్వేర్ మైనస్ ఐదు ఎక్స్ ప్లస్ ఆరు సమానం సున్నా.
+- Write ALL numbers, symbols and expressions as SPOKEN WORDS in {language} — never digits, never LaTeX, never symbols. Example: x² − 5x + 6 = 0 is said as {say_example}.
 - Friendly, clear, classroom tone; short sentences; address the student directly.
 
 Lesson structure (in this order):
 1. type "title": title = the lesson name, say = a one-line hook (why this matters / where it is used), items = [].
 2. type "points": what we will learn (3-4 items).
 3. Concept explanation: "points" slides building the idea from simple to complete, with formulas as math items.
-4. 2 to 4 worked examples as "steps" slides (title = the problem). Start easy, then exam-level. If an example needs more than 7 items, continue on a second steps slide titled "<problem> (కొనసాగింపు)".
+4. 2 to 4 worked examples as "steps" slides (title = the problem). Start easy, then exam-level. If an example needs more than 7 items, continue on a second steps slide titled "<problem> ({cont_label})".
 5. type "points": common mistakes students make (2-4 items).
 6. type "question": 1-2 practice problems — first item states the problem and its say tells students to pause the video and try; the next items give the solution steps.
 7. type "summary": key formulas/points to remember (3-6 items).
 
 Limits: max 7 items per slide. Total spoken words (all say fields) ≈ {target_words}.
 Write ORIGINAL explanations — do not copy textbook text.
-Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English)."""
+Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English).{english_note}"""
+
+_LESSON_LANG = {
+    "te": {
+        "say_example": "ఎక్స్ స్క్వేర్ మైనస్ ఐదు ఎక్స్ ప్లస్ ఆరు సమానం సున్నా",
+        "cont_label": "కొనసాగింపు",
+        "english_note": "",
+    },
+    "en": {
+        "say_example": '"x squared minus five x plus six equals zero"',
+        "cont_label": "continued",
+        "english_note": (
+            "\nEnglish: simple, clear Indian-classroom English for students whose first language may not be"
+            " English — short sentences, common words, explain any technical term the first time it is used."
+        ),
+    },
+}
 
 
 async def generate_lesson(
@@ -392,6 +408,7 @@ async def generate_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=target_words,
             class_name=class_name or "10th class", subject=subject or "Mathematics",
+            **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[
             {

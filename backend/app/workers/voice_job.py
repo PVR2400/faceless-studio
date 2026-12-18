@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db import AsyncSessionLocal
+from app.services.lesson_slides import video_language
 from app.models import Channel, Job, Scene, Video
 from app.services.sarvam_tts import synthesize, wav_duration
 from app.storage import get_storage
@@ -106,7 +107,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 session,
                 job,
                 f"Voicing {len(targets)} scene(s) via Sarvam "
-                f"(lang={channel.language}, channel model={channel.tts_model or settings.SARVAM_MODEL}, "
+                f"(lang={video_language(video, channel.language)}, channel model={channel.tts_model or settings.SARVAM_MODEL}, "
                 f"channel voice={channel.voice_id or 'default'}, pace={channel.tts_pace or 1.0}; "
                 "per-scene overrides win when set)",
             )
@@ -125,7 +126,7 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 eff_pace = scene.tts_pace if scene.tts_pace is not None else (channel.tts_pace or 1.0)
                 wav = await synthesize(
                     scene.narration,
-                    language=channel.language,
+                    language=video_language(video, channel.language),
                     voice_id=eff_voice,
                     model=eff_model,
                     pace=eff_pace,

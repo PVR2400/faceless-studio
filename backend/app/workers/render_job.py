@@ -24,6 +24,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db import AsyncSessionLocal
+from app.services.lesson_slides import video_language
 from app.models import Channel, Job, Video
 from app.render.assemble import _WATERMARK_FONT_CANDIDATES
 from app.render.assemble import assemble as assemble_project
@@ -278,7 +279,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
             # probed voice durations assemble.py uses for the scene timeline.
             srt_path = tmpdir / "subtitles.srt"
             burn_subs = opts.get("burn_subs") is True
-            sub_font = font_for_language(channel.language if channel else None)
+            sub_font = font_for_language(video_language(video, channel.language if channel else None))
             try:
                 _timed = []
                 for s, e in zip(scenes, entries):

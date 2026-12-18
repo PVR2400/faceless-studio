@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.db import AsyncSessionLocal
+from app.services.lesson_slides import video_language
 from app.models import Channel, Job, PlatformConnection, Publication, Scene, Video
 from app.services import token_crypto, youtube_pub
 from app.storage import get_storage
@@ -226,7 +227,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 made_for_kids=opts.get("made_for_kids") is True,
                 publish_at=publish_at,
                 contains_synthetic_media=opts.get("contains_synthetic_media") is not False,
-                language=((channel.language.split("-")[0] if channel and channel.language else "")),
+                language=video_language(video, channel.language if channel else None).split("-")[0],
                 on_progress=_cb,
             )
             ext_id = result.get("id")
@@ -284,7 +285,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                     try:
                         _srt = tmpdir / "subtitles.srt"
                         _localize(storage, video.subtitles_url, _srt)
-                        _lang = (channel.language.split("-")[0] if channel and channel.language else "en")
+                        _lang = video_language(video, channel.language if channel else None).split("-")[0]
                         await youtube_pub.upload_caption(
                             ext_id, access, _srt.read_bytes(), language=_lang,
                         )

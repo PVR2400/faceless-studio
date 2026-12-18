@@ -15,6 +15,18 @@ type Channel = {
   style_image_desc?: string | null;
 };
 
+// Lesson class/subject choices per lesson language (index 4 = Class 10 default).
+const LESSON_OPTS = {
+  "en-IN": {
+    classes: ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Inter 1st Year", "Inter 2nd Year"],
+    subjects: ["Mathematics", "Physical Science", "Chemistry", "Biology", "Social Studies", "English"],
+  },
+  "te-IN": {
+    classes: ["6వ తరగతి", "7వ తరగతి", "8వ తరగతి", "9వ తరగతి", "10వ తరగతి", "ఇంటర్ 1వ సంవత్సరం", "ఇంటర్ 2వ సంవత్సరం"],
+    subjects: ["గణితం", "భౌతిక శాస్త్రం", "రసాయన శాస్త్రం", "జీవ శాస్త్రం", "సాంఘిక శాస్త్రం", "English", "తెలుగు", "హిందీ"],
+  },
+} as const;
+
 const LANGUAGE_NAMES: Record<string, string> = {
   "te-IN": "Telugu",
   "en-IN": "English",
@@ -75,8 +87,10 @@ export default function NewVideoPage() {
   const [channelId, setChannelId] = useState("");
   const [mode, setMode] = useState<"auto" | "manual" | "lesson">("auto");
   // Lesson fields (board-slide educational video)
-  const [lClass, setLClass] = useState("10వ తరగతి");
-  const [lSubject, setLSubject] = useState("గణితం");
+  // Lessons are made in English by default (Telugu still available).
+  const [lLang, setLLang] = useState<"en-IN" | "te-IN">("en-IN");
+  const [lClass, setLClass] = useState<string>(LESSON_OPTS["en-IN"].classes[4]);
+  const [lSubject, setLSubject] = useState<string>(LESSON_OPTS["en-IN"].subjects[0]);
   const [lMinutes, setLMinutes] = useState(10);
   const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
   const [lTeacher, setLTeacher] = useState<"female" | "male" | "none">("female");
@@ -180,6 +194,7 @@ export default function NewVideoPage() {
             channel_id: Number(channelId),
             topic,
             kind: "lesson",
+            language: lLang,
             class_name: lClass,
             subject: lSubject,
             theme: lTheme,
@@ -324,11 +339,40 @@ export default function NewVideoPage() {
                 Claude writes a board lesson (concept → worked examples step by step → common mistakes → practice →
                 summary). Each point appears on the board exactly when the voice says it. Slides are free — no AI images.
               </p>
+              <div>
+                <label className={lbl}>Language</label>
+                <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                  {(
+                    [
+                      ["en-IN", "🇬🇧 English"],
+                      ["te-IN", "తెలుగు Telugu"],
+                    ] as const
+                  ).map(([lv, label]) => (
+                    <button
+                      key={lv}
+                      type="button"
+                      onClick={() => {
+                        setLLang(lv);
+                        setLClass(LESSON_OPTS[lv].classes[4]);
+                        setLSubject(LESSON_OPTS[lv].subjects[0]);
+                      }}
+                      className={segBtn(lLang === lv)}
+                      title={
+                        lv === "en-IN"
+                          ? "Board, voice, subtitles and PDF notes in simple classroom English"
+                          : "Telugu board and voice (PDF notes are English-only for now)"
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={lbl}>Class</label>
                   <select className={field.replace("text-sm", "text-base")} value={lClass} onChange={(e) => setLClass(e.target.value)}>
-                    {["6వ తరగతి", "7వ తరగతి", "8వ తరగతి", "9వ తరగతి", "10వ తరగతి", "ఇంటర్ 1వ సంవత్సరం", "ఇంటర్ 2వ సంవత్సరం"].map((c) => (
+                    {LESSON_OPTS[lLang].classes.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -340,7 +384,7 @@ export default function NewVideoPage() {
                     Subject
                   </label>
                   <select className={field.replace("text-sm", "text-base")} value={lSubject} onChange={(e) => setLSubject(e.target.value)}>
-                    {["గణితం", "భౌతిక శాస్త్రం", "రసాయన శాస్త్రం", "జీవ శాస్త్రం", "సాంఘిక శాస్త్రం", "English", "తెలుగు", "హిందీ"].map((s) => (
+                    {LESSON_OPTS[lLang].subjects.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -396,7 +440,11 @@ export default function NewVideoPage() {
                 <textarea
                   className={field.replace("text-sm", "text-[17px] leading-relaxed")}
                   rows={2}
-                  placeholder="e.g. వర్గ సమీకరణాలు — కారణాంక పద్ధతి ద్వారా సాధన (Quadratic equations by factorisation)"
+                  placeholder={
+                    lLang === "en-IN"
+                      ? "e.g. Quadratic equations — solving by factorisation"
+                      : "e.g. వర్గ సమీకరణాలు — కారణాంక పద్ధతి ద్వారా సాధన (Quadratic equations by factorisation)"
+                  }
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   required

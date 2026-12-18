@@ -77,6 +77,7 @@ type Job = {
 type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null;
   lesson_teacher?: string | null;
   lesson_check?: LessonCheck | null;
+  lesson_language?: string | null;
 };
 
 type ConnLite = {
@@ -2693,6 +2694,33 @@ export default function VideoEditorPage() {
                       setError={(m) => setError(m)}
                       setMsg={(m) => setBulkMsg(m)}
                     />
+                  )}
+                  {/* Lesson PDF study notes — one line */}
+                  {isLessonVideo && (
+                    <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <h4
+                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        title="A printable A4 handout built from this lesson: points with explanations, every worked example step by step, common mistakes, practice with solutions and a summary — branded with the channel name. Always matches the current lesson (fixes included)."
+                      >
+                        📄 Notes
+                      </h4>
+                      {data.lesson_language === "en-IN" ? (
+                        <>
+                          <a
+                            href={`${API}/videos/${videoId}/lesson/notes.pdf`}
+                            className="rounded-lg border border-emerald-500 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            download
+                          >
+                            ⬇ Download PDF notes
+                          </a>
+                          <span className="text-xs text-slate-500">Free · built from the lesson · English</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-500">
+                          PDF notes are available for English lessons — create the next lesson in English.
+                        </span>
+                      )}
+                    </section>
                   )}
                   {/* Lesson animated teacher — one line */}
                   {isLessonVideo && (
