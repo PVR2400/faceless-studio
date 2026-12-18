@@ -189,7 +189,8 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
     lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = lesson_qbank = None
-    lesson_voice = lesson_syllabus = None
+    lesson_voice = lesson_syllabus = lesson_thumb = lesson_pause = None
+    lesson_chapters_out = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -208,9 +209,30 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         from ..services.lesson_slides import DEFAULT_SYLLABUS, clean_voice
 
         lesson_voice = clean_voice(_ld.get("voice"))
+        from ..services.lesson_thumb import thumb_text
+
+        lesson_thumb = thumb_text(_ld, v.topic or "", v.title or "")
+        lesson_pause = _ld.get("pause") or "normal"
+        from ..services.lesson_slides import _fmt_ts, lesson_chapters, normalize_lesson as _nlc, scene_timing
+
+        if v.scenes and all(sc.audio_duration for sc in v.scenes):
+            try:
+                _cl = _nlc(_ld)
+                lesson_chapters_out = [
+                    {"t": _fmt_ts(st), "title": ti}
+                    for st, ti in lesson_chapters(_cl, scene_timing(
+                        _cl, v.scenes,
+                        (_cl.get("rendered_pause") or "off") if v.final_url else (_cl.get("pause") or "normal"),
+                    ))
+                ]
+            except Exception:
+                lesson_chapters_out = []
         lesson_syllabus = _ld.get("syllabus") or DEFAULT_SYLLABUS
     return {
         "lesson_voice": lesson_voice,
+        "lesson_thumb": lesson_thumb,
+        "lesson_pause": lesson_pause,
+        "lesson_chapters": lesson_chapters_out,
         "lesson_syllabus": lesson_syllabus,
         "video": video_out,
         "lesson_theme": lesson_theme,
@@ -429,6 +451,17 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
         if payload["lesson_theme"] not in ("whiteboard", "board"):
             raise HTTPException(status_code=400, detail="lesson_theme must be 'whiteboard' or 'board'")
         lesson_changes["theme"] = payload["lesson_theme"]
+    if "lesson_pause" in payload and v.kind == "lesson":
+        from ..services.lesson_slides import PAUSE_LEVELS
+
+        if payload["lesson_pause"] not in PAUSE_LEVELS:
+            raise HTTPException(status_code=400, detail="lesson_pause must be off, short, normal or long")
+        try:
+            pdata = json.loads(v.lesson or "{}") or {}
+        except Exception:
+            pdata = {}
+        pdata["pause"] = payload["lesson_pause"]  # applied at the next render
+        v.lesson = json.dumps(pdata, ensure_ascii=False)
     if "lesson_teacher" in payload and v.kind == "lesson":
         if payload["lesson_teacher"] not in ("female", "male", "none"):
             raise HTTPException(status_code=400, detail="lesson_teacher must be 'female', 'male' or 'none'")
@@ -667,6 +700,33 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
     prompt = str(payload.get("prompt") or "").strip()
+    if v.kind == "lesson" and v.lesson and not prompt:
+        # Lessons: exam-style thumbnail (chapter + sub-topic + teacher), free.
+        from ..services.lesson_slides import normalize_lesson
+        from ..services.lesson_thumb import lesson_thumbnail_for, thumb_text
+
+        data = json.loads(v.lesson or "{}") or {}
+        lesson = normalize_lesson(data)
+        if "thumb_title" in payload or "thumb_tag" in payload:
+            cur = thumb_text(lesson, v.topic or "", v.title or "")
+            new = {
+                "title": str(payload.get("thumb_title", cur["title"]) or "").strip()[:60] or cur["title"],
+                "tag": str(payload.get("thumb_tag", cur["tag"]) or "").strip()[:48],
+            }
+            data["thumb"] = new
+            lesson["thumb"] = new
+            v.lesson = json.dumps(data, ensure_ascii=False)
+        ch = await db.get(Channel, v.channel_id)
+        try:
+            thumb = lesson_thumbnail_for(lesson, v.topic or "", v.title or "", ch.name if ch else "")
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=str(e)[:300])
+        if thumb:
+            key = f"videos/{v.id}/thumbnail.jpg"
+            v.thumbnail_url = get_storage().put_bytes(key, thumb, "image/jpeg")
+            await db.commit()
+            await db.refresh(v)
+            return v
     try:
         if prompt:
             ch = await db.get(Channel, v.channel_id)

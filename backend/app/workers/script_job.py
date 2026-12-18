@@ -267,6 +267,9 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "syllabus": meta.get("syllabus"),
         "voice": meta.get("voice"),
         "target_minutes": meta.get("target_minutes"),
+        "thumb": {"title": getattr(result, "thumb_title", "") or "", "tag": getattr(result, "thumb_tag", "") or ""}
+        if getattr(result, "thumb_title", "") else None,
+        "pause": meta.get("pause"),
         "language": meta.get("language"),
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),

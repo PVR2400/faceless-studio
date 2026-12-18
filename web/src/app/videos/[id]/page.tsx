@@ -97,6 +97,9 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_qbank?: LessonQBank | null;
   lesson_voice?: LessonVoice | null;
   lesson_syllabus?: string | null;
+  lesson_thumb?: { title: string; tag: string } | null;
+  lesson_pause?: string | null;
+  lesson_chapters?: { t: string; title: string }[] | null;
 };
 
 type ConnLite = {
@@ -283,6 +286,8 @@ export default function VideoEditorPage() {
   const [seoMeta, setSeoMeta] = useState<SeoMeta | null>(null);
   const [seoBusy, setSeoBusy] = useState(false);
   const [thumbPrompt, setThumbPrompt] = useState("");
+  const [thumbTitle, setThumbTitle] = useState("");
+  const [thumbTag, setThumbTag] = useState("");
   const [thumbBusy, setThumbBusy] = useState(false);
 
   const generateSeo = async () => {
@@ -316,6 +321,13 @@ export default function VideoEditorPage() {
     setDTags(seoMeta.tags.join(", "));
   };
 
+  useEffect(() => {
+    if (data?.lesson_thumb) {
+      setThumbTitle(data.lesson_thumb.title || "");
+      setThumbTag(data.lesson_thumb.tag || "");
+    }
+  }, [data?.lesson_thumb?.title, data?.lesson_thumb?.tag]);
+
   const generateThumbnail = async () => {
     setError(null);
     setThumbBusy(true);
@@ -323,7 +335,11 @@ export default function VideoEditorPage() {
       const res = await fetch(`${API}/videos/${videoId}/generate-thumbnail`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: thumbPrompt || undefined }),
+        body: JSON.stringify(
+          data?.video?.kind === "lesson" && data?.lesson_language === "en-IN"
+            ? { thumb_title: thumbTitle, thumb_tag: thumbTag }
+            : { prompt: thumbPrompt || undefined }
+        ),
       });
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));
@@ -774,6 +790,7 @@ export default function VideoEditorPage() {
   const [pCaptions, setPCaptions] = useState(true);
   const [pNotes, setPNotes] = useState(true); // lessons: free notes PDF link in the description
   const [pQBank, setPQBank] = useState(true); // lessons: paid question bank store link
+  const [pChapters, setPChapters] = useState(true); // lessons: chapter timestamps in the description
   const [notesLinkBusy, setNotesLinkBusy] = useState(false);
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
@@ -859,6 +876,7 @@ export default function VideoEditorPage() {
         data?.lesson_language === "en-IN" &&
         !!data?.lesson_notes?.public_ready,
       qbank_link: pQBank && data?.video?.kind === "lesson" && !!data?.lesson_qbank?.store_url,
+      chapters: pChapters && data?.video?.kind === "lesson" && (data?.lesson_chapters?.length ?? 0) > 0,
     });
   };
 
@@ -1573,6 +1591,7 @@ export default function VideoEditorPage() {
 
   // Thumbnail preview + generator, shown inside the Publish card right above the
   // publish button (and on its own when publishing isn't available yet).
+  const lessonThumb = isLessonVideo && data.lesson_language === "en-IN";
   const thumbTools = (
     <div className="flex flex-wrap items-start gap-2.5">
       {video.thumbnail_url && (
@@ -1589,12 +1608,31 @@ export default function VideoEditorPage() {
       )}
       <div className="min-w-48 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
+          {lessonThumb ? (
+            <>
+              <input
+                className="min-w-32 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm"
+                placeholder="Big title (chapter)"
+                value={thumbTitle}
+                onChange={(e) => setThumbTitle(e.target.value)}
+                title="Big text — the chapter name, e.g. Real Numbers"
+              />
+              <input
+                className="min-w-28 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm"
+                placeholder="Tag (sub-topic)"
+                value={thumbTag}
+                onChange={(e) => setThumbTag(e.target.value)}
+                title="Yellow tag — this video's sub-topic in 2-4 words, e.g. HCF and LCM"
+              />
+            </>
+          ) : (
           <input
             className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-xs"
             placeholder="Optional image prompt — blank = first scene visual"
             value={thumbPrompt}
             onChange={(e) => setThumbPrompt(e.target.value)}
           />
+          )}
           <button
             onClick={generateThumbnail}
             disabled={thumbBusy}
@@ -1604,7 +1642,9 @@ export default function VideoEditorPage() {
           </button>
         </div>
         <p className="text-[11px] text-gray-400">
-          Title text over the base image, 1280×720 — auto-made after render if none exists.
+          {lessonThumb
+            ? "Exam-style: class · syllabus · subject, big chapter title, yellow sub-topic tag, the teacher and a formula — free, 1280×720, auto-made after render."
+            : "Title text over the base image, 1280×720 — auto-made after render if none exists."}
         </p>
       </div>
     </div>
@@ -2478,6 +2518,37 @@ export default function VideoEditorPage() {
                           </span>
                         </label>
                       )}
+                      {isLessonVideo && (
+                        <div className="text-xs text-slate-700">
+                          {data.lesson_chapters && data.lesson_chapters.length > 0 ? (
+                            <>
+                              <label
+                                className="flex cursor-pointer items-center gap-2"
+                                title="Adds '⏱ Chapters' with a timestamp for every section (above the hashtags). YouTube shows them as chapters on the progress bar and in search."
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={pChapters}
+                                  onChange={(e) => setPChapters(e.target.checked)}
+                                  className="h-4 w-4"
+                                />
+                                <span>
+                                  <b>⏱ Add chapter timestamps</b> ({data.lesson_chapters.length} chapters) ⓘ
+                                </span>
+                              </label>
+                              {pChapters && (
+                                <p className="ml-6 mt-0.5 whitespace-pre-line text-[11px] leading-snug text-slate-500">
+                                  {data.lesson_chapters.map((c) => `${c.t} ${c.title}`).join("\n")}
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-[11px] text-slate-400">
+                              ⏱ Chapter timestamps appear once every scene is voiced (needs 3+ sections of 10 s or more).
+                            </p>
+                          )}
+                        </div>
+                      )}
                       {pCaptions && !video.subtitles_url && (
                         <p className="text-[11px] font-semibold text-amber-600">
                           No subtitles yet — Generate Video once; until then captions are skipped.
@@ -3009,6 +3080,50 @@ export default function VideoEditorPage() {
                           {previewOwner === "teacher" ? (bulkPreviewing ? "Generating…" : "⏹ Stop") : "🔊 Preview"}
                         </button>
                       )}
+                    </section>
+                  )}
+                  {/* Lesson step pauses — one line */}
+                  {isLessonVideo && (
+                    <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <h4
+                        className="w-28 shrink-0 text-base font-extrabold text-slate-800"
+                        title="Silence after each step so students can read and copy: ~0.5 s after a line of text, ~0.9 s after a maths step, longer after a final answer and ~2.5 s on 'pause and try' practice questions. Applied when the video is generated (no re-voicing needed)."
+                      >
+                        ⏸ Pauses
+                      </h4>
+                      {(
+                        [
+                          ["off", "Off"],
+                          ["short", "Short"],
+                          ["normal", "Normal"],
+                          ["long", "Long"],
+                        ] as const
+                      ).map(([pv, label]) => (
+                        <button
+                          key={pv}
+                          onClick={async () => {
+                            if ((data.lesson_pause || "normal") === pv) return;
+                            const res = await fetch(`${API}/videos/${videoId}`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ lesson_pause: pv }),
+                            });
+                            if (!res.ok) {
+                              setError(`Pause change failed (${res.status})`);
+                              return;
+                            }
+                            setBulkMsg("Pauses changed — click 🎬 Generate Video to apply (voice and slides stay as they are).");
+                            await load();
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-bold transition ${
+                            (data.lesson_pause || "normal") === pv
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                              : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </section>
                   )}
                   {/* Voice — one line */}

@@ -35,6 +35,17 @@ from app.services.subtitles import build_ass, build_srt, font_for_language
 from app.services.thumbnail import compose_thumbnail, generate_base_image
 from app.storage import LocalStorage, get_storage
 
+
+def pad_audio(src: Path, dst: Path, seconds: float) -> None:
+    """Copy `src` to a WAV with `seconds` of silence appended."""
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-af", f"apad=pad_dur={seconds:.2f}",
+         "-c:a", "pcm_s16le", str(dst)],
+        capture_output=True, text=True, timeout=120,
+    )
+    if r.returncode != 0 or not dst.exists():
+        raise RuntimeError(f"pad failed: {r.stderr[-300:]}")
+
 MAX_ATTEMPTS = 3  # 1 initial try + 2 retries (per SPEC)
 
 
@@ -207,6 +218,16 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
             audio_dir = tmpdir / "audio"
             visual_dir = tmpdir / "visuals"
             entries = []
+            # Lessons: silence after each step so students can read / copy.
+            _plesson = None
+            if video.kind == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_slides import normalize_lesson as _nlp
+
+                    _plesson = _nlp(video.lesson)
+                except Exception:
+                    _plesson = None
+            _paused = 0.0
             for s in scenes:
                 a_ext = Path(_key_from_url(s.audio_url)).suffix or ".wav"
                 v_ext = Path(_key_from_url(s.visual_url)).suffix or ".png"
@@ -214,6 +235,18 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 v_name = f"{s.order:03d}{v_ext}"
                 _localize(storage, s.audio_url, audio_dir / a_name)
                 _localize(storage, s.visual_url, visual_dir / v_name)
+                if _plesson and s.slide:
+                    try:
+                        from app.services.lesson_slides import scene_pause
+
+                        _p = scene_pause(_plesson, json.loads(s.slide))
+                        if _p > 0:
+                            _padded = f"{s.order:03d}_p.wav"
+                            pad_audio(audio_dir / a_name, audio_dir / _padded, _p)
+                            a_name = _padded
+                            _paused += _p
+                    except Exception:
+                        pass  # keep the unpadded voice
                 entry = {
                     "id": s.order,
                     "visual": f"visuals/{v_name}",
@@ -258,6 +291,9 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     if ok and len(visual_entries) > 1:
                         entry["visuals"] = visual_entries
                 entries.append(entry)
+            if _paused:
+                await _log(session, job, f"Step pauses: +{_paused:.0f}s of silence for students to read and copy "
+                                         f"({(_plesson or {}).get('pause') or 'normal'})")
             (tmpdir / "scenes.json").write_text(
                 json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
             )
@@ -573,6 +609,22 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
 
             # Auto-thumbnail: generate by default after render (only if the
             # user hasn't already generated/uploaded one — theirs wins).
+            _lesson_thumb = None
+            if not video.thumbnail_url and video.kind == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_slides import normalize_lesson as _nl
+                    from app.services.lesson_thumb import lesson_thumbnail_for
+
+                    _lesson_thumb = lesson_thumbnail_for(
+                        _nl(video.lesson), video.topic or "", video.title or "", channel.name if channel else ""
+                    )
+                    if _lesson_thumb:
+                        video.thumbnail_url = storage.put_bytes(
+                            f"videos/{video.id}/thumbnail.jpg", _lesson_thumb, "image/jpeg"
+                        )
+                        await _log(session, job, "Lesson thumbnail generated (exam style)")
+                except Exception as _te:
+                    await _log(session, job, f"Lesson thumbnail failed (non-fatal): {str(_te)[:200]}")
             if not video.thumbnail_url:
                 try:
                     await _log(session, job, "Generating default thumbnail…")
@@ -590,6 +642,13 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 except Exception as _te:
                     await _log(session, job, f"Auto-thumbnail failed (non-fatal): {str(_te)[:200]}")
 
+            if _plesson is not None:
+                try:
+                    _ld = json.loads(video.lesson or "{}") or {}
+                    _ld["rendered_pause"] = _plesson.get("pause") or "normal"
+                    video.lesson = json.dumps(_ld, ensure_ascii=False)
+                except Exception:
+                    pass
             video.status = "rendered"
             job.status = "done"
             job.progress = 100

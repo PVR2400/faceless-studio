@@ -167,6 +167,119 @@ def insert_extra_slides(lesson: dict, extra: list[dict]) -> dict:
     return {**lesson, "slides": slides[:pos] + list(extra) + slides[pos:]}
 
 
+# Pauses after each spoken step so students can read / copy (render pads the
+# scene's audio with silence). Level multiplies the base pause per item kind.
+PAUSE_LEVELS = {"off": 0.0, "short": 0.6, "normal": 1.0, "long": 1.6}
+DEFAULT_PAUSE = "normal"
+
+
+def scene_pause(lesson: dict, spec: dict, level: str | None = None) -> float:
+    """Seconds of silence after a lesson scene ({slide, reveal})."""
+    mult = PAUSE_LEVELS.get(level or lesson.get("pause") or DEFAULT_PAUSE, 1.0)
+    if not mult:
+        return 0.0
+    try:
+        si, rv = int(spec.get("slide", 0)), int(spec.get("reveal", 0))
+        slide = lesson["slides"][si]
+    except (KeyError, IndexError, TypeError, ValueError):
+        return 0.0
+    typ = slide.get("type")
+    if typ == "cta":
+        base = 0.3
+    elif rv == 0:
+        base = 0.6 if typ == "title" else 0.5
+    else:
+        items = slide.get("items") or []
+        item = items[rv - 1] if 0 < rv <= len(items) else {}
+        base = 0.9 if item.get("kind") == "math" else 0.45
+        if typ == "question" and rv == 1:
+            base = 2.5  # "pause and try it yourself"
+        elif typ == "steps" and rv == len(items):
+            base += 0.5  # let the final answer sink in
+    return round(base * mult, 2)
+
+
+def _fmt_ts(sec: float) -> str:
+    sec = int(sec)
+    h, m, s_ = sec // 3600, (sec % 3600) // 60, sec % 60
+    return f"{h}:{m:02d}:{s_:02d}" if h else f"{m}:{s_:02d}"
+
+
+_CONT = re.compile(r"\s*\((?:continued|cont\.?|కొనసాగింపు)\)\s*$", re.I)
+
+
+def lesson_chapters(lesson: dict, timed: list[tuple[dict, float]]) -> list[tuple[float, str]]:
+    """YouTube chapters from slide starts. `timed` = [(scene.slide spec, seconds incl. pause)]
+    in scene order. Rules: first at 0:00, each >= 10 s, at least 3 — else []."""
+    slides = lesson.get("slides") or []
+    marks: list[list] = []  # [start, title]
+    t = 0.0
+    last_slide = None
+    for spec, dur in timed:
+        si = spec.get("slide") if isinstance(spec, dict) else None
+        if si is not None and si != last_slide and 0 <= int(si) < len(slides):
+            sl = slides[int(si)]
+            last_slide = si
+            if sl.get("type") != "cta":
+                title = "Introduction" if sl.get("type") == "title" else _CONT.sub("", sl.get("title") or "").strip()
+                if title and (not marks or marks[-1][1] != title):
+                    marks.append([t, title[:80]])
+        t += max(0.0, float(dur or 0))
+    if not marks:
+        return []
+    marks[0][0] = 0.0
+    # Drop chapters shorter than 10 s (their time joins the previous one).
+    out: list[list] = []
+    for i, (start, title) in enumerate(marks):
+        end = marks[i + 1][0] if i + 1 < len(marks) else t
+        if out and end - start < 10:
+            continue
+        out.append([start, title])
+    # Re-check the gaps after dropping (a kept chapter may now be < 10 s).
+    clean: list[list] = []
+    for i, (start, title) in enumerate(out):
+        end = out[i + 1][0] if i + 1 < len(out) else t
+        if clean and end - start < 10:
+            continue
+        clean.append([start, title])
+    return [(st, ti) for st, ti in clean] if len(clean) >= 3 else []
+
+
+def scene_timing(lesson: dict, scenes, level: str | None = None) -> list[tuple[dict, float]]:
+    """[(slide spec, seconds incl. pause)] for lesson scenes (DB rows), in order.
+    `level` = the pause level of the rendered video (older renders had none)."""
+    out = []
+    for s in sorted(scenes, key=lambda x: x.order or 0):
+        try:
+            spec = json.loads(s.slide) if s.slide else {}
+        except Exception:
+            spec = {}
+        dur = float(s.audio_duration or 0.0)
+        out.append((spec, dur + (scene_pause(lesson, spec, level) if spec else 0.0)))
+    return out
+
+
+CHAPTERS_HEAD = "⏱ Chapters"
+_CH_BLOCK = re.compile(r"\n*" + re.escape(CHAPTERS_HEAD) + r"\n(?:\d+:\d{2}(?::\d{2})? [^\n]*(?:\n|$))+")
+
+
+def with_chapters(description: str, chapters: list[tuple[float, str]]) -> str:
+    """Add (or replace) the chapter timestamps block, above the hashtags."""
+    desc = _CH_BLOCK.sub("\n", description or "").rstrip()
+    if not chapters:
+        return desc
+    block = CHAPTERS_HEAD + "\n" + "\n".join(f"{_fmt_ts(st)} {ti}" for st, ti in chapters)
+    lines = desc.split("\n")
+    k = len(lines)
+    while k > 0 and lines[k - 1].strip().startswith("#"):
+        k -= 1
+    if k == len(lines):
+        return f"{desc}\n\n{block}" if desc else block
+    head = "\n".join(lines[:k]).rstrip()
+    tags = "\n".join(lines[k:])
+    return f"{head}\n\n{block}\n\n{tags}" if head else f"{block}\n\n{tags}"
+
+
 def syllabus_label(lesson_or_key) -> str:
     key = lesson_or_key.get("syllabus") if isinstance(lesson_or_key, dict) else lesson_or_key
     return SYLLABI.get(key or DEFAULT_SYLLABUS, SYLLABI[DEFAULT_SYLLABUS])
@@ -205,6 +318,12 @@ def normalize_lesson(raw) -> dict:
         extra["qbank"] = data["qbank"]  # paid question bank (services/question_bank.py)
     if data.get("syllabus") in SYLLABI:
         extra["syllabus"] = data["syllabus"]
+    if isinstance(data.get("thumb"), dict):
+        extra["thumb"] = {k: _clean(data["thumb"].get(k))[:60] for k in ("title", "tag")}
+    if data.get("pause") in PAUSE_LEVELS:
+        extra["pause"] = data["pause"]
+    if data.get("rendered_pause") in PAUSE_LEVELS:
+        extra["rendered_pause"] = data["rendered_pause"]  # pause level baked into the rendered MP4
     if isinstance(data.get("target_minutes"), (int, float)) and data["target_minutes"] > 0:
         extra["target_minutes"] = data["target_minutes"]
     if clean_voice(data.get("voice")):

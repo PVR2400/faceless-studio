@@ -241,6 +241,22 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 from app.services.lesson_notes import with_top_lines
 
                 _description = with_top_lines(_description, _top_lines)
+            if opts.get("chapters") and video.kind == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_slides import lesson_chapters, normalize_lesson as _nl2
+                    from app.services.lesson_slides import scene_timing, with_chapters
+
+                    _cl = _nl2(video.lesson)
+                    _scs = (await session.execute(select(Scene).where(Scene.video_id == video.id))).scalars().all()
+                    # Timings must match the uploaded MP4 (older renders had no pauses).
+                    _chs = lesson_chapters(_cl, scene_timing(_cl, _scs, _cl.get("rendered_pause") or "off"))
+                    if _chs:
+                        _description = with_chapters(_description, _chs)
+                        await _log(session, job, f"Chapter timestamps added: {len(_chs)} chapters")
+                    else:
+                        await _log(session, job, "Chapter timestamps skipped (needs 3+ sections of 10 s or more)")
+                except Exception as _ce:
+                    await _log(session, job, f"Chapter timestamps skipped ({str(_ce)[:200]})")
 
             _cat = str(opts.get("category_id") or "24")
             if not _cat.isdigit():

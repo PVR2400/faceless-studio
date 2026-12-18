@@ -342,6 +342,8 @@ class LessonResult(BaseModel):
     subject: str
     class_name: str
     slides: list[LessonSlideSpec]
+    thumb_title: str = ""  # thumbnail big text: the chapter name, max ~4 words
+    thumb_tag: str = ""  # thumbnail tag: this video's sub-topic, 2-4 words
 
 
 LESSON_SYSTEM = """You are an expert, warm school teacher creating a board-style video lesson for {class_name} students ({subject}), aligned to the {syllabus} syllabus — use its chapter names, terms, notation and exam style. The video shows a slide (a chalkboard); each item appears on the board exactly when the teacher's voice starts speaking it.
@@ -372,7 +374,7 @@ Lesson structure (in this order):
 
 Limits: max 7 items per slide. LENGTH: total spoken words (all say fields) must be AT LEAST {target_words} — this sets the video length, so never stop short: reach it with more worked examples, practice problems and clear explanation (not filler).
 Write ORIGINAL explanations — do not copy textbook text.
-Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English).{english_note}"""
+Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English). thumb_title = the chapter name for the thumbnail (max 4 words, e.g. "Real Numbers"); thumb_tag = this video's sub-topic in 2-4 words (e.g. "HCF and LCM"), in English.{english_note}"""
 
 _LESSON_LANG = {
     "te": {
