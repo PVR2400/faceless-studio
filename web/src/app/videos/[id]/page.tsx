@@ -1470,6 +1470,8 @@ export default function VideoEditorPage() {
 
   const generateAllVisuals = async () => {
     if (
+      // Lessons draw free board slides (no AI images) — no cost warning.
+      !isLessonVideo &&
       estBulkImages > 30 &&
       !confirm(
         `This will generate about ${estBulkImages} AI images (a new visual every ~${segSeconds}s of narration). With a paid provider like Gemini that costs roughly ₹${Math.round(estBulkImages * 3.3)}. Continue?`
