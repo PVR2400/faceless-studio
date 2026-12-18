@@ -215,7 +215,7 @@ export default function ShotsPage() {
                 />
               </label>
               {file && (
-                <span className="min-w-0 truncate text-xs text-gray-600" title={file.name}>
+                <span className="min-w-0 truncate text-sm text-gray-600" title={file.name}>
                   {file.name} ({fmtSize(file.size)})
                 </span>
               )}
@@ -303,7 +303,7 @@ export default function ShotsPage() {
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2">
                 <span className="text-xs font-bold uppercase tracking-wide text-indigo-700">Assign in order to</span>
                 <select
-                  className="min-w-48 flex-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm"
+                  className="min-w-48 flex-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-base"
                   value={assignVideoId}
                   onChange={(e) => setAssignVideoId(e.target.value)}
                 >
