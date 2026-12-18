@@ -121,7 +121,7 @@ export default function PublishPage() {
                 className="grid grid-cols-1 items-center gap-2 border-b border-gray-100 px-4 py-2 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] md:gap-3"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold text-slate-900" title={ch.name}>
+                  <p className="truncate text-base font-extrabold text-slate-900" title={ch.name}>
                     {ch.name}
                   </p>
                   <p className="text-[11px] text-gray-400">{ch.language}</p>
@@ -134,7 +134,7 @@ export default function PublishPage() {
                   </span>
                   {yt ? (
                     <>
-                      <span className="min-w-0 truncate rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">
+                      <span className="min-w-0 truncate rounded-full bg-green-50 px-2 py-0.5 text-sm font-semibold text-green-700">
                         ✓ {yt.display_name || yt.external_id}
                       </span>
                       {yt.can_upload_captions === false && (
