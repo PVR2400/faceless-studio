@@ -1776,7 +1776,7 @@ export default function VideoEditorPage() {
                           key={i}
                           onClick={() => applyTitle(t)}
                           title="Use this title"
-                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-xs transition hover:bg-white ${
+                          className={`block w-full rounded-md border px-2.5 py-1.5 text-left text-sm transition hover:bg-white ${
                             dTitle === t
                               ? "border-indigo-400 bg-white font-bold text-indigo-700"
                               : "border-gray-200 bg-white/70 text-slate-800"
@@ -1787,7 +1787,7 @@ export default function VideoEditorPage() {
                         </button>
                       ))}
                     </div>
-                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-gray-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700">
+                    <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-gray-200 bg-white p-2 text-sm leading-relaxed text-slate-700">
                       {seoMeta.description}
                     </pre>
                     <button
@@ -1826,7 +1826,7 @@ export default function VideoEditorPage() {
                     </span>
                   </div>
                   <textarea
-                    className="min-h-28 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    className="min-h-28 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     rows={8}
                     value={dDescription}
                     onChange={(e) => {
@@ -2213,7 +2213,7 @@ export default function VideoEditorPage() {
                         </span>
                       </div>
                       <textarea
-                        className="w-full resize-y rounded-md border border-gray-300 p-2 text-sm leading-relaxed"
+                        className="w-full resize-y rounded-md border border-gray-300 p-2 text-[15px] leading-relaxed"
                         rows={7}
                         value={pDesc}
                         onChange={(e) => setPDesc(e.target.value)}

@@ -179,7 +179,7 @@ export default function OverlayPlaylistEditor({
           {(it.kind === "scroll" || it.kind === "text") && (
             <div className="flex flex-wrap items-center gap-2">
               <input
-                className="min-w-40 flex-1 rounded-md border border-gray-300 px-2 py-1 text-xs"
+                className="min-w-40 flex-1 rounded-md border border-gray-300 px-2 py-1 text-[15px]"
                 placeholder={
                   it.kind === "scroll"
                     ? "Scrolling line — e.g. Subscribe for daily videos • New video every day at 7 PM"
