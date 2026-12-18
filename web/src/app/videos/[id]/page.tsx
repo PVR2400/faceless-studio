@@ -1720,9 +1720,11 @@ export default function VideoEditorPage() {
             </span>
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-5">
+          {/* Both columns share one fixed height on large screens so the
+              boxes line up; the text areas stretch to fill it and scroll. */}
+          <div className="grid gap-3 lg:h-[calc(100vh-15rem)] lg:min-h-[520px] lg:grid-cols-5">
             {/* Left: narration */}
-            <section className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm lg:col-span-3">
+            <section className="flex min-h-0 flex-col rounded-xl border border-gray-100 bg-white p-3 shadow-sm lg:col-span-3">
               <label
                 className={pubLabel}
                 title="Editing the text here does not re-split scenes — regenerate the script or edit scenes individually in the Scenes tab."
@@ -1730,8 +1732,8 @@ export default function VideoEditorPage() {
                 📄 Narration script
               </label>
               <textarea
-                className="mt-1 max-h-[70vh] min-h-64 w-full resize-y rounded-lg border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed [field-sizing:content] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                rows={Math.max(10, Math.min(24, Math.ceil(dScript.length / 90) + (dScript.match(/\n/g) || []).length))}
+                className="mt-1 min-h-64 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-3 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 lg:min-h-0"
+                rows={16}
                 value={dScript}
                 onChange={(e) => {
                   scriptDirtyRef.current = true;
@@ -1749,7 +1751,7 @@ export default function VideoEditorPage() {
             </section>
 
             {/* Right: metadata + SEO */}
-            <div className="space-y-3 lg:col-span-2">
+            <div className="flex min-h-0 flex-col gap-3 lg:col-span-2 lg:overflow-y-auto">
               <section className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
@@ -1799,7 +1801,7 @@ export default function VideoEditorPage() {
                 )}
               </section>
 
-              <section className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+              <section className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
                 <div>
                   <div className="flex items-center justify-between">
                     <label className={pubLabel}>Title</label>
@@ -1816,7 +1818,7 @@ export default function VideoEditorPage() {
                     placeholder="Video title"
                   />
                 </div>
-                <div>
+                <div className="flex min-h-0 flex-1 flex-col">
                   <div className="flex items-center justify-between">
                     <label className={pubLabel}>Description</label>
                     <span className={`text-xs ${dDescription.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
@@ -1824,8 +1826,8 @@ export default function VideoEditorPage() {
                     </span>
                   </div>
                   <textarea
-                    className="w-full rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                    rows={5}
+                    className="min-h-28 w-full flex-1 resize-none rounded-lg border border-gray-300 bg-slate-50/60 p-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    rows={8}
                     value={dDescription}
                     onChange={(e) => {
                       scriptDirtyRef.current = true;

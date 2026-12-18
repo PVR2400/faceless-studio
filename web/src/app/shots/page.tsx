@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Input } from "../../components/ui";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -155,56 +154,55 @@ export default function ShotsPage() {
   };
 
   const busy = job && (job.status === "queued" || job.status === "running");
-  const tabBtn = (active: boolean) =>
-    `rounded-xl border px-4 py-3 text-left transition ${
-      active
-        ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200"
-        : "border-gray-300 bg-white hover:border-indigo-300"
+  const segBtn = (active: boolean) =>
+    `rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+      active ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
     }`;
+  const nParts = Math.max(1, Math.min(100, Number(count) || 1));
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <h1 className="text-2xl font-bold">✂️ Shot Splitter</h1>
-      <p className="mt-1 max-w-2xl text-sm text-gray-500">
-        Upload a video or paste a YouTube URL, choose how many shots you want — it splits the
-        video into <b>Part-01, Part-02, …</b> in sequence so you always know the order. Then
-        download the parts (or assign them straight into a video&apos;s empty scenes).
-      </p>
+    <div className="mx-auto w-full max-w-6xl p-6">
+      <div className="mb-4">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-900">✂️ Shot Splitter</h1>
+        <p className="text-xs text-gray-500">
+          Split a video into <b>Part-01, Part-02, …</b> in order — download the parts or assign them
+          straight into a video&apos;s empty scenes.
+        </p>
+      </div>
 
-      <form
-        onSubmit={start}
-        className="mt-4 space-y-3 rounded-xl border bg-white p-4 shadow-sm"
-      >
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button type="button" onClick={() => setSourceTab("url")} className={tabBtn(sourceTab === "url")}>
-            <span className="block text-sm font-bold">🔗 YouTube URL</span>
-            <span className="mt-0.5 block text-xs text-gray-500">Downloads up to 1080p in the worker.</span>
-          </button>
-          <button type="button" onClick={() => setSourceTab("upload")} className={tabBtn(sourceTab === "upload")}>
-            <span className="block text-sm font-bold">⬆️ Upload video</span>
-            <span className="mt-0.5 block text-xs text-gray-500">MP4/MOV/MKV/WebM etc., up to ~500 MB.</span>
-          </button>
-        </div>
+      {/* One-line form */}
+      <form onSubmit={start} className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setSourceTab("url")}
+              className={segBtn(sourceTab === "url")}
+              title="Downloads up to 1080p in the worker"
+            >
+              🔗 URL
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab("upload")}
+              className={segBtn(sourceTab === "upload")}
+              title="MP4/MOV/MKV/WebM etc., up to ~500 MB"
+            >
+              ⬆️ Upload
+            </button>
+          </div>
 
-        {sourceTab === "url" ? (
-          <>
-            <label className="block text-sm font-medium">YouTube URL</label>
-            <Input
+          {sourceTab === "url" ? (
+            <input
               placeholder="https://www.youtube.com/watch?v=…"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
+              title="If YouTube blocks the server download (bot check), download the video on your device and use Upload instead — same result."
+              className="min-w-56 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
             />
-            <p className="-mt-1 text-xs text-gray-400">
-              If YouTube blocks the server download (bot check), download the video on your
-              device and use the Upload tab instead — same result.
-            </p>
-          </>
-        ) : (
-          <>
-            <label className="block text-sm font-medium">Video file</label>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100">
+          ) : (
+            <div className="flex min-w-56 flex-1 items-center gap-2">
+              <label className="cursor-pointer rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
                 {file ? "Change file" : "Choose video file"}
                 <input
                   type="file"
@@ -217,76 +215,95 @@ export default function ShotsPage() {
                 />
               </label>
               {file && (
-                <span className="text-sm text-gray-600">
+                <span className="min-w-0 truncate text-xs text-gray-600" title={file.name}>
                   {file.name} ({fmtSize(file.size)})
                 </span>
               )}
             </div>
-          </>
-        )}
+          )}
 
-        <label className="block text-sm font-medium">How many shots?</label>
-        <Input
-          type="number"
-          min={1}
-          max={100}
-          step={1}
-          value={count}
-          onChange={(e) => setCount(Number(e.target.value))}
-        />
-        <p className="-mt-1 text-xs text-gray-400">
-          The video is split evenly into exactly this many parts: Part-01 … Part-{String(Math.max(1, Math.min(100, Number(count) || 1))).padStart(2, "0")}.
-        </p>
+          <label
+            className="flex items-center gap-1.5 text-sm text-slate-600"
+            title={`Split evenly into exactly this many parts: Part-01 … Part-${String(nParts).padStart(2, "0")}`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Shots</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              step={1}
+              value={count}
+              onChange={(e) => setCount(Number(e.target.value))}
+              className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+            />
+          </label>
 
-        <Button type="submit" disabled={starting || !!busy}>
-          {starting ? "Starting…" : busy ? "Splitting…" : "✂️ Split into shots"}
-        </Button>
+          <button
+            type="submit"
+            disabled={starting || !!busy}
+            className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
+          >
+            {starting ? "Starting…" : busy ? "Splitting…" : "✂️ Split"}
+          </button>
+        </div>
+        {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-600">{error}</p>}
       </form>
 
       {job && (
-        <div className="mt-4 rounded-xl border bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-bold">
-              Job #{job.job_id} — {job.status}
+        <div className="mt-3 space-y-3 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+          {/* Status line */}
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                job.status === "done"
+                  ? "bg-green-100 text-green-800"
+                  : job.status === "failed"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              Job #{job.job_id} · {job.status}
               {job.progress != null && busy ? ` · ${job.progress}%` : ""}
             </span>
             {job.progress != null && busy && (
-              <span className="h-2 w-48 overflow-hidden rounded bg-gray-200">
-                <span
-                  className="block h-full bg-indigo-500 transition-all"
-                  style={{ width: `${job.progress}%` }}
-                />
+              <span className="h-1.5 w-40 overflow-hidden rounded-full bg-gray-200">
+                <span className="block h-full bg-indigo-500 transition-all" style={{ width: `${job.progress}%` }} />
               </span>
             )}
-          </div>
-          {job.error && <p className="mt-2 text-sm text-red-600">{job.error}</p>}
-          {job.log && (
-            <pre className="mt-2 max-h-40 overflow-auto rounded bg-gray-50 p-2 font-mono text-[11px] text-gray-600">
-              {job.log}
-            </pre>
-          )}
-
-          {job.manifest && (
-            <div className="mt-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-sm font-bold">
-                  {job.manifest.count} shots · source length {fmtDur(job.manifest.duration)}
-                </p>
+            {job.manifest && (
+              <>
+                <span className="font-semibold text-slate-700">
+                  {job.manifest.count} shots · source {fmtDur(job.manifest.duration)}
+                </span>
                 {job.manifest.zip_url && (
                   <a
                     href={absUrl(job.manifest.zip_url)}
                     download
-                    className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+                    className="ml-auto rounded-lg border border-gray-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
                   >
-                    ⬇ Download all (.zip)
+                    ⬇ All (.zip)
                   </a>
                 )}
-              </div>
+              </>
+            )}
+          </div>
+          {job.error && <p className="text-sm text-red-600">{job.error}</p>}
+          {job.log && (
+            <details>
+              <summary className="cursor-pointer text-xs font-semibold text-gray-500">Log</summary>
+              <pre className="mt-1 max-h-40 overflow-auto rounded bg-gray-50 p-2 font-mono text-[11px] text-gray-600">
+                {job.log}
+              </pre>
+            </details>
+          )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3">
-                <label className="text-sm font-medium">Assign parts in order to a video:</label>
+          {job.manifest && (
+            <>
+              {/* Assign */}
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/70 px-3 py-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-indigo-700">Assign in order to</span>
                 <select
-                  className="rounded-md border border-gray-300 p-1.5 text-sm"
+                  className="min-w-48 flex-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm"
                   value={assignVideoId}
                   onChange={(e) => setAssignVideoId(e.target.value)}
                 >
@@ -300,41 +317,45 @@ export default function ShotsPage() {
                 <button
                   onClick={assign}
                   disabled={!assignVideoId}
-                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  title="Fills the video's empty scenes with Part-01, Part-02, … in order"
+                  className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  Assign Part-01… to empty scenes
+                  Assign to empty scenes
                 </button>
-                {assignMsg && <span className="text-sm font-semibold text-green-700">{assignMsg}</span>}
+                {assignMsg && <span className="w-full text-xs font-semibold text-green-700">{assignMsg}</span>}
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Parts */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {job.manifest.parts.map((p) => (
-                  <div key={p.index} className="overflow-hidden rounded-xl border bg-white shadow-sm">
-                    {p.thumb_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={absUrl(p.thumb_url)} alt={p.label} className="aspect-video w-full object-cover" />
-                    ) : (
-                      <div className="flex aspect-video w-full items-center justify-center bg-gray-100 text-sm font-bold text-gray-400">
-                        {p.label}
-                      </div>
-                    )}
-                    <div className="p-3">
-                      <p className="font-bold">
-                        {p.label} <span className="text-xs font-normal text-gray-400">· {fmtDur(p.duration)} · {fmtSize(p.size)}</span>
-                      </p>
-                      <video controls preload="metadata" src={absUrl(p.url)} className="mt-2 w-full rounded" />
+                  <div key={p.index} className="overflow-hidden rounded-lg border bg-white shadow-sm">
+                    <video
+                      controls
+                      preload="none"
+                      poster={p.thumb_url ? absUrl(p.thumb_url) : undefined}
+                      src={absUrl(p.url)}
+                      className="aspect-video w-full bg-black object-cover"
+                    />
+                    <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                      <span className="min-w-0 truncate text-xs font-bold" title={p.label}>
+                        {p.label}{" "}
+                        <span className="font-normal text-gray-400">
+                          · {fmtDur(p.duration)} · {fmtSize(p.size)}
+                        </span>
+                      </span>
                       <a
                         href={absUrl(p.url)}
                         download={`${p.label}.mp4`}
-                        className="mt-2 inline-block rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
+                        className="shrink-0 rounded px-1 py-0.5 text-xs hover:bg-gray-100"
+                        title={`Download ${p.label}.mp4`}
                       >
-                        ⬇ Download {p.label}.mp4
+                        ⬇
                       </a>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+            </>
           )}
         </div>
       )}
