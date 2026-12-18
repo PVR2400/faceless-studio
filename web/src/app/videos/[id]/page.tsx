@@ -3028,44 +3028,46 @@ export default function VideoEditorPage() {
                     </button>
                   </section>
 
-                  {/* Visuals — one line */}
-                  <section className="flex flex-wrap items-center gap-2 px-3 py-2">
-                    <h4 className="w-28 shrink-0 text-base font-extrabold text-slate-800">🖼️ Visuals</h4>
-                    <select
-                      className={`${rowSelect} w-48`}
-                      value={bulkKind}
-                      onChange={(e) => setBulkKind(e.target.value)}
-                      title="Visual type"
-                    >
-                      <option value="image">🖼 Image</option>
-                      <option value="gif">🎞 GIF (AI)</option>
-                      <option value="video">🎬 Video clip (AI)</option>
-                    </select>
-                    <button onClick={applyKindToAll} className={rowBtn}>
-                      Set type for all
-                    </button>
-                    <span className="mx-1 h-6 w-px bg-gray-200" />
-                    <button
-                      onClick={fetchAllVisuals}
-                      title="Fill missing visuals with free stock photos"
-                      className={rowBtn}
-                    >
-                      📸 Fetch stock photos
-                    </button>
-                    <button
-                      onClick={splitAllBeats}
-                      disabled={splittingAll}
-                      title={`Free: auto-split every scene into ~${segSeconds}s visual beats and save the prompts, so you can review them before generating. If beats are already saved, you'll be asked before overwriting them.`}
-                      className={rowBtn}
-                    >
-                      {splittingAll ? "Splitting…" : "▦ Split into beats"}
-                    </button>
-                    {estBulkImages > 0 && (
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                        ≈ {estBulkImages} images · one every ~{segSeconds}s
-                      </span>
-                    )}
-                  </section>
+                  {/* Visuals — one line (not for lessons: they use free board slides) */}
+                  {!isLessonVideo && (
+                    <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <h4 className="w-28 shrink-0 text-base font-extrabold text-slate-800">🖼️ Visuals</h4>
+                      <select
+                        className={`${rowSelect} w-48`}
+                        value={bulkKind}
+                        onChange={(e) => setBulkKind(e.target.value)}
+                        title="Visual type"
+                      >
+                        <option value="image">🖼 Image</option>
+                        <option value="gif">🎞 GIF (AI)</option>
+                        <option value="video">🎬 Video clip (AI)</option>
+                      </select>
+                      <button onClick={applyKindToAll} className={rowBtn}>
+                        Set type for all
+                      </button>
+                      <span className="mx-1 h-6 w-px bg-gray-200" />
+                      <button
+                        onClick={fetchAllVisuals}
+                        title="Fill missing visuals with free stock photos"
+                        className={rowBtn}
+                      >
+                        📸 Fetch stock photos
+                      </button>
+                      <button
+                        onClick={splitAllBeats}
+                        disabled={splittingAll}
+                        title={`Free: auto-split every scene into ~${segSeconds}s visual beats and save the prompts, so you can review them before generating. If beats are already saved, you'll be asked before overwriting them.`}
+                        className={rowBtn}
+                      >
+                        {splittingAll ? "Splitting…" : "▦ Split into beats"}
+                      </button>
+                      {estBulkImages > 0 && (
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                          ≈ {estBulkImages} images · one every ~{segSeconds}s
+                        </span>
+                      )}
+                    </section>
+                  )}
                 </div>
 
                 {/* Footer: structure */}
