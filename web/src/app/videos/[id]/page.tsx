@@ -2015,14 +2015,26 @@ export default function VideoEditorPage() {
               </div>
               {video.short_url && (
                 <div>
-                  <h3 className="mb-2 font-medium">Short (9:16)</h3>
+                  <div className="mb-2 flex w-48 items-center justify-between">
+                    <h3 className="font-medium">Short (9:16)</h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightbox({ src: absUrl(video.short_url!) || "", kind: "video", caption: "Short (9:16)" })
+                      }
+                      className="rounded-lg border border-gray-300 px-2 py-0.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      title="Watch in a large player"
+                    >
+                      🔍
+                    </button>
+                  </div>
                   <video
                     controls
                     preload="metadata"
                     src={absUrl(video.short_url)}
-                    className="mx-auto w-64 rounded"
+                    className="aspect-[9/16] w-48 rounded-lg bg-black shadow-sm"
                   />
-                  <div className="mt-2 text-center">
+                  <div className="mt-2 w-48 text-center">
                     <a
                       href={absUrl(video.short_url)}
                       download
