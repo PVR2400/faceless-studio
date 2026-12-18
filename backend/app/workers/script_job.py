@@ -211,6 +211,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     )
     lesson = normalize_lesson({
         "theme": meta.get("theme"),
+        "teacher": meta.get("teacher"),
         "title": result.lesson_title or result.title,
         "subject": result.subject or subject,
         "class_name": result.class_name or class_name,

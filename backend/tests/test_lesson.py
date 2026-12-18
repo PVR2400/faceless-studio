@@ -129,3 +129,65 @@ def test_whiteboard_render_returns_tight_ink_boxes_with_board_colour():
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and ink
     x, y, w, h, bg = ink[0]
     assert w > 20 and h > 20 and len(bg) == 6
+
+
+# ---------------------------------------------------------------- animated teacher
+
+def test_teacher_is_normalized_and_off_for_old_lessons():
+    assert normalize_lesson(RAW)["teacher"] is None
+    assert normalize_lesson({**RAW, "teacher": "male"})["teacher"] == "male"
+    assert normalize_lesson({**RAW, "teacher": "none"})["teacher"] is None
+
+
+def test_teacher_corner_is_kept_clear_on_the_board():
+    import re
+
+    from app.services.lesson_slides import TEACHER_X1
+
+    long = {**RAW, "slides": [{"type": "points", "title": "t", "say": "s", "items": [
+        {"kind": "text", "show": "చాలా పొడవైన వాక్యం " * 12, "note": "", "say": "x"}]}]}
+    def body_lines(teacher):
+        ev, _, _ = _layout(normalize_lesson({**long, "teacher": teacher}), 0, 1, None)
+        return [e for e in ev if "\\pos(" in e and "\\p1" not in e and "\\an7" in e]
+
+    # The narrower area (left of the teacher) wraps the same point onto more lines.
+    assert len(body_lines("female")) > len(body_lines(None))
+    title = normalize_lesson({**RAW, "teacher": "female"})
+    ev, _, _ = _layout(title, 0, 0, None)
+    assert all(int(re.search(r"\\pos\((\d+)", e).group(1)) < TEACHER_X1 for e in ev if "\\an8" in e)
+
+
+def test_mouth_follows_loudness_and_blinks_happen():
+    from app.render.teacher import blink_track, mouth_track
+
+    levels = [0.0] * 10 + [0.3] * 10 + [0.08] * 10 + [0.0] * 10
+    m = mouth_track(levels, 40)
+    assert m[:10] == [0] * 10 and max(m[10:20]) == 3 and m[-1] == 0
+    assert set(m) <= {0, 1, 2, 3}
+    eyes = blink_track(30 * 12, 30, seed=1)
+    assert 0 in eyes and eyes.count(0) < len(eyes) * 0.1
+    assert mouth_track([], 5) == [0] * 5
+
+
+def test_write_filter_overlays_teacher_without_pen():
+    fc = write_filter([], 3.0, "FFFFFF", pen=False, teacher_in=2)
+    assert "[2:v]fps=30,format=rgba[tch]" in fc and "[b0][tch]overlay" in fc and fc.endswith("[vout]")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not on PATH")
+def test_scene_renders_with_talking_teacher(tmp_path):
+    import subprocess
+
+    from app.render import assemble as A
+
+    (tmp_path / "audio").mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "aevalsrc='0.5*sin(2*PI*200*t)*abs(sin(2*PI*2*t))':s=16000:d=2",
+                    str(tmp_path / "audio" / "a.wav")], check=True)
+    L = normalize_lesson({**RAW, "teacher": "male"})
+    png, ink = render_slide(L, 1, 1)
+    (tmp_path / "s.png").write_bytes(png)
+    scene = {"visual": "s.png", "audio": "audio/a.wav", "write": ink, "teacher": "male"}
+    out, dur = A.render_scene(tmp_path, scene, 0, tmp_path, 28)
+    assert out.exists() and abs(A.duration(out) - dur) < 0.3
+    assert "duration" in (tmp_path / "teacher_000.txt").read_text()

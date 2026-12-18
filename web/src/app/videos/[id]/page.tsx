@@ -73,7 +73,7 @@ type Job = {
   error?: string | null;
 };
 
-type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null };
+type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: string | null; lesson_teacher?: string | null };
 
 type ConnLite = {
   id: number;
@@ -2665,6 +2665,49 @@ export default function VideoEditorPage() {
                           }`}
                         >
                           {th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
+                        </button>
+                      ))}
+                    </section>
+                  )}
+                  {/* Lesson animated teacher — one line */}
+                  {isLessonVideo && (
+                    <section className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <h4
+                        className="w-20 shrink-0 text-sm font-extrabold text-slate-800"
+                        title="A cartoon teacher stands in the bottom-right corner and talks along with the voice (lip-sync + blinks). Slides leave room for them."
+                      >
+                        🧑‍🏫 Teacher
+                      </h4>
+                      {(
+                        [
+                          ["female", "👩‍🏫 Madam"],
+                          ["male", "👨‍🏫 Sir"],
+                          ["none", "None"],
+                        ] as const
+                      ).map(([tv, label]) => (
+                        <button
+                          key={tv}
+                          onClick={async () => {
+                            if ((data.lesson_teacher || "none") === tv) return;
+                            const res = await fetch(`${API}/videos/${videoId}`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ lesson_teacher: tv }),
+                            });
+                            if (!res.ok) {
+                              setError(`Teacher change failed (${res.status})`);
+                              return;
+                            }
+                            setBulkMsg("Teacher changed — click ② 📐 Generate slides to redraw (free, instant), then render.");
+                            await load();
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                            (data.lesson_teacher || "none") === tv
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                              : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
+                          }`}
+                        >
+                          {label}
                         </button>
                       ))}
                     </section>

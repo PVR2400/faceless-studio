@@ -54,7 +54,8 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                 targets = [s for s in scenes if s.id == scene_id and s.slide]
             else:
                 targets = [s for s in scenes if s.slide and not s.visual_url]
-            await _log(session, job, f"Rendering {len(targets)} slide(s) · theme {lesson['theme']}…")
+            await _log(session, job, f"Rendering {len(targets)} slide(s) · theme {lesson['theme']}"
+                                     f" · teacher {lesson['teacher'] or 'off'}…")
             storage = get_storage()
             cache: dict[tuple[int, int], tuple[str, list]] = {}
             bg = theme_bg(lesson)
@@ -79,7 +80,10 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                     cache[key] = hit
                 url, ink = hit
                 # Ink boxes drive the handwriting animation at render (whiteboard).
-                s.slide = json.dumps({"slide": key[0], "reveal": key[1], **({"write": ink, "bg": bg} if ink else {})})
+                # The teacher variant rides along so render knows to animate it.
+                s.slide = json.dumps({"slide": key[0], "reveal": key[1],
+                                      **({"write": ink, "bg": bg} if ink else {}),
+                                      **({"teacher": lesson["teacher"]} if lesson["teacher"] else {})})
                 s.visual_url = url
                 s.visual_type = "image"
                 s.sub_visuals = None

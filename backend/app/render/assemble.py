@@ -59,6 +59,10 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from app.render.teacher import concat_list as teacher_concat_list
+from app.render.teacher import normalize_variant as normalize_teacher
+from app.render.teacher import position as teacher_pos
+
 W, H, FPS = 1920, 1080, 30
 TAIL = 0.35  # seconds of breathing room after each scene's narration
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".gif"}
@@ -182,11 +186,12 @@ def write_timeline(boxes: list, dur: float) -> list[tuple[float, float]]:
     return out
 
 
-def write_filter(boxes: list, dur: float, bg: str, pen: bool) -> str:
+def write_filter(boxes: list, dur: float, bg: str, pen: bool, teacher_in: int | None = None) -> str:
     """filter_complex animating handwriting on a still board: each ink box
     is hidden by a board-coloured cover that slides right (revealing the
     ink left-to-right), and a marker pen follows the reveal edge.
-    Inputs: [0:v] board image (looped), [2:v] pen sprite (looped)."""
+    Inputs: [0:v] board image (looped), [2:v] pen sprite (looped),
+    [teacher_in:v] talking-teacher sprite sequence (concat list), if any."""
     times = write_timeline(boxes, dur)
     fc = [f"[0:v]scale={W}:{H},setsar=1,fps={FPS},format=rgb24[b0]"]
     for i, (box, (s0, s1)) in enumerate(zip(boxes, times)):
@@ -213,6 +218,12 @@ def write_filter(boxes: list, dur: float, bg: str, pen: bool) -> str:
             f":eval=frame:enable='lt(t,{end:.3f})'[bp]"
         )
         last = "bp"
+    if teacher_in is not None:
+        tx, ty = teacher_pos(W, H)
+        # Gentle idle sway so the teacher never looks frozen.
+        fc.append(f"[{teacher_in}:v]fps={FPS},format=rgba[tch]")
+        fc.append(f"[{last}][tch]overlay=x='{tx}+4*sin(t*1.3)':y='{ty}+3*sin(t*1.9)':eval=frame:shortest=0[bt]")
+        last = "bt"
     fc.append(f"[{last}]format=yuv420p[vout]")
     return ";".join(fc)
 
@@ -296,13 +307,21 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
         sys.exit(f"Missing file for scene {scene.get('id', idx)}: {visual}")
     frames = int(round(dur * FPS))
 
-    if scene.get("write") and visual.suffix.lower() not in VIDEO_EXT:
-        # Whiteboard lesson: the new item is handwritten while the voice speaks.
-        pen = PEN_PNG.exists()
+    teacher = normalize_teacher(scene.get("teacher"))
+    if (scene.get("write") or teacher) and visual.suffix.lower() not in VIDEO_EXT:
+        # Lesson board: the new item is handwritten while the voice speaks
+        # (whiteboard) and/or the animated teacher talks in the corner.
+        boxes = scene.get("write") or []
+        pen = PEN_PNG.exists() and bool(boxes)
         inputs = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(visual), "-i", str(audio)]
         if pen:
             inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(PEN_PNG)]
-        fc = write_filter(scene["write"], dur, scene.get("write_bg") or "FBFBF8", pen)
+        t_in = None
+        if teacher:
+            tlist = teacher_concat_list(teacher, audio, dur, FPS, tmp / f"teacher_{idx:03d}.txt", seed=idx)
+            t_in = 3 if pen else 2
+            inputs += ["-f", "concat", "-safe", "0", "-i", str(tlist)]
+        fc = write_filter(boxes, dur, scene.get("write_bg") or "FBFBF8", pen, t_in)
         run(["ffmpeg", "-y", *inputs, "-filter_complex", fc,
              "-map", "[vout]", "-map", "1:a:0", *afilter,
              "-t", f"{dur:.3f}", *enc, str(out)])

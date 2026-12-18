@@ -63,6 +63,8 @@ THEMES: dict[str, dict] = {
 DEFAULT_THEME = "whiteboard"
 
 X0, X1 = 130, 1790          # body left/right
+TEACHER_X1 = 1440           # body right edge when the animated teacher stands bottom-right
+TEACHERS = ("female", "male")
 TITLE_Y = 56
 BODY_Y0, BODY_Y1 = 200, 1010
 TEXT_SIZE = 66              # ASS font size of Telugu text (libass: line height)
@@ -88,7 +90,7 @@ def _clean(s) -> str:
 
 def normalize_lesson(raw) -> dict:
     """Coerce a lesson (dict or JSON string) into the canonical shape:
-    {title, subject, class_name, theme, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
+    {title, subject, class_name, theme, teacher, slides:[{type,title,say,items:[{kind,show,note,say}]}]}"""
     data = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
     slides = []
     for s in data.get("slides") or []:
@@ -109,11 +111,13 @@ def normalize_lesson(raw) -> dict:
             items.append({"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say})
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
+    teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None
     return {
         "title": _clean(data.get("title")),
         "subject": _clean(data.get("subject")),
         "class_name": _clean(data.get("class_name")),
         "theme": theme,
+        "teacher": teacher,
         "slides": slides,
     }
 
@@ -429,26 +433,30 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
     overlays: list[tuple[bytes, int, int]] = []
     ink: list[list[int]] = []
     tb = t["title_bold"]
+    teacher = lesson.get("teacher") in TEACHERS
+    x1 = TEACHER_X1 if teacher else X1
+    # Centered boards shift left of the teacher when one is standing there.
+    cx, cw = ((X0 + TEACHER_X1) / 2, 1230) if teacher else (W / 2, 1500)
 
     if typ in ("title", "cta"):
         heading = slide["title"] or lesson["title"]
         sub = " · ".join(p for p in (lesson.get("class_name"), lesson.get("subject")) if p)
         size = 96
-        lines = c.wrap(heading, size, 1500, tb)[:3]
+        lines = c.wrap(heading, size, cw, tb)[:3]
         y = H / 2 - len(lines) * line_height(size) / 2 - 40
         for ln in lines:
-            events.append(c.event(W / 2, y, ln, size, t["title"], tb, align=8))
+            events.append(c.event(cx, y, ln, size, t["title"], tb, align=8))
             w = c.width(ln, size, tb)
-            ink.append(_box(W / 2 - w / 2, y, w, line_height(size)))
+            ink.append(_box(cx - w / 2, y, w, line_height(size)))
             y += line_height(size)
-        events.append(_rect(W / 2 - 220, y + 18, 440, 6, t["rule"]))
+        events.append(_rect(cx - 220, y + 18, 440, 6, t["rule"]))
         y += 50
         for it in (slide["items"] if typ == "cta" else []):
-            for ln in c.wrap(it["show"], 52, 1500)[:2]:
-                events.append(c.event(W / 2, y, ln, 52, t["text"], False, align=8))
+            for ln in c.wrap(it["show"], 52, cw)[:2]:
+                events.append(c.event(cx, y, ln, 52, t["text"], False, align=8))
                 y += line_height(52)
         if sub and typ == "title":
-            events.append(c.event(W / 2, y + 10, sub, 56, t["note"], False, align=8))
+            events.append(c.event(cx, y + 10, sub, 56, t["note"], False, align=8))
         return events, overlays, (ink if reveal == 0 else [])
 
     # Header
@@ -473,7 +481,7 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None):
         color = t["current"] if current else (t["dim"] if typ == "steps" else t["text"])
         prefix = f"{j + 1}." if typ == "steps" else ("•" if typ in ("points", "summary") else "")
         indent = 70 if prefix else 0
-        avail = X1 - X0 - indent
+        avail = x1 - X0 - indent
         parts = []  # (kind, payload, dx, dy, w, h)
         h = 0.0
         if it["kind"] == "math" and it["show"]:

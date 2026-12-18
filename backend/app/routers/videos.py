@@ -44,6 +44,7 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
                 "class_name": (payload.class_name or "").strip(),
                 "subject": (payload.subject or "").strip(),
                 "theme": payload.theme if payload.theme in ("whiteboard", "board") else "whiteboard",
+                "teacher": payload.teacher if payload.teacher in ("female", "male", "none") else "female",
                 "slides": [],
             },
             ensure_ascii=False,
@@ -160,15 +161,18 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
-    lesson_theme = None
+    lesson_theme = lesson_teacher = None
     if v.kind == "lesson":
         try:
-            lesson_theme = (json.loads(v.lesson or "{}") or {}).get("theme") or "whiteboard"
+            _ld = json.loads(v.lesson or "{}") or {}
         except Exception:
-            lesson_theme = "whiteboard"
+            _ld = {}
+        lesson_theme = _ld.get("theme") or "whiteboard"
+        lesson_teacher = _ld.get("teacher") if _ld.get("teacher") in ("female", "male") else "none"
     return {
         "video": video_out,
         "lesson_theme": lesson_theme,
+        "lesson_teacher": lesson_teacher,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
@@ -193,16 +197,25 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             payload["overlay_playlist"] = normalize_playlist_raw(payload["overlay_playlist"])
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)[:300])
+    lesson_changes = {}
     if "lesson_theme" in payload and v.kind == "lesson":
-        theme = payload["lesson_theme"]
-        if theme not in ("whiteboard", "board"):
+        if payload["lesson_theme"] not in ("whiteboard", "board"):
             raise HTTPException(status_code=400, detail="lesson_theme must be 'whiteboard' or 'board'")
+        lesson_changes["theme"] = payload["lesson_theme"]
+    if "lesson_teacher" in payload and v.kind == "lesson":
+        if payload["lesson_teacher"] not in ("female", "male", "none"):
+            raise HTTPException(status_code=400, detail="lesson_teacher must be 'female', 'male' or 'none'")
+        lesson_changes["teacher"] = payload["lesson_teacher"]
+    if lesson_changes:
         try:
             data = json.loads(v.lesson or "{}") or {}
         except Exception:
             data = {}
-        if data.get("theme") != theme:
-            data["theme"] = theme
+        # "none" and a missing key both mean no teacher (older lessons).
+        current = {"theme": data.get("theme") or "whiteboard",
+                   "teacher": data.get("teacher") if data.get("teacher") in ("female", "male") else "none"}
+        if any(current[k] != val for k, val in lesson_changes.items()):
+            data.update(lesson_changes)
             v.lesson = json.dumps(data, ensure_ascii=False)
             # Slides must be redrawn in the new style (free, instant).
             await db.execute(

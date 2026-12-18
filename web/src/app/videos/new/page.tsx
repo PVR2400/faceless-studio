@@ -79,6 +79,7 @@ export default function NewVideoPage() {
   const [lSubject, setLSubject] = useState("గణితం");
   const [lMinutes, setLMinutes] = useState(10);
   const [lTheme, setLTheme] = useState<"whiteboard" | "board">("whiteboard");
+  const [lTeacher, setLTeacher] = useState<"female" | "male" | "none">("female");
   const [topic, setTopic] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(12);
   // Manual fields
@@ -182,6 +183,7 @@ export default function NewVideoPage() {
             class_name: lClass,
             subject: lSubject,
             theme: lTheme,
+            teacher: lTeacher,
             // Teaching pace + a short pause after every board item ≈ 110 words/min.
             target_words: Math.round((Number(lMinutes) || 10) * 110),
           }),
@@ -365,6 +367,28 @@ export default function NewVideoPage() {
                   >
                     🟩 Chalkboard
                   </button>
+                </div>
+              </div>
+              <div>
+                <label className={lbl}>Animated teacher</label>
+                <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                  {(
+                    [
+                      ["female", "👩‍🏫 Teacher (madam)"],
+                      ["male", "👨‍🏫 Teacher (sir)"],
+                      ["none", "No teacher"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setLTeacher(v)}
+                      className={segBtn(lTeacher === v)}
+                      title="A cartoon teacher stands in the corner and talks along with the voice (lip-sync + blinks)"
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
               <div>

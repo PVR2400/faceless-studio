@@ -228,6 +228,9 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 if isinstance(_sl, dict) and _sl.get("write"):
                     entry["write"] = _sl["write"]
                     entry["write_bg"] = _sl.get("bg") or "FBFBF8"
+                # Lessons: animated teacher talking in the corner.
+                if isinstance(_sl, dict) and _sl.get("teacher"):
+                    entry["teacher"] = _sl["teacher"]
                 # Sub-visuals: cut to a new image every few seconds within
                 # this scene (weighted by narration chunk word counts).
                 try:
@@ -347,6 +350,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "crf": 21,
                     "weights": [_v.get("weight") for _v in _entry.get("visuals", [])],
                     "write": _entry.get("write"),
+                    "teacher": _entry.get("teacher"),
                 }
                 try:
                     _ckey = _scene_cache_key(_files, _params)
