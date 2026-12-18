@@ -1477,6 +1477,10 @@ export default function VideoEditorPage() {
   const savedAdItems = legacyToItems(video);
 
   const pubLabel = "text-[11px] font-bold uppercase tracking-wide text-slate-500";
+  const outBtn =
+    "rounded-md border border-gray-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700";
+  const outBtnMd =
+    "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
 
   // Thumbnail preview + generator, shown inside the Publish card right above the
   // publish button (and on its own when publishing isn't available yet).
@@ -1843,272 +1847,267 @@ export default function VideoEditorPage() {
           </div>
         </div>
       ) : tab === "output" ? (
-        <div className="space-y-4 rounded-lg border bg-white p-4 shadow-sm">
-          {/* Thumbnail section now lives in the Publish tab */}
-          <div className="rounded-md border bg-gray-50 p-3">
-            <p className="mb-2 text-sm font-medium">📢 Advertisement playlist</p>
-            <OverlayPlaylistEditor
-              items={ovItems}
-              onChange={setOvItems}
-              onUploadImage={uploadOverlayImage}
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                onClick={saveAdPlaylist}
-                className="rounded-md border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100"
-              >
-                💾 Save
-              </button>
-              <button
-                onClick={() => quickOverlay("apply")}
-                disabled={overlayBusy || !video.final_url}
-                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-                title="Saves the playlist, then burns it onto the finished videos in seconds — without regenerating the whole video"
-              >
-                {overlayBusy ? "Working…" : "➕ Add to video"}
-              </button>
-              <button
-                onClick={() => quickOverlay("remove")}
-                disabled={overlayBusy || !video.final_url}
-                className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                title="Restores the clean master instantly"
-              >
-                ➖ Remove from video
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Saved playlist is used by ➕ Add to video (quick) and when you click Generate Video.
-              Remove advertisement restores the clean master instantly.
-            </p>
-          </div>
-          <div className="rounded-md border bg-gray-50 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">🎵 Background music:</span>
-              {video.music_url ? (
-                <>
-                  <audio controls src={absUrl(video.music_url)} className="h-8 max-w-xs" />
-                  <span className="text-xs text-gray-500">(this video's track)</span>
-                </>
-              ) : channelMusicUrl ? (
-                <>
-                  <audio controls src={absUrl(channelMusicUrl)} className="h-8 max-w-xs" />
-                  <span className="text-xs text-gray-500">(channel default)</span>
-                </>
-              ) : (
-                <span className="text-sm text-gray-500">
-                  none — generated voice-only. Upload a short tune; it loops under the voice.
-                </span>
-              )}
-              <label className="cursor-pointer rounded-md border px-3 py-1 text-sm hover:bg-gray-100">
-                {video.music_url ? "Replace" : "Upload for this video"}
-                <input
-                  type="file"
-                  accept="audio/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) uploadVideoMusic(f);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              {video.music_url && (
+        <div className="space-y-4">
+          {/* 1 · The videos */}
+          <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-extrabold text-slate-900">🎬 Generated video</h3>
+              {!busy && (
                 <button
-                  onClick={removeVideoMusic}
-                  className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                  onClick={openRenderModal}
+                  title="Re-render after changing scenes, music, watermark or ads"
+                  className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-1.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
                 >
-                  Remove override
+                  🎬 {video.final_url ? "Re-generate video" : "Generate Video"}
                 </button>
               )}
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <label className="text-sm text-gray-500">Music volume:</label>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={musicVolPct ?? 22}
-                onChange={(e) => setMusicVolPct(Number(e.target.value))}
-              />
-              <span className="text-sm">{musicVolPct ?? 22}%</span>
-              <button
-                onClick={saveMusicVolume}
-                className="rounded-md border px-3 py-1 text-sm hover:bg-gray-100"
-              >
-                Save volume
-              </button>
-            </div>
-            {(musicVolPct ?? 22) < 10 && (
-              <p className="mt-1 text-xs font-semibold text-amber-600">
-                ⚠️ Volume is very low ({musicVolPct ?? 22}%) — music will be nearly inaudible under the voice. Recommended: 20–40%.
-              </p>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => quickRemix("add")}
-                disabled={remixing || !video.final_url}
-                className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-                title="Rebuilds only the soundtrack from existing scene voices — seconds, without regenerating the whole video"
-              >
-                {remixing ? "Remixing…" : "🎵 Add music (quick)"}
-              </button>
-              <button
-                onClick={() => quickRemix("remove")}
-                disabled={remixing || !video.final_url}
-                className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                title="Rebuilds a voice-only soundtrack — seconds, without regenerating the whole video"
-              >
-                🔇 Remove music (quick)
-              </button>
-              <span className="text-xs text-gray-400">
-                Applies the track/volume above to the generated videos in seconds.
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input
-                className="min-w-48 flex-1 rounded-lg border border-gray-300 p-2 text-sm"
-                placeholder="🎵 Mood for music fetch — e.g. tense documentary drone"
-                value={musicQuery}
-                onChange={(e) => setMusicQuery(e.target.value)}
-              />
-              <button
-                onClick={fetchVideoMusic}
-                disabled={fetchingMusic}
-                className="rounded-md border px-3 py-1.5 text-sm hover:bg-gray-100 disabled:opacity-50"
-              >
-                {fetchingMusic ? "Fetching…" : "Fetch music track"}
-              </button>
-              <button
-                onClick={() => setMusicPickerOpen((v) => !v)}
-                className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
-              >
-                {musicPickerOpen ? "Close music library" : "🎵 Browse free tracks / Generate"}
-              </button>
-            </div>
-            {musicPickerOpen && (
-              <MusicPicker
-                onUseUrl={(url) => useMusicUrlForVideo(url)}
-                onGenerate={(mood, secs) => generateMusicForVideo(mood, secs)}
-              />
-            )}
-            <p className="mt-1 text-xs text-gray-400">
-              Music loops automatically and ducks under narration. Click Generate Video again to hear changes.
-            </p>
-          </div>
-          {video.final_url ? (
-            <div className="flex flex-wrap items-start gap-6">
-              <div className="w-full max-w-2xl">
-                <div className="mb-2 flex max-w-2xl items-center justify-between">
-                  <h3 className="font-medium">Final (16:9)</h3>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLightbox({ src: absUrl(video.final_url!) || "", kind: "video", caption: "Final (16:9)" })
-                    }
-                    className="rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                    title="Watch in a large player"
-                  >
-                    🔍 Large view
-                  </button>
-                </div>
-                <video
-                  controls
-                  preload="metadata"
-                  src={absUrl(video.final_url)}
-                  className="aspect-video w-full max-w-2xl rounded-lg bg-black shadow-sm"
-                />
-                <a
-                  href={absUrl(video.final_url)}
-                  download
-                  className="mt-2 inline-block text-blue-600 underline"
-                >
-                  Download final.mp4
-                </a>
-                {video.subtitles_url && (
-                  <a
-                    href={absUrl(video.subtitles_url)}
-                    download="subtitles.srt"
-                    className="ml-4 mt-2 inline-block text-blue-600 underline"
-                    title="Exact script text timed to the voice — uploaded to YouTube as captions when you publish"
-                  >
-                    💬 Download subtitles.srt
-                  </a>
-                )}
-              </div>
-              {video.short_url && (
-                <div>
-                  <div className="mb-2 flex w-48 items-center justify-between">
-                    <h3 className="font-medium">Short (9:16)</h3>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLightbox({ src: absUrl(video.short_url!) || "", kind: "video", caption: "Short (9:16)" })
-                      }
-                      className="rounded-lg border border-gray-300 px-2 py-0.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                      title="Watch in a large player"
-                    >
-                      🔍
-                    </button>
-                  </div>
+            {video.final_url ? (
+              <div className="flex flex-wrap items-start gap-5">
+                <div className="w-full max-w-2xl">
                   <video
                     controls
                     preload="metadata"
-                    src={absUrl(video.short_url)}
-                    className="aspect-[9/16] w-48 rounded-lg bg-black shadow-sm"
+                    src={absUrl(video.final_url)}
+                    className="aspect-video w-full rounded-lg bg-black shadow-sm"
                   />
-                  <div className="mt-2 w-48 text-center">
-                    <a
-                      href={absUrl(video.short_url)}
-                      download
-                      className="text-blue-600 underline"
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="mr-1 font-bold text-slate-700">Final 16:9</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightbox({ src: absUrl(video.final_url!) || "", kind: "video", caption: "Final (16:9)" })
+                      }
+                      className={outBtn}
+                      title="Watch in a large player"
                     >
-                      Download short.mp4
+                      🔍 Large view
+                    </button>
+                    <a href={absUrl(video.final_url)} download className={outBtn}>
+                      ⬇ final.mp4
                     </a>
+                    {video.subtitles_url && (
+                      <a
+                        href={absUrl(video.subtitles_url)}
+                        download="subtitles.srt"
+                        className={outBtn}
+                        title="Exact script text timed to the voice — uploaded to YouTube as captions when you publish"
+                      >
+                        💬 subtitles.srt
+                      </a>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-gray-500">
-              {busy
-                ? "Generating… this tab updates automatically."
-                : "No video generated yet. Every scene needs voice + visual, then click Generate Video."}
-            </p>
-          )}
-          {!busy && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={openRenderModal}
-                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90"
-              >
-                🎬 {video.final_url ? "Re-generate video" : "Generate Video"}
-              </button>
-              <span className="text-xs text-gray-400">
-                Re-render after changing scenes, music, watermark or ads.
-              </span>
-            </div>
-          )}
-          {socialManifest?.parts && socialManifest.parts.length > 0 && (
-            <div className="mt-4">
-              <h3 className="font-medium">
-                📱 Social shots — {socialManifest.parts.length} part(s) for Shorts / Reels
-              </h3>
-              <p className="mt-0.5 text-xs text-gray-400">
-                Vertical 9:16, each ≤60s. Upload in Part order: full video on YouTube,
-                shots as Shorts / Facebook & Instagram Reels.
+                {video.short_url && (
+                  <div className="w-44">
+                    <video
+                      controls
+                      preload="metadata"
+                      src={absUrl(video.short_url)}
+                      className="aspect-[9/16] w-44 rounded-lg bg-black shadow-sm"
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="mr-1 font-bold text-slate-700">Short 9:16</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightbox({ src: absUrl(video.short_url!) || "", kind: "video", caption: "Short (9:16)" })
+                        }
+                        className={outBtn}
+                        title="Watch in a large player"
+                      >
+                        🔍
+                      </button>
+                      <a href={absUrl(video.short_url)} download className={outBtn} title="Download short.mp4">
+                        ⬇
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500">
+                {busy
+                  ? "Generating… this tab updates automatically."
+                  : "No video generated yet. Every scene needs voice + visual, then click Generate Video."}
               </p>
-              {socialManifest.zip_url && (
-                <a
-                  href={absUrl(socialManifest.zip_url)}
-                  download
-                  className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700"
+            )}
+          </div>
+
+          {/* 2 · Ads + music, side by side */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+              <h4
+                className="mb-2 text-sm font-extrabold text-slate-800"
+                title="The saved playlist is used by ➕ Add to video (quick) and by Generate Video. ➖ Remove restores the clean master instantly."
+              >
+                📢 Advertisement playlist
+              </h4>
+              <OverlayPlaylistEditor
+                items={ovItems}
+                onChange={setOvItems}
+                onUploadImage={uploadOverlayImage}
+              />
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button onClick={saveAdPlaylist} className={outBtnMd}>
+                  💾 Save
+                </button>
+                <button
+                  onClick={() => quickOverlay("apply")}
+                  disabled={overlayBusy || !video.final_url}
+                  className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  title="Saves the playlist, then burns it onto the finished videos in seconds — without regenerating the whole video"
                 >
-                  ⬇ Download all shots (.zip)
-                </a>
+                  {overlayBusy ? "Working…" : "➕ Add to video"}
+                </button>
+                <button
+                  onClick={() => quickOverlay("remove")}
+                  disabled={overlayBusy || !video.final_url}
+                  className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  title="Restores the clean master instantly"
+                >
+                  ➖ Remove
+                </button>
+              </div>
+            </section>
+
+            <section className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4
+                  className="text-sm font-extrabold text-slate-800"
+                  title="Music loops automatically and ducks under the narration."
+                >
+                  🎵 Background music
+                </h4>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {video.music_url ? "this video's track" : channelMusicUrl ? "channel default" : "none · voice only"}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(video.music_url || channelMusicUrl) && (
+                  <audio
+                    controls
+                    src={absUrl(video.music_url || channelMusicUrl || "")}
+                    className="h-8 min-w-0 flex-1"
+                  />
+                )}
+                <label className={`${outBtnMd} cursor-pointer`}>
+                  ⬆ {video.music_url ? "Replace" : "Upload"}
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadVideoMusic(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {video.music_url && (
+                  <button
+                    onClick={removeVideoMusic}
+                    title="Remove this video's track and fall back to the channel default"
+                    className="rounded-lg border border-red-300 px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Volume</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={musicVolPct ?? 22}
+                  onChange={(e) => setMusicVolPct(Number(e.target.value))}
+                  className="min-w-24 flex-1"
+                />
+                <span
+                  className={`w-10 text-right font-semibold ${
+                    (musicVolPct ?? 22) < 10 ? "text-amber-600" : "text-slate-700"
+                  }`}
+                  title={
+                    (musicVolPct ?? 22) < 10
+                      ? "Very low — music will be nearly inaudible. Recommended 20–40%."
+                      : "Recommended 20–40%"
+                  }
+                >
+                  {musicVolPct ?? 22}%
+                </span>
+                <button onClick={saveMusicVolume} className={outBtnMd}>
+                  Save
+                </button>
+              </div>
+              {(musicVolPct ?? 22) < 10 && (
+                <p className="text-xs font-semibold text-amber-600">
+                  ⚠️ Very low — music will be nearly inaudible. Recommended: 20–40%.
+                </p>
               )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => quickRemix("add")}
+                  disabled={remixing || !video.final_url}
+                  className="rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                  title="Applies the track/volume above to the generated videos in seconds — without regenerating the whole video"
+                >
+                  {remixing ? "Remixing…" : "🎵 Add to video"}
+                </button>
+                <button
+                  onClick={() => quickRemix("remove")}
+                  disabled={remixing || !video.final_url}
+                  className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  title="Rebuilds a voice-only soundtrack in seconds"
+                >
+                  🔇 Remove
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5">
+                <input
+                  className="min-w-40 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                  placeholder="Mood — e.g. tense documentary drone"
+                  value={musicQuery}
+                  onChange={(e) => setMusicQuery(e.target.value)}
+                />
+                <button onClick={fetchVideoMusic} disabled={fetchingMusic} className={outBtnMd}>
+                  {fetchingMusic ? "Fetching…" : "Fetch"}
+                </button>
+                <button
+                  onClick={() => setMusicPickerOpen((v) => !v)}
+                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {musicPickerOpen ? "Close library" : "📚 Library / Generate"}
+                </button>
+              </div>
+              {musicPickerOpen && (
+                <MusicPicker
+                  onUseUrl={(url) => useMusicUrlForVideo(url)}
+                  onGenerate={(mood, secs) => generateMusicForVideo(mood, secs)}
+                />
+              )}
+            </section>
+          </div>
+
+          {/* 3 · Social shots */}
+          {socialManifest?.parts && socialManifest.parts.length > 0 && (
+            <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4
+                  className="text-sm font-extrabold text-slate-800"
+                  title="Vertical 9:16, each ≤60s. Upload in Part order: full video on YouTube, shots as Shorts / Facebook & Instagram Reels."
+                >
+                  📱 Social shots · {socialManifest.parts.length} part(s)
+                </h4>
+                {socialManifest.zip_url && (
+                  <a href={absUrl(socialManifest.zip_url)} download className={outBtnMd}>
+                    ⬇ All shots (.zip)
+                  </a>
+                )}
+              </div>
               <div className="mt-3 flex flex-wrap gap-3">
                 {socialManifest.parts.map((p) => (
-                  <div key={p.index} className="w-36 overflow-hidden rounded-lg border bg-white shadow-sm">
+                  <div key={p.index} className="w-32 overflow-hidden rounded-lg border bg-white shadow-sm">
                     <video
                       controls
                       preload="metadata"
