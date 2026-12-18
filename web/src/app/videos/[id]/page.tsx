@@ -2132,15 +2132,15 @@ export default function VideoEditorPage() {
                       Overlong lists are trimmed automatically to YouTube&apos;s 500-char limit.
                     </p>
                   </div>
-                  <div className="rounded-lg border border-blue-100 bg-white p-3">
-                    <p className="text-sm font-bold">When to publish</p>
-                    <div className="mt-2 inline-flex overflow-hidden rounded-lg border border-gray-300 text-sm font-semibold">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-blue-100 bg-white px-3 py-2 text-sm">
+                    <span className="font-bold">When to publish</span>
+                    <div className="inline-flex overflow-hidden rounded-lg border border-gray-300 font-semibold">
                       <button
                         type="button"
                         onClick={() => {
                           if (privacySel === "schedule") setPrivacySel("private");
                         }}
-                        className={`px-4 py-1.5 ${privacySel !== "schedule" ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                        className={`px-3 py-1.5 ${privacySel !== "schedule" ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
                       >
                         ▶ Now
                       </button>
@@ -2150,39 +2150,41 @@ export default function VideoEditorPage() {
                           setPrivacySel("schedule");
                           if (!pSchedule) setPSchedule(defaultScheduleSlot());
                         }}
-                        className={`border-l border-gray-300 px-4 py-1.5 ${privacySel === "schedule" ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                        className={`border-l border-gray-300 px-3 py-1.5 ${privacySel === "schedule" ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
                       >
-                        🗓 Schedule for later
+                        🗓 Schedule
                       </button>
                     </div>
                     {privacySel === "schedule" ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-medium">Goes public on YouTube at</span>
+                      <>
+                        <span className="font-medium">Goes public at</span>
                         <input
                           type="datetime-local"
                           value={pSchedule}
                           min={toLocalInput(new Date(Date.now() + 15 * 60 * 1000))}
                           onChange={(e) => setPSchedule(e.target.value)}
-                          className="rounded-md border border-gray-300 p-1.5 text-sm"
+                          className="rounded-md border border-gray-300 px-2 py-1 text-sm"
                         />
-                        <span className="text-xs text-gray-500">
-                          your local time · uploads now as private, YouTube makes it public
-                          then (at least 15 min ahead)
+                        <span
+                          className="text-xs text-gray-500"
+                          title="Uploads now as private; YouTube makes it public at this time. Must be at least 15 minutes ahead."
+                        >
+                          your local time · uploads as private until then ⓘ
                         </span>
-                      </div>
+                      </>
                     ) : (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <>
                         <span className="font-medium">Visibility</span>
                         <select
                           value={privacySel}
                           onChange={(e) => setPrivacySel(e.target.value)}
-                          className="rounded-md border border-gray-300 p-1.5 text-sm"
+                          className="rounded-md border border-gray-300 px-2 py-1 text-sm"
                         >
                           <option value="private">Private (only you)</option>
                           <option value="unlisted">Unlisted</option>
                           <option value="public">Public</option>
                         </select>
-                      </div>
+                      </>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
