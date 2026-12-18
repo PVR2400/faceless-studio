@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Input } from "../../../components/ui";
-import { CBSE_CLASSES, CBSE_SUBJECTS, cbseChapters } from "../../../lib/cbse";
+import { CBSE_CLASSES, CBSE_SUBJECTS } from "../../../lib/cbse";
+import { chapterValue, lessonChapters, subjectKey } from "../../../lib/apts";
 import {
   DEFAULT_TEACHER_VOICE,
   LESSON_PACES,
@@ -49,48 +50,92 @@ function lessonOpts(lang: "en-IN" | "te-IN", syllabus: Syllabus): { classes: rea
   if (lang === "te-IN") return LESSON_OPTS["te-IN"];
   return syllabus === "cbse" ? { classes: CBSE_CLASSES, subjects: CBSE_SUBJECTS } : LESSON_OPTS["en-IN"];
 }
-// Clickable "focus" ideas under the focus box (per subject).
-function focusHints(subject: string, minutes: number): { label: string; text: string }[] {
-  const short = minutes <= 5;
-  const common = [
-    {
-      label: "Core idea",
-      text: "The core idea explained simply, with 2 easy worked examples",
-    },
+// Clickable "focus" ideas under the focus box (per subject). Several can be
+// picked; 🔥 ideas are the formats students search for most.
+type FocusHint = { label: string; text: string; hot?: boolean };
+function focusHints(subject: string, minutes: number): FocusHint[] {
+  const key = subjectKey(subject);
+  const group =
+    key === "Mathematics"
+      ? "maths"
+      : ["Science", "Physical Science", "Biology"].includes(key)
+      ? "science"
+      : ["Social Science", "Social Studies"].includes(key)
+      ? "social"
+      : ["Telugu", "Hindi"].includes(key)
+      ? "language"
+      : key === "English"
+      ? "english"
+      : "other";
+  const common: FocusHint[] = [
+    { label: "Core idea", text: "The core idea explained simply, with 2 easy worked examples" },
     {
       label: "Exam examples",
-      text: "2 board-exam style questions (NCERT exercise level) solved step by step, plus common mistakes students make",
+      text: "2 board-exam style questions solved step by step, plus common mistakes students make",
     },
   ];
-  const bySubject: Record<string, { label: string; text: string }[]> = {
-    Mathematics: [
+  const bySubject: Record<string, FocusHint[]> = {
+    maths: [
       { label: "Word problems", text: "2 real-life word problems solved step by step, with how to set up the equation" },
       { label: "Proof", text: "The main proof / derivation step by step, explaining why each step is true" },
       { label: "Formula tricks", text: "Key formulas with when to use each one, one quick example per formula and a shortcut trick" },
     ],
-    Science: [
+    science: [
       { label: "Real life", text: "Explain with everyday real-life examples and describe the diagram clearly, then 3 likely board questions" },
       { label: "Equations / numericals", text: "Key equations or formulas with 2 numericals solved step by step" },
-      { label: "Activity", text: "The NCERT activity: aim, what we do, what we observe and the conclusion" },
+      { label: "Activity / experiment", text: "The textbook activity or experiment: aim, what we do, what we observe and the conclusion" },
+      { label: "Diagram", text: "How to draw and label the important diagram for full marks" },
     ],
-    "Social Science": [
+    social: [
       { label: "Key points", text: "Key points, important terms and dates to remember, then 3 likely board questions with short answers" },
-      { label: "Causes & effects", text: "Causes, main events and effects explained as a simple story, with a quick recap" },
-      { label: "Map / source", text: "Map-work and source-based question practice for this chapter" },
+      { label: "Story way", text: "Causes, main events and effects explained as a simple story, with a quick recap" },
+      { label: "Map work", text: "Map-work practice for this chapter: places, rivers and regions to mark" },
+      { label: "Timeline", text: "Important dates and events as a timeline to remember easily" },
     ],
-    English: [
+    english: [
       { label: "Summary", text: "Easy summary of the chapter, main characters and the theme / message" },
       { label: "Q&A", text: "3 likely board questions with model answers and how to write them for full marks" },
       { label: "Word meanings", text: "Difficult words with meanings and important lines explained" },
+      { label: "Grammar", text: "The grammar topic from this unit with rules, examples and exam practice" },
+    ],
+    language: [
+      { label: "Poem meaning", text: "Line-by-line meaning (bhavam) of the poem or lesson in simple words, with the poet's message" },
+      { label: "Story summary", text: "The story told simply: characters, places, what happens and the moral" },
+      { label: "Grammar", text: "The grammar topic (vyakaranam) from this lesson with rules, examples and exam practice" },
+      { label: "Q&A", text: "Likely exam questions with model answers for full marks" },
     ],
   };
-  const revision = {
-    label: "Quick revision",
-    text: "Quick revision for board exams — all key results with one exam question each",
-  };
-  const list = [...common, ...(bySubject[subject] ?? [])];
-  // Whole-chapter revision only fits longer videos.
-  return short ? list : [...list, revision];
+  const hot: FocusHint[] = [
+    { label: "🔥 Most important questions", text: "Most important questions for the board exam from this chapter, with answers", hot: true },
+    { label: "🔥 Previous year questions", text: "Previous years' board exam questions from this chapter solved step by step", hot: true },
+    { label: "🔥 Tricks & shortcuts", text: "Easy tricks, shortcuts and memory tips to remember this chapter", hot: true },
+    { label: "🔥 Mistakes that cost marks", text: "Common mistakes that cost marks in this chapter and how to avoid them", hot: true },
+  ];
+  const long: FocusHint[] = [
+    { label: "🔥 One-shot full chapter", text: "The full chapter in one shot — every concept with an example and exam questions", hot: true },
+    { label: "Quick revision", text: "Quick revision for board exams — all key results with one exam question each" },
+  ];
+  const list = [...common, ...(bySubject[group] ?? []), ...hot];
+  // Whole-chapter videos only fit longer durations.
+  return minutes <= 5 ? list : [...list, ...long];
+}
+
+// Advice for the picked ideas + duration (more views, what students expect).
+function ideasAdvice(picked: FocusHint[], minutes: number): string[] {
+  const out: string[] = [];
+  const n = picked.length;
+  if (n === 0) return ["💡 Students search most for 🔥 ideas — pick 1–2 of them with one teaching idea."];
+  const per = minutes / n;
+  if (per < 2.5) out.push(`⚠ ${n} ideas in ${minutes} min is rushed — pick ${Math.max(1, Math.floor(minutes / 3))} or raise the duration.`);
+  if (picked.some((h) => h.label.includes("One-shot")) && minutes < 12)
+    out.push("⚠ A one-shot chapter needs 12–15 min; shorter videos should cover one sub-topic.");
+  if (!picked.some((h) => h.hot))
+    out.push("💡 Add one 🔥 idea (e.g. Most important questions) — titles with it get more clicks.");
+  if (picked.some((h) => h.hot) && picked.some((h) => !h.hot) && per >= 2.5)
+    out.push("✅ Good mix: teaching + exam focus is what students watch to the end.");
+  if (picked.some((h) => h.label.includes("Previous year")))
+    out.push("💡 Put “Previous year questions” and the exam year in the title when you publish.");
+  return out;
 }
 
 const defaultClass = (classes: readonly string[]) => classes.find((c) => c.includes("10")) ?? classes[0];
@@ -314,7 +359,7 @@ export default function NewVideoPage() {
         if (!topic.trim() && !lChapter) throw new Error("Pick a chapter or enter the topic to teach.");
         const voice = parseVoiceKey(lVoice);
         const fullTopic = lChapter
-          ? `${lChapter} (${lSyllabus === "cbse" ? "CBSE/NCERT " : ""}${lClass} ${lSubject})${topic.trim() ? ` — ${topic.trim()}` : ""}`
+          ? `${lChapter} (${lLang === "en-IN" && lSyllabus === "cbse" ? "CBSE/NCERT" : "AP/TS SSC"} ${lClass} ${lSubject})${topic.trim() ? ` — ${topic.trim()}` : ""}`
           : topic.trim();
         const res = await fetch(`${API}/videos`, {
           method: "POST",
@@ -684,18 +729,20 @@ export default function NewVideoPage() {
                   </button>
                 </div>
               </div>
-              {lLang === "en-IN" && lSyllabus === "cbse" && cbseChapters(lClass, lSubject).length > 0 && (
+              {lessonChapters(lLang, lSyllabus, lClass, lSubject).length > 0 && (
                 <div>
-                  <label className={lbl}>Chapter (CBSE · NCERT)</label>
+                  <label className={lbl}>
+                    Chapter ({lLang === "en-IN" && lSyllabus === "cbse" ? "CBSE · NCERT" : "AP / TS SSC · SCERT"})
+                  </label>
                   <select
                     className={field.replace("text-sm", "text-base")}
                     value={lChapter}
                     onChange={(e) => setLChapter(e.target.value)}
                   >
                     <option value="">— Pick a chapter, or type a topic below —</option>
-                    {cbseChapters(lClass, lSubject).map((g, gi) => {
+                    {lessonChapters(lLang, lSyllabus, lClass, lSubject).map((g, gi) => {
                       const opts = g.chapters.map((c, i) => {
-                        const value = `${g.book ? "" : `Chapter ${i + 1}: `}${c}`;
+                        const value = chapterValue(c, i, !g.book);
                         return (
                           <option key={value} value={value}>
                             {g.book ? c : `${i + 1}. ${c}`}
@@ -729,27 +776,48 @@ export default function NewVideoPage() {
                   onChange={(e) => setTopic(e.target.value)}
                   required={!lChapter}
                 />
-                {lChapter && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-slate-500">Ideas:</span>
-                    {focusHints(lSubject, Number(lMinutes) || 10).map((h) => (
-                      <button
-                        key={h.label}
-                        type="button"
-                        onClick={() => setTopic(h.text)}
-                        className={chip(topic === h.text)}
-                        title={h.text}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
-                    <span className="w-full text-xs text-gray-500">
-                      Tip: one idea per video works best
-                      {Number(lMinutes) <= 5 ? " — a 3–5 min video fits one sub-topic and about 2 examples" : ""}. Click an
-                      idea to fill the box, then edit it (e.g. name the sub-topic or an NCERT exercise).
-                    </span>
-                  </div>
-                )}
+                {lChapter && (() => {
+                  const mins = Number(lMinutes) || 10;
+                  const hints = focusHints(lSubject, mins);
+                  const parts = topic.split(";").map((t) => t.trim()).filter(Boolean);
+                  const picked = hints.filter((h) => parts.includes(h.text));
+                  const toggle = (h: FocusHint) => {
+                    const next = parts.includes(h.text) ? parts.filter((t) => t !== h.text) : [...parts, h.text];
+                    setTopic(next.join("; "));
+                  };
+                  return (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-500">Ideas (pick one or more):</span>
+                      {hints.map((h) => (
+                        <button
+                          key={h.label}
+                          type="button"
+                          onClick={() => toggle(h)}
+                          className={chip(parts.includes(h.text))}
+                          title={h.text}
+                        >
+                          {parts.includes(h.text) ? "✓ " : ""}
+                          {h.label}
+                        </button>
+                      ))}
+                      <div className="w-full space-y-0.5 text-sm">
+                        {ideasAdvice(picked, mins).map((a) => (
+                          <p
+                            key={a}
+                            className={
+                              a.startsWith("⚠") ? "text-amber-700" : a.startsWith("✅") ? "text-emerald-700" : "text-slate-600"
+                            }
+                          >
+                            {a}
+                          </p>
+                        ))}
+                      </div>
+                      <span className="w-full text-xs text-gray-500">
+                        Click again to remove an idea. You can edit the box too (e.g. name a sub-topic or an exercise).
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
               <div>
                 <label className={lbl}>Target duration</label>
