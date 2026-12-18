@@ -127,7 +127,7 @@ const CARD_H = "text-sm font-extrabold text-slate-800";
 const SEL =
   "rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
 const TA =
-  "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
+  "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-[15px] leading-relaxed focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100";
 const BTN =
   "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";
 const BTN_PRIMARY =
@@ -622,7 +622,7 @@ export default function ChannelsPage() {
                     {ch.name.trim().charAt(0).toUpperCase() || "?"}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="truncate text-sm font-extrabold leading-tight text-slate-900" title={ch.name}>
+                    <h3 className="truncate text-base font-extrabold leading-tight text-slate-900" title={ch.name}>
                       {ch.name}
                     </h3>
                     <p className="truncate text-[11px] text-gray-400">
@@ -648,7 +648,7 @@ export default function ChannelsPage() {
                     🎵 {ch.music_url ? "Music" : "No music"}
                   </span>
                   <span
-                    className="min-w-0 truncate rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-700"
+                    className="min-w-0 truncate rounded-full bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700"
                     title={ch.watermark_text ? `${ch.watermark_text} (${ch.watermark_type || "static"})` : "No watermark"}
                   >
                     💧 {ch.watermark_text || "—"}
@@ -882,7 +882,7 @@ export default function ChannelsPage() {
                       </h4>
                       <div className="flex flex-wrap items-center gap-2">
                         <input
-                          className="min-w-36 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                          className="min-w-36 flex-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-base"
                           placeholder="@YourChannel"
                           value={wmOf(ch).text}
                           onChange={(e) =>
@@ -953,7 +953,7 @@ export default function ChannelsPage() {
                             {label}
                           </label>
                           <textarea
-                            className={TA.replace("text-sm", "text-[15px]")}
+                            className={TA.replace("text-[15px]", "text-[17px]")}
                             rows={2}
                             placeholder={
                               key === "intro"
@@ -1076,7 +1076,7 @@ export default function ChannelsPage() {
                         )}
                       </div>
                       {ch.style_image_desc && (
-                        <p className="line-clamp-2 text-[11px] text-gray-500" title={ch.style_image_desc}>
+                        <p className="line-clamp-2 text-xs text-gray-500" title={ch.style_image_desc}>
                           {ch.style_image_desc}
                         </p>
                       )}

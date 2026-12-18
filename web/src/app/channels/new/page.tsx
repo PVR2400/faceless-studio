@@ -124,7 +124,7 @@ export default function NewChannelPage() {
   };
 
   const lbl = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
-  const ta = "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm";
+  const ta = "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-[15px] leading-relaxed";
   const card = "space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm";
 
   return (
@@ -275,7 +275,7 @@ export default function NewChannelPage() {
                 <span className="w-14 shrink-0 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   {label}
                 </span>
-                <textarea className={ta.replace("text-sm", "text-[15px]")} rows={2} value={value} onChange={(e) => set(e.target.value)} placeholder={ph} />
+                <textarea className={ta.replace("text-[15px]", "text-[17px]")} rows={2} value={value} onChange={(e) => set(e.target.value)} placeholder={ph} />
               </div>
             ))}
           </section>
