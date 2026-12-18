@@ -4,7 +4,7 @@
 export type ChapterGroup = { book?: string; chapters: string[] };
 
 export const CBSE_CLASSES = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"] as const;
-export const CBSE_SUBJECTS = ["Mathematics", "Science", "Social Science", "English"] as const;
+export const CBSE_SUBJECTS = ["Mathematics", "Science", "Social Science", "English", "Hindi"] as const;
 
 const C: Record<string, Record<string, ChapterGroup[]>> = {
   "Class 10": {
@@ -261,6 +261,47 @@ const C: Record<string, Record<string, ChapterGroup[]>> = {
     ],
   },
 };
+
+// Class 10 Hindi (rationalised NCERT books) — typed from memory, please review.
+C["Class 10"].Hindi = [
+  {
+    book: "Course A · क्षितिज (Kshitij) 2",
+    chapters: [
+      "सूरदास — पद",
+      "तुलसीदास — राम-लक्ष्मण-परशुराम संवाद",
+      "जयशंकर प्रसाद — आत्मकथ्य",
+      "सूर्यकांत त्रिपाठी 'निराला' — उत्साह, अट नहीं रही है",
+      "नागार्जुन — यह दंतुरित मुसकान, फसल",
+      "मंगलेश डबराल — संगतकार",
+      "स्वयं प्रकाश — नेताजी का चश्मा",
+      "रामवृक्ष बेनीपुरी — बालगोबिन भगत",
+      "यशपाल — लखनवी अंदाज़",
+      "मन्नू भंडारी — एक कहानी यह भी",
+      "यतींद्र मिश्र — नौबतखाने में इबादत",
+      "भदंत आनंद कौसल्यायन — संस्कृति",
+    ],
+  },
+  { book: "Course A · कृतिका (Kritika) 2", chapters: ["माता का अँचल", "साना-साना हाथ जोड़ि", "मैं क्यों लिखता हूँ?"] },
+  {
+    book: "Course B · स्पर्श (Sparsh) 2",
+    chapters: [
+      "कबीर — साखी",
+      "मीरा — पद",
+      "मैथिलीशरण गुप्त — मनुष्यता",
+      "सुमित्रानंदन पंत — पर्वत प्रदेश में पावस",
+      "कैफ़ी आज़मी — कर चले हम फ़िदा",
+      "रवींद्रनाथ ठाकुर — आत्मत्राण",
+      "प्रेमचंद — बड़े भाई साहब",
+      "सीताराम सेकसरिया — डायरी का एक पन्ना",
+      "लीलाधर मंडलोई — तताँरा-वामीरो कथा",
+      "प्रहलाद अग्रवाल — तीसरी कसम के शिल्पकार शैलेंद्र",
+      "निदा फ़ाज़ली — अब कहाँ दूसरे के दुख से दुखी होने वाले",
+      "रवींद्र केलेकर — पतझर में टूटी पत्तियाँ",
+      "हबीब तनवीर — कारतूस",
+    ],
+  },
+  { book: "Course B · संचयन (Sanchayan) 2", chapters: ["हरिहर काका", "सपनों के-से दिन", "टोपी शुक्ला"] },
+];
 
 /** Chapter groups for a CBSE class + subject, or [] when we have no list. */
 export function cbseChapters(className: string, subject: string): ChapterGroup[] {

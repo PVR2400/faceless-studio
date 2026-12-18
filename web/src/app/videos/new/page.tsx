@@ -35,7 +35,7 @@ type Channel = {
 const LESSON_OPTS = {
   "en-IN": {
     classes: ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Inter 1st Year", "Inter 2nd Year"],
-    subjects: ["Mathematics", "Physical Science", "Chemistry", "Biology", "Social Studies", "English"],
+    subjects: ["Mathematics", "Physical Science", "Chemistry", "Biology", "Social Studies", "English", "Telugu", "Hindi"],
   },
   "te-IN": {
     classes: ["6వ తరగతి", "7వ తరగతి", "8వ తరగతి", "9వ తరగతి", "10వ తరగతి", "ఇంటర్ 1వ సంవత్సరం", "ఇంటర్ 2వ సంవత్సరం"],
