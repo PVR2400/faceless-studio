@@ -66,7 +66,7 @@ export default function VideosPage() {
   const q = query.trim().toLowerCase();
   const shown = q
     ? visible.filter((v) =>
-        `${v.title || ""} ${v.topic} ${v.status} ${channelNames[v.channel_id ?? -1] || ""}`
+        `${v.title || ""} ${v.topic} ${v.youtube_url ? "published" : v.status} ${channelNames[v.channel_id ?? -1] || ""}`
           .toLowerCase()
           .includes(q)
       )

@@ -78,27 +78,29 @@ export function StatusPill({
   status: string;
   youtubeUrl?: string | null;
 }) {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span
-        className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-          STATUS_STYLES[status] || "bg-gray-100 text-gray-700"
-        }`}
+  // Published is the final status: show it alone (as a watch link) instead
+  // of the pipeline status plus a second "Published" badge.
+  if (youtubeUrl) {
+    return (
+      <a
+        href={youtubeUrl}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 ring-1 ring-red-100 hover:bg-red-100"
+        title="Published on YouTube — click to watch"
       >
-        {STATUS_LABELS[status] || status}
-      </span>
-      {youtubeUrl && (
-        <a
-          href={youtubeUrl}
-          target="_blank"
-          rel="noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 ring-1 ring-red-100 hover:bg-red-100"
-          title="Published on YouTube — watch"
-        >
-          ▶ Published
-        </a>
-      )}
+        ▶ Published
+      </a>
+    );
+  }
+  return (
+    <span
+      className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${
+        STATUS_STYLES[status] || "bg-gray-100 text-gray-700"
+      }`}
+    >
+      {STATUS_LABELS[status] || status}
     </span>
   );
 }

@@ -12,7 +12,7 @@ import {
 } from "../../../lib/voices";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-const selectClass = "w-full rounded-xl border border-gray-300 p-2.5 text-sm";
+const selectClass = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm";
 
 type Analysis = {
   video_id: string;
@@ -179,126 +179,138 @@ export default function CloneChannelPage() {
   const fmtDuration = (s: number | null) =>
     s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "—";
 
-  return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <Link href="/channels" className="text-sm font-bold text-indigo-600 hover:underline">
-        ← All channels
-      </Link>
-      <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
-        Clone a Channel Style
-      </h1>
-      <p className="mt-1 text-sm text-gray-500">
-        Paste any YouTube video link — we&apos;ll analyze its voice pattern,
-        script style, and visual style, then prefill a new channel you can tweak
-        and own. (Style inspiration only; content is never copied.)
-      </p>
+  const lbl = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
+  // Input's className replaces its defaults, so include the border here.
+  const fieldCls = "rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm";
+  const chip = "rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600";
 
-      <div className="mt-6 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
-        <label className="mb-1 block text-sm font-semibold text-slate-700">
-          Reference YouTube video URL
-        </label>
-        <div className="flex flex-wrap gap-2">
+  return (
+    <main className="mx-auto w-full max-w-5xl p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">🔗 Clone a channel style</h1>
+          <p className="text-xs text-gray-500">
+            Analyze a YouTube video&apos;s voice, script and visual style, then prefill a new channel.
+            Style inspiration only — content is never copied.
+          </p>
+        </div>
+        <Link href="/channels" className="text-sm font-semibold text-indigo-600 hover:underline">
+          ← Channels
+        </Link>
+      </div>
+
+      {/* URL bar */}
+      <div className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
-            placeholder="https://www.youtube.com/watch?v=…"
+            placeholder="Reference YouTube video URL — https://www.youtube.com/watch?v=…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            className="min-w-64 flex-1 rounded-xl border-gray-300 p-2.5"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && url.trim() && !analyzing) analyze();
+            }}
+            className={`min-w-64 flex-1 ${fieldCls}`}
           />
           <button
             onClick={analyze}
             disabled={analyzing || !url.trim()}
-            className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
+            title="Fetches metadata + transcript and studies the thumbnail. If YouTube blocks the fetch, create the channel normally and paste the transcript there."
+            className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
           >
-            {analyzing ? "Analyzing… (30s)" : "🔍 Analyze"}
+            {analyzing ? "Analyzing… (~30s)" : "🔍 Analyze"}
           </button>
+          {analysis && (
+            <button
+              type="button"
+              onClick={() => {
+                setAnalysis(null);
+                setUrl("");
+              }}
+              className="rounded-lg border px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-gray-50"
+            >
+              Start over
+            </button>
+          )}
         </div>
-        <p className="mt-2 text-xs text-gray-400">
-          Fetches metadata + transcript and studies the thumbnail. If YouTube
-          blocks the fetch, create the channel normally and paste the transcript there.
-        </p>
-        {error && (
-          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
-        )}
+        {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-600">{error}</p>}
       </div>
 
       {analysis && (
-        <>
-          <div className="mt-6 overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
-            <div className="flex flex-wrap gap-4 p-5">
+        <div className="mt-3 grid gap-3 lg:grid-cols-5">
+          {/* Left: what we found */}
+          <aside className="space-y-3 lg:col-span-2">
+            <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
               {analysis.thumbnail_base64 && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={`data:${analysis.thumbnail_mime};base64,${analysis.thumbnail_base64}`}
                   alt=""
-                  className="h-36 w-64 rounded-xl object-cover shadow"
+                  className="aspect-video w-full object-cover"
                 />
               )}
-              <div className="min-w-64 flex-1">
-                <p className="text-xs font-bold uppercase tracking-wide text-indigo-500">
+              <div className="space-y-2 p-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">
                   Reference · {analysis.channel_name}
                 </p>
-                <h2 className="mt-1 font-extrabold leading-snug text-slate-900">
-                  {analysis.title}
-                </h2>
-                <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
-                    ⏱ {fmtDuration(analysis.duration_seconds)}
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
-                    🎙 ~{analysis.stats.wpm ?? "—"} WPM
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
-                    {analysis.stats.word_count} words
-                  </span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600">
-                    ~{analysis.stats.median_sentence_words ?? "—"} words/sentence
-                  </span>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700">
+                <h2 className="text-sm font-extrabold leading-snug text-slate-900">{analysis.title}</h2>
+                <div className="flex flex-wrap gap-1 text-[11px]">
+                  <span className={chip}>⏱ {fmtDuration(analysis.duration_seconds)}</span>
+                  <span className={chip}>🎙 ~{analysis.stats.wpm ?? "—"} WPM</span>
+                  <span className={chip}>{analysis.stats.word_count} words</span>
+                  <span className={chip}>~{analysis.stats.median_sentence_words ?? "—"} w/sentence</span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">
                     Suggested: {analysis.suggestion.voice_id} ({analysis.suggestion.tts_pace}×)
                   </span>
                 </div>
                 {analysis.stats.hook_text && (
-                  <p className="mt-3 line-clamp-2 text-xs italic text-gray-400">
+                  <p className="line-clamp-2 text-xs italic text-gray-400" title={analysis.stats.hook_text}>
                     “{analysis.stats.hook_text}”
+                  </p>
+                )}
+                {analysis.style_image_desc && (
+                  <p
+                    className="line-clamp-4 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] leading-relaxed text-indigo-800"
+                    title={analysis.style_image_desc}
+                  >
+                    🎨 {analysis.style_image_desc}
                   </p>
                 )}
               </div>
             </div>
-          </div>
 
-          {analysis.warnings && analysis.warnings.length > 0 && (
-            <div className="mt-4 space-y-1 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              {analysis.warnings.map((w, i) => (
-                <p key={i}>⚠️ {w}</p>
-              ))}
-              <p>
-                Tip: on YouTube click ⋯ → Open transcript, copy all, then paste below.
-              </p>
-            </div>
-          )}
+            {analysis.warnings && analysis.warnings.length > 0 && (
+              <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                {analysis.warnings.map((w, i) => (
+                  <p key={i}>⚠️ {w}</p>
+                ))}
+                <p>Tip: on YouTube click ⋯ → Open transcript, copy all, then paste it into the transcript box.</p>
+              </div>
+            )}
+          </aside>
 
+          {/* Right: the new channel */}
           <form
             onSubmit={createFromClone}
-            className="mt-6 space-y-4 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm"
+            className="space-y-2.5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm lg:col-span-3"
           >
-            <h2 className="text-lg font-extrabold text-slate-900">
-              Your cloned channel <span className="text-sm font-medium text-gray-400">(edit anything)</span>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              Your new channel <span className="font-medium text-gray-400">· edit anything</span>
             </h2>
 
             <div>
-              <label className="mb-1 block text-sm font-semibold text-slate-700">Channel name</label>
+              <label className={lbl}>Channel name</label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="Name your own channel"
-                className="rounded-xl border-gray-300 p-2.5"
+                className={`w-full ${fieldCls}`}
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Language</label>
+                <label className={lbl}>Language</label>
                 <select className={selectClass} value={language} onChange={(e) => setLanguage(e.target.value)}>
                   <option value="te-IN">Telugu (te-IN)</option>
                   <option value="en-IN">English — India (en-IN)</option>
@@ -307,7 +319,7 @@ export default function CloneChannelPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Voice model</label>
+                <label className={lbl}>Voice model</label>
                 <select
                   className={selectClass}
                   value={ttsModel}
@@ -323,15 +335,12 @@ export default function CloneChannelPage() {
                   ))}
                 </select>
               </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Voice</label>
+                <label className={lbl}>Voice</label>
                 <VoiceSelect model={ttsModel} value={voiceId} onChange={setVoiceId} />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Pace / style</label>
+                <label className={lbl}>Pace</label>
                 <select
                   className={selectClass}
                   value={String(ttsPace)}
@@ -344,20 +353,17 @@ export default function CloneChannelPage() {
                   ))}
                 </select>
               </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Watermark text</label>
+                <label className={lbl}>Watermark text</label>
                 <Input
                   value={watermarkText}
                   onChange={(e) => setWatermarkText(e.target.value)}
                   placeholder="@YourChannel"
-                  className="rounded-xl border-gray-300 p-2.5"
+                  className={`w-full ${fieldCls}`}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-semibold text-slate-700">Watermark style</label>
+                <label className={lbl}>Watermark style</label>
                 <select
                   className={selectClass}
                   value={watermarkType}
@@ -371,56 +377,41 @@ export default function CloneChannelPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-semibold text-slate-700">
-                Style prompt
-              </label>
+              <label className={lbl}>Style prompt</label>
               <textarea
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm"
+                className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
                 rows={3}
                 value={stylePrompt}
                 onChange={(e) => setStylePrompt(e.target.value)}
               />
             </div>
 
-            {analysis.style_image_desc && (
-              <p className="rounded-xl bg-indigo-50 px-3 py-2 text-xs leading-relaxed text-indigo-800">
-                🎨 Visual style detected: {analysis.style_image_desc}
-              </p>
-            )}
-
             <div>
-              <label className="mb-1 block text-sm font-semibold text-slate-700">
-                Reference transcript <span className="font-normal text-gray-400">({transcript.length} chars — style only, never copied)</span>
+              <label className={lbl}>
+                Reference transcript{" "}
+                <span className="font-normal normal-case tracking-normal text-gray-400">
+                  · {transcript.length} chars — style only, never copied
+                </span>
               </label>
               <textarea
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm"
-                rows={5}
+                className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm"
+                rows={4}
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
               />
             </div>
 
-            <div className="flex gap-2 pt-1">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={saving || !name.trim()}
-                className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
+                className="rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-500/25 transition hover:opacity-90 disabled:opacity-50"
               >
                 {saving ? "Creating…" : "🎬 Create channel from style"}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAnalysis(null);
-                  setUrl("");
-                }}
-                className="rounded-xl border px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-gray-50"
-              >
-                Start over
-              </button>
             </div>
           </form>
-        </>
+        </div>
       )}
     </main>
   );
