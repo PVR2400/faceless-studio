@@ -253,7 +253,7 @@ export default function NewVideoPage() {
               <label className={lbl} title="Voice, language, watermark and music defaults come from the channel.">
                 Channel
               </label>
-              <select className={field} value={channelId} onChange={(e) => setChannelId(e.target.value)} required>
+              <select className={field.replace("text-sm", "text-base")} value={channelId} onChange={(e) => setChannelId(e.target.value)} required>
                 {channels.map((ch) => (
                   <option key={ch.id} value={ch.id}>
                     {ch.name} ({ch.language})
@@ -292,7 +292,7 @@ export default function NewVideoPage() {
               <div>
                 <label className={lbl}>Topic</label>
                 <textarea
-                  className={field}
+                  className={field.replace("text-sm", "text-[17px] leading-relaxed")}
                   rows={3}
                   placeholder="What should this video be about?"
                   value={topic}
@@ -334,6 +334,7 @@ export default function NewVideoPage() {
                 <div>
                   <label className={lbl}>Title</label>
                   <Input
+                    className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-lg"
                     placeholder="Working title — generate a viral/SEO title later in the editor"
                     value={mTitle}
                     onChange={(e) => setMTitle(e.target.value)}
@@ -342,7 +343,7 @@ export default function NewVideoPage() {
                 <div>
                   <label className={lbl}>Your script</label>
                   <textarea
-                    className={`${field} font-mono`}
+                    className={field.replace("text-sm", "text-[17px] leading-relaxed")}
                     rows={16}
                     placeholder={
                       "Paste here, either:\n• Claude format — Scene 1 / Narration: … / Visual prompt: …\n• Or a plain script — full narration text, we split it into scenes."
@@ -439,7 +440,7 @@ export default function NewVideoPage() {
                   </summary>
                   <div className="mt-2 space-y-2">
                     <textarea
-                      className={field}
+                      className={field.replace("text-sm", "text-[15px] leading-relaxed")}
                       rows={4}
                       placeholder="Description (with hashtags)…"
                       value={mDescription}
