@@ -507,3 +507,145 @@ async def fix_lesson_math(
     if not isinstance(result, LessonFixResult):
         result = LessonFixResult.model_validate(result)
     return result
+
+
+# ---------------------------------------------------------------- question banks (paid)
+
+class QBankMCQ(BaseModel):
+    q: str
+    options: list[str]  # exactly 4
+    answer: int  # index 0-3 of the correct option
+    explain: str  # one-line reason (shown in the answer key)
+
+
+class QBankShort(BaseModel):
+    q: str
+    answer: str  # model answer, 1-4 sentences / short working
+
+
+class QBankStep(BaseModel):
+    kind: str  # "math" (mathtext LaTeX, no $) | "text"
+    show: str
+
+
+class QBankLong(BaseModel):
+    q: str
+    steps: list[QBankStep]  # full worked solution, one step per item
+    answer: str  # final answer in one line
+
+
+class QuestionBankResult(BaseModel):
+    mcq: list[QBankMCQ]
+    short: list[QBankShort]
+    long: list[QBankLong]
+
+
+QBANK_SYSTEM = """You are an experienced {class_name} {subject} teacher and board-exam paper setter (Andhra Pradesh / Telangana SSC, SCERT syllabus). Write a PAID practice question bank for one lesson, in {language}. Students buy it to prepare for exams, so it must be accurate, exam-relevant and clearly better than free material.
+
+Write:
+- mcq: {n_mcq} multiple-choice questions (1 mark), exactly 4 options each, one correct (answer = its index 0-3), explain = one short line why. Include common-mistake distractors.
+- short: {n_short} short-answer questions (2 marks) with model answers (brief working where needed).
+- long: {n_long} long-answer questions (4-5 marks, board-exam level) with a complete worked solution: steps (one step per item, like a teacher writing on the board) and the final answer.
+
+Rules:
+- Cover the WHOLE lesson; order each section from easy to exam-level; include 2-3 higher-order (application / reasoning) questions.
+- Original questions — do not copy textbook exercises or past papers verbatim (you may follow their style).
+- In q, options, explain, answer and short answers write maths with Unicode (x², √, π, ½, ≤, ×) — NO LaTeX there.
+- In long-answer steps: kind "math" for an equation/expression, written as matplotlib mathtext LaTeX WITHOUT $ signs (^ _ \\frac{{}}{{}} \\sqrt{{}} \\pm \\times \\div \\cdot \\pi \\theta \\sin \\cos \\tan \\Rightarrow \\quad \\mathrm{{}}; no \\text, no environments); kind "text" for a short explanation line.
+- Every answer must be correct: solve each problem yourself and verify by substitution before writing it.
+- Simple, clear exam English for students whose first language may not be English."""
+
+
+def _lesson_digest(lesson: dict) -> str:
+    """Compact text of a lesson (board lines + what the teacher said)."""
+    lines = [f"Lesson: {lesson.get('title', '')}"]
+    for s in lesson.get("slides") or []:
+        if s.get("type") == "cta":
+            continue
+        lines.append(f"\n## {s.get('title', '')} ({s.get('type')})")
+        if s.get("say"):
+            lines.append(f"  (teacher) {s['say']}")
+        for it in s.get("items") or []:
+            lines.append(f"  - {it.get('show', '')}" + (f"   [{it['note']}]" if it.get("note") else ""))
+    return "\n".join(lines)
+
+
+def _parsed(response, model):
+    import json
+
+    result = None
+    for obj in (response, *getattr(response, "content", [])):
+        val = getattr(obj, "parsed_output", None)
+        if val is None:
+            val = getattr(obj, "parsed", None)
+        if val is not None:
+            result = val
+            break
+    if result is None:
+        text = "".join(getattr(b, "text", "") or "" for b in getattr(response, "content", []))
+        if not text.strip():
+            raise ValueError(f"Claude returned nothing (stop_reason={response.stop_reason})")
+        result = json.loads(text)
+    return result if isinstance(result, model) else model.model_validate(result)
+
+
+async def generate_question_bank(
+    lesson: dict,
+    language: str = "en-IN",
+    class_name: str = "Class 10",
+    subject: str = "Mathematics",
+    n_mcq: int = 15,
+    n_short: int = 8,
+    n_long: int = 5,
+) -> QuestionBankResult:
+    """Claude writes a question bank (MCQ / short / long with worked solutions) for a lesson."""
+    language_name = LANGUAGE_NAMES.get(language, language)
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=48000,
+        system=QBANK_SYSTEM.format(language=language_name, class_name=class_name, subject=subject,
+                                   n_mcq=n_mcq, n_short=n_short, n_long=n_long),
+        messages=[{"role": "user", "content": _lesson_digest(lesson) + "\n\nWrite the question bank now."}],
+        output_format=QuestionBankResult,
+    ) as stream:
+        response = await stream.get_final_message()
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude output was truncated (max_tokens)")
+    result = _parsed(response, QuestionBankResult)
+    if not (result.mcq or result.short or result.long):
+        raise ValueError("Claude returned an empty question bank")
+    return result
+
+
+class QBankLongFix(BaseModel):
+    index: int
+    item: QBankLong
+
+
+class QBankLongFixResult(BaseModel):
+    items: list[QBankLongFix]
+
+
+async def fix_question_bank_long(items: list[dict], language: str = "en-IN") -> QBankLongFixResult:
+    """Repair long-answer solutions the SymPy checker flagged.
+    `items` = [{"index": i, "item": {...}, "problems": [...]}]."""
+    import json
+
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=16000,
+        system=(
+            "You are a careful maths teacher correcting worked solutions in a paid question bank "
+            f"({LANGUAGE_NAMES.get(language, language)}). A SymPy checker found wrong steps. For each item return the "
+            "corrected item with the same index: fix the wrong step and every later step and the final answer that "
+            "depend on it. If the QUESTION itself is flawed, fix the question too. Same formats: steps kind 'math' = "
+            "mathtext LaTeX without $, kind 'text' = short line; q and answer use Unicode maths, no LaTeX."
+        ),
+        messages=[{"role": "user", "content": "Items with problems (JSON):\n"
+                   + json.dumps(items, ensure_ascii=False, indent=1) + "\n\nReturn the corrected items."}],
+        output_format=QBankLongFixResult,
+    ) as stream:
+        response = await stream.get_final_message()
+    return _parsed(response, QBankLongFixResult)

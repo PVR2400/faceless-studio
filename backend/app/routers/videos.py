@@ -163,7 +163,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     jobs = list(jobs_result.scalars().all())
     video_out = VideoOut.model_validate(v)
     video_out.youtube_url = (await _youtube_url_map(db, [v.id])).get(v.id)
-    lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = None
+    lesson_theme = lesson_teacher = lesson_check = lesson_language = lesson_notes = lesson_qbank = None
     if v.kind == "lesson":
         try:
             _ld = json.loads(v.lesson or "{}") or {}
@@ -176,6 +176,9 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         from ..storage import public_files_ready
 
         lesson_notes = {"public_ready": public_files_ready(), "url": _ld.get("notes_url") or None}
+        from ..services.question_bank import qbank_payload
+
+        lesson_qbank = qbank_payload(_ld)
     return {
         "video": video_out,
         "lesson_theme": lesson_theme,
@@ -183,6 +186,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         "lesson_check": lesson_check if v.kind == "lesson" else None,
         "lesson_language": lesson_language,
         "lesson_notes": lesson_notes,
+        "lesson_qbank": lesson_qbank,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
         "jobs": [JobOut.model_validate(j) for j in jobs],
     }
@@ -276,6 +280,53 @@ async def lesson_notes_link(video_id: int, db: AsyncSession = Depends(get_db)):
     v.lesson = json.dumps(lesson, ensure_ascii=False)
     await db.commit()
     return {"url": url}
+
+
+@router.post("/{video_id}/lesson/qbank", status_code=202)
+async def generate_lesson_qbank(video_id: int, db: AsyncSession = Depends(get_db)):
+    """Queue Claude to write the paid question bank (replaces an existing one)."""
+    from ..services.lesson_notes import notes_supported
+
+    v, lesson = await _load_lesson(db, video_id)
+    if not lesson["slides"] or not notes_supported(lesson):
+        raise HTTPException(status_code=400, detail="Question banks are available for English lessons with slides")
+    return {"job_id": await enqueue_job(v.id, "qbank")}
+
+
+@router.get("/{video_id}/lesson/qbank.pdf")
+async def lesson_qbank_pdf(video_id: int, db: AsyncSession = Depends(get_db)):
+    """The question bank PDF — upload this file to your store product."""
+    from ..services.lesson_notes import build_qbank_pdf, qbank_filename
+
+    v, lesson = await _load_lesson(db, video_id)
+    if not isinstance(lesson.get("qbank"), dict):
+        raise HTTPException(status_code=404, detail="No question bank yet — generate it first")
+    channel = await db.get(Channel, v.channel_id)
+    url = (await _youtube_url_map(db, [v.id])).get(v.id)
+    try:
+        pdf = await asyncio.to_thread(build_qbank_pdf, lesson, lesson["qbank"], channel.name if channel else "", url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{qbank_filename(lesson)}"'})
+
+
+@router.patch("/{video_id}/lesson/qbank-link")
+async def set_lesson_qbank_link(video_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Save the store product link (Instamojo, Gumroad…) where students buy the PDF."""
+    import re as _re
+
+    v, lesson = await _load_lesson(db, video_id)
+    url = str(payload.get("url") or "").strip()
+    if url and not _re.fullmatch(r"https://[^\s<>\"']{4,500}", url):
+        raise HTTPException(status_code=400, detail="Paste the full https:// product link")
+    if url:
+        lesson["qbank_url"] = url
+    else:
+        lesson.pop("qbank_url", None)
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    await db.commit()
+    return {"store_url": url or None}
 
 
 @router.patch("/{video_id}/lesson/item")

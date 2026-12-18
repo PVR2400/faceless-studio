@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Button, Input, SaveButton, StatusPill } from "../../../components/ui";
 import { MathCheckPanel, type LessonCheck } from "./MathCheck";
+import { QuestionBankRow, type LessonQBank } from "./QuestionBank";
 import MusicPicker from "../../../components/MusicPicker";
 import OverlayPlaylistEditor, {
   legacyToItems,
@@ -79,6 +80,7 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_check?: LessonCheck | null;
   lesson_language?: string | null;
   lesson_notes?: { public_ready: boolean; url: string | null } | null;
+  lesson_qbank?: LessonQBank | null;
 };
 
 type ConnLite = {
@@ -755,6 +757,7 @@ export default function VideoEditorPage() {
   const [pSynthetic, setPSynthetic] = useState(true);
   const [pCaptions, setPCaptions] = useState(true);
   const [pNotes, setPNotes] = useState(true); // lessons: free notes PDF link in the description
+  const [pQBank, setPQBank] = useState(true); // lessons: paid question bank store link
   const [notesLinkBusy, setNotesLinkBusy] = useState(false);
   const [pCategory, setPCategory] = useState("24");
   const [pThumb, setPThumb] = useState("none");
@@ -839,6 +842,7 @@ export default function VideoEditorPage() {
         data?.video?.kind === "lesson" &&
         data?.lesson_language === "en-IN" &&
         !!data?.lesson_notes?.public_ready,
+      qbank_link: pQBank && data?.video?.kind === "lesson" && !!data?.lesson_qbank?.store_url,
     });
   };
 
@@ -2422,6 +2426,22 @@ export default function VideoEditorPage() {
                           </span>
                         </label>
                       )}
+                      {isLessonVideo && data.lesson_qbank?.store_url && (
+                        <label
+                          className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                          title="Adds '📝 Question bank with full answers…: <your store link>' under the notes line at the top of the description."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={pQBank}
+                            onChange={(e) => setPQBank(e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <span>
+                            <b>📝 Add question bank store link</b> to the description ⓘ
+                          </span>
+                        </label>
+                      )}
                       {pCaptions && !video.subtitles_url && (
                         <p className="text-[11px] font-semibold text-amber-600">
                           No subtitles yet — Generate Video once; until then captions are skipped.
@@ -2785,6 +2805,19 @@ export default function VideoEditorPage() {
                         </span>
                       )}
                     </section>
+                  )}
+                  {/* Lesson paid question bank */}
+                  {isLessonVideo && (
+                    <QuestionBankRow
+                      api={API}
+                      videoId={videoId}
+                      qbank={data.lesson_qbank}
+                      jobs={data.jobs}
+                      english={data.lesson_language === "en-IN"}
+                      reload={load}
+                      setError={(m) => setError(m)}
+                      setMsg={(m) => setBulkMsg(m)}
+                    />
                   )}
                   {/* Lesson animated teacher — one line */}
                   {isLessonVideo && (

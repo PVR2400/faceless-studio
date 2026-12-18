@@ -205,9 +205,10 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             # (best-effort — a hosting problem must never block the upload).
             _description = str(opts.get("description") or video.description or "")
             _notes_lesson = None
+            _top_lines: list[tuple[str, str]] = []  # (url, line): notes first, then question bank
             if opts.get("notes_link") and video.kind == "lesson" and video.lesson:
                 try:
-                    from app.services.lesson_notes import notes_supported, upload_public_notes, with_notes_line
+                    from app.services.lesson_notes import NOTES_LINE, notes_supported, upload_public_notes
                     from app.services.lesson_slides import normalize_lesson
 
                     _notes_lesson = normalize_lesson(video.lesson)
@@ -215,7 +216,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                         _nurl = await asyncio.to_thread(
                             upload_public_notes, video.id, _notes_lesson, channel.name if channel else "", None
                         )
-                        _description = with_notes_line(_description, _nurl)
+                        _top_lines.append((_nurl, NOTES_LINE.format(url=_nurl)))
                         video.lesson = json.dumps(_notes_lesson, ensure_ascii=False)
                         await session.commit()
                         await _log(session, job, f"Notes PDF link added to description: {_nurl}")
@@ -225,6 +226,21 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
                 except Exception as _ne:
                     _notes_lesson = None
                     await _log(session, job, f"Notes link skipped ({str(_ne)[:200]})")
+            if opts.get("qbank_link") and video.kind == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_slides import normalize_lesson as _nl
+                    from app.services.question_bank import QBANK_LINE
+
+                    _qurl = _nl(video.lesson).get("qbank_url")
+                    if _qurl:
+                        _top_lines.append((_qurl, QBANK_LINE.format(url=_qurl)))
+                        await _log(session, job, f"Question bank link added to description: {_qurl}")
+                except Exception as _qe:
+                    await _log(session, job, f"Question bank link skipped ({str(_qe)[:200]})")
+            if _top_lines:
+                from app.services.lesson_notes import with_top_lines
+
+                _description = with_top_lines(_description, _top_lines)
 
             _cat = str(opts.get("category_id") or "24")
             if not _cat.isdigit():

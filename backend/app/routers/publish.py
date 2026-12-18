@@ -174,6 +174,8 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
         "thumbnail_choice": str(opts.get("thumbnail_choice") or "generated"),
         # Lessons: add the free notes PDF link as the first description line.
         "notes_link": opts.get("notes_link") is True,
+        # Lessons: the paid question bank store link, under the notes line.
+        "qbank_link": opts.get("qbank_link") is True,
     })
     job_id = await enqueue_job(video.id, "publish", arg=arg)
     pub.job_id = job_id
