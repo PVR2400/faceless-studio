@@ -7,6 +7,7 @@ import { Button, Input, SaveButton, StatusPill } from "../../../components/ui";
 import { MathCheckPanel, type LessonCheck } from "./MathCheck";
 import { QuestionBankRow, type LessonQBank } from "./QuestionBank";
 import MusicPicker from "../../../components/MusicPicker";
+import { usePolling } from "../../../lib/usePolling";
 import OverlayPlaylistEditor, {
   legacyToItems,
   type OverlayItem,
@@ -278,11 +279,8 @@ export default function VideoEditorPage() {
   const possibleShots = data?.scenes.length || 0;
   const minShots60 = Math.max(1, Math.ceil(estTotalDuration / 60) || 1);
 
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
-  }, [busy, load]);
+  // Refresh while a job runs — every 5 s, and only while this tab is visible.
+  usePolling(load, 5000, !!busy);
 
   const [seoMeta, setSeoMeta] = useState<SeoMeta | null>(null);
   const [seoBusy, setSeoBusy] = useState(false);
@@ -857,11 +855,7 @@ export default function VideoEditorPage() {
   }, [data?.video.channel_id, loadPublish]);
 
   const pubBusy = pubs.some((p) => p.status === "queued" || p.status === "uploading");
-  useEffect(() => {
-    if (!pubBusy) return;
-    const t = setInterval(loadPublish, 5000);
-    return () => clearInterval(t);
-  }, [pubBusy, loadPublish]);
+  usePolling(loadPublish, 8000, pubBusy);
 
   // Shared by the Publish button and the wizard's publish step.
   // "schedule" = upload private now, YouTube makes it public at publish_at.

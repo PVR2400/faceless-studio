@@ -85,7 +85,10 @@ export default function ShotsPage() {
       }
     };
     tick();
-    pollRef.current = setInterval(tick, 3000);
+    // Every 5 s; skip ticks while the tab is in the background.
+    pollRef.current = setInterval(() => {
+      if (!document.hidden) tick();
+    }, 5000);
   };
 
   const errDetail = async (r: Response, fb: string) => {
