@@ -1976,12 +1976,24 @@ export default function VideoEditorPage() {
           {video.final_url ? (
             <>
               <div>
-                <h3 className="mb-2 font-medium">Final (16:9)</h3>
+                <div className="mb-2 flex max-w-2xl items-center justify-between">
+                  <h3 className="font-medium">Final (16:9)</h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox({ src: absUrl(video.final_url!) || "", kind: "video", caption: "Final (16:9)" })
+                    }
+                    className="rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                    title="Watch in a large player"
+                  >
+                    🔍 Large view
+                  </button>
+                </div>
                 <video
                   controls
                   preload="metadata"
                   src={absUrl(video.final_url)}
-                  className="w-full rounded"
+                  className="aspect-video w-full max-w-2xl rounded-lg bg-black shadow-sm"
                 />
                 <a
                   href={absUrl(video.final_url)}
