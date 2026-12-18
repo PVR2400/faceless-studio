@@ -1434,6 +1434,8 @@ export default function VideoEditorPage() {
   })();
   const savedAdItems = legacyToItems(video);
 
+  const pubLabel = "text-[11px] font-bold uppercase tracking-wide text-slate-500";
+
   // Thumbnail preview + generator, shown inside the Publish card right above the
   // publish button (and on its own when publishing isn't available yet).
   const thumbTools = (
@@ -2119,228 +2121,206 @@ export default function VideoEditorPage() {
               </p>
             ) : ytConn ? (
               <>
-                <p className="mt-1 text-sm text-gray-600">
-                  Channel: <b>{ytConn.display_name || ytConn.external_id}</b>
-                </p>
-                <div className="mt-3 space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-medium">Title</label>
-                      <span className={`text-xs ${pTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
-                        {pTitle.length}/100
-                      </span>
-                    </div>
-                    <Input value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-medium">Description</label>
-                      <span className={`text-xs ${pDesc.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
-                        {pDesc.length}/5000
-                      </span>
-                    </div>
-                    <textarea
-                      className="w-full rounded-md border border-gray-300 p-2 text-sm"
-                      rows={5}
-                      value={pDesc}
-                      onChange={(e) => setPDesc(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-medium">Tags (comma-separated)</label>
-                      <span className={`text-xs ${tagsTotal > 500 ? "font-bold text-red-600" : "text-gray-400"}`}>
-                        {tagsTotal}/500 chars
-                      </span>
-                    </div>
-                    <Input value={pTags} onChange={(e) => setPTags(e.target.value)} />
-                    <p className="mt-0.5 text-xs text-gray-400">
-                      Overlong lists are trimmed automatically to YouTube&apos;s 500-char limit.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-blue-100 bg-white px-3 py-2 text-sm">
-                    <span className="font-bold">When to publish</span>
-                    <div className="inline-flex overflow-hidden rounded-lg border border-gray-300 font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (privacySel === "schedule") setPrivacySel("private");
-                        }}
-                        className={`px-3 py-1.5 ${privacySel !== "schedule" ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
-                      >
-                        ▶ Now
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPrivacySel("schedule");
-                          if (!pSchedule) setPSchedule(defaultScheduleSlot());
-                        }}
-                        className={`border-l border-gray-300 px-3 py-1.5 ${privacySel === "schedule" ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
-                      >
-                        🗓 Schedule
-                      </button>
-                    </div>
-                    {privacySel === "schedule" ? (
-                      <>
-                        <span className="font-medium">Goes public at</span>
-                        <input
-                          type="datetime-local"
-                          value={pSchedule}
-                          min={toLocalInput(new Date(Date.now() + 15 * 60 * 1000))}
-                          onChange={(e) => setPSchedule(e.target.value)}
-                          className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-                        />
-                        <span
-                          className="text-xs text-gray-500"
-                          title="Uploads now as private; YouTube makes it public at this time. Must be at least 15 minutes ahead."
-                        >
-                          your local time · uploads as private until then ⓘ
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-medium">Visibility</span>
-                        <select
-                          value={privacySel}
-                          onChange={(e) => setPrivacySel(e.target.value)}
-                          className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-                        >
-                          <option value="private">Private (only you)</option>
-                          <option value="unlisted">Unlisted</option>
-                          <option value="public">Public</option>
-                        </select>
-                      </>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <select
-                      value={pCategory}
-                      onChange={(e) => setPCategory(e.target.value)}
-                      className="rounded-md border border-gray-300 p-2 text-sm"
-                      title="YouTube category"
-                    >
-                      <option value="24">Entertainment</option>
-                      <option value="27">Education</option>
-                      <option value="1">Film &amp; Animation</option>
-                      <option value="22">People &amp; Blogs</option>
-                      <option value="26">Howto &amp; Style</option>
-                    </select>
+                <div className="mt-3 grid gap-4 lg:grid-cols-5">
+                  {/* Left: what viewers see */}
+                  <div className="space-y-3 rounded-lg border border-gray-100 bg-white p-3 lg:col-span-3">
                     <div>
-                      <p className="text-sm font-medium">Audience</p>
-                      <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input
-                            type="radio"
-                            name="pubkids"
-                            checked={!pKids}
-                            onChange={() => setPKids(false)}
-                            className="h-4 w-4"
-                          />
-                          No, it&apos;s not made for kids
-                        </label>
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input
-                            type="radio"
-                            name="pubkids"
-                            checked={pKids}
-                            onChange={() => setPKids(true)}
-                            className="h-4 w-4"
-                          />
-                          Yes, it&apos;s made for kids
-                        </label>
+                      <div className="flex items-center justify-between">
+                        <label className={pubLabel}>Title</label>
+                        <span className={`text-xs ${pTitle.length > 100 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                          {pTitle.length}/100
+                        </span>
                       </div>
+                      <Input value={pTitle} onChange={(e) => setPTitle(e.target.value)} />
                     </div>
-                  </div>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
-                    <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={pSynthetic}
-                        onChange={(e) => setPSynthetic(e.target.checked)}
-                        className="mt-0.5 h-4 w-4"
-                      />
-                      <span>
-                        <b>Altered or synthetic content</b> — disclose that this video uses
-                        AI-generated voice and visuals
-                        <span className="block text-xs text-gray-500">
-                          Same as YouTube Studio&apos;s &quot;Altered content: Yes&quot;. YouTube requires
-                          this for realistic AI content; leaving it on is the safe default.
-                          Untick only if nothing in the video is AI-generated.
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className={pubLabel}>Description</label>
+                        <span className={`text-xs ${pDesc.length > 5000 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                          {pDesc.length}/5000
                         </span>
-                      </span>
-                    </label>
-                  </div>
-                  <div>
-                    <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={pCaptions}
-                        onChange={(e) => setPCaptions(e.target.checked)}
-                        className="mt-0.5 h-4 w-4"
+                      </div>
+                      <textarea
+                        className="w-full resize-y rounded-md border border-gray-300 p-2 text-sm leading-relaxed"
+                        rows={7}
+                        value={pDesc}
+                        onChange={(e) => setPDesc(e.target.value)}
                       />
-                      <span>
-                        <b>💬 Upload subtitles as YouTube captions</b>
-                        <span className="block text-xs text-gray-500">
-                          Exact script text, viewers can switch on/off (helps search too).
-                          Uses 400 extra API quota units per publish.
-                        </span>
-                      </span>
-                    </label>
-                    {pCaptions && !video.subtitles_url && (
-                      <p className="mt-1 text-xs font-semibold text-amber-600">
-                        No subtitles for this video yet — click Generate Video once (they&apos;re made
-                        during render); until then the publish skips captions.
-                      </p>
-                    )}
-                    {pCaptions && ytConn && ytConn.can_upload_captions === false && (
-                      <p className="mt-1 text-xs font-semibold text-amber-600">
-                        This channel was connected before captions were supported —{" "}
-                        <Link href="/publish" className="underline">
-                          reconnect it on the Publish page
-                        </Link>{" "}
-                        to allow caption uploads. Publishing still works; captions are skipped.
-                      </p>
-                    )}
-                  </div>
-                  <div className="rounded-lg border border-fuchsia-100 bg-white p-3">
-                    <p className="text-sm font-bold">🖼️ Thumbnail</p>
-                    <div className="mt-2">{thumbTools}</div>
-                    <p className="mt-3 text-sm font-medium">Upload with this publish</p>
-                    <div className="mt-1 flex flex-wrap gap-3 text-sm text-slate-700">
-                      {video.thumbnail_url && (
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input type="radio" name="pubthumb" value="generated" checked={pThumb === "generated"} onChange={() => { thumbChosenRef.current = true; setPThumb("generated"); }} />
-                          Generated thumbnail
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className={pubLabel} title="Overlong lists are trimmed automatically to YouTube's 500-char limit">
+                          Tags (comma-separated) ⓘ
                         </label>
-                      )}
-                      <label className="flex cursor-pointer items-center gap-1.5">
-                        <input type="radio" name="pubthumb" value="firstscene" checked={pThumb === "firstscene"} onChange={() => { thumbChosenRef.current = true; setPThumb("firstscene"); }} />
-                        First scene visual
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-1.5">
-                        <input type="radio" name="pubthumb" value="none" checked={pThumb === "none"} onChange={() => { thumbChosenRef.current = true; setPThumb("none"); }} />
-                        None (YouTube auto)
-                      </label>
+                        <span className={`text-xs ${tagsTotal > 500 ? "font-bold text-red-600" : "text-gray-400"}`}>
+                          {tagsTotal}/500
+                        </span>
+                      </div>
+                      <Input value={pTags} onChange={(e) => setPTags(e.target.value)} />
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={publishToYouTube}
-                      disabled={publishing || pubBusy}
-                      className="rounded-md bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
-                    >
-                      {publishing
-                        ? "Starting…"
-                        : privacySel === "schedule"
-                          ? "🗓 Upload & schedule"
-                          : "▶ Publish video"}
-                    </button>
-                    <span className="text-xs text-gray-400">
-                      Progress in Jobs below. End screens/cards can&apos;t be created via API —
-                      add them in YouTube Studio after publishing (link appears below).
-                    </span>
+
+                  {/* Right: settings */}
+                  <div className="space-y-3 rounded-lg border border-gray-100 bg-white p-3 text-sm lg:col-span-2">
+                    <div>
+                      <p className={pubLabel}>When &amp; visibility</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <div className="inline-flex overflow-hidden rounded-lg border border-gray-300 text-xs font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (privacySel === "schedule") setPrivacySel("private");
+                            }}
+                            className={`px-3 py-1.5 ${privacySel !== "schedule" ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                          >
+                            ▶ Now
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPrivacySel("schedule");
+                              if (!pSchedule) setPSchedule(defaultScheduleSlot());
+                            }}
+                            className={`border-l border-gray-300 px-3 py-1.5 ${privacySel === "schedule" ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-gray-50"}`}
+                          >
+                            🗓 Schedule
+                          </button>
+                        </div>
+                        {privacySel === "schedule" ? (
+                          <input
+                            type="datetime-local"
+                            value={pSchedule}
+                            min={toLocalInput(new Date(Date.now() + 15 * 60 * 1000))}
+                            onChange={(e) => setPSchedule(e.target.value)}
+                            className="rounded-md border border-gray-300 px-2 py-1 text-xs"
+                            title="Goes public at this time (your local time). Uploads now as private; must be at least 15 minutes ahead."
+                          />
+                        ) : (
+                          <select
+                            value={privacySel}
+                            onChange={(e) => setPrivacySel(e.target.value)}
+                            className="rounded-md border border-gray-300 px-2 py-1 text-xs"
+                          >
+                            <option value="private">🔒 Private (only you)</option>
+                            <option value="unlisted">🔗 Unlisted</option>
+                            <option value="public">🌐 Public</option>
+                          </select>
+                        )}
+                      </div>
+                      {privacySel === "schedule" && (
+                        <p className="mt-1 text-[11px] text-gray-400">
+                          Goes public at this local time · uploads as private until then
+                        </p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label>
+                        <span className={pubLabel}>Category</span>
+                        <select
+                          value={pCategory}
+                          onChange={(e) => setPCategory(e.target.value)}
+                          className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
+                        >
+                          <option value="24">Entertainment</option>
+                          <option value="27">Education</option>
+                          <option value="1">Film &amp; Animation</option>
+                          <option value="22">People &amp; Blogs</option>
+                          <option value="26">Howto &amp; Style</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span className={pubLabel}>Audience</span>
+                        <select
+                          value={pKids ? "kids" : "notkids"}
+                          onChange={(e) => setPKids(e.target.value === "kids")}
+                          className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
+                        >
+                          <option value="notkids">Not made for kids</option>
+                          <option value="kids">Made for kids</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="space-y-1.5 rounded-md bg-slate-50 p-2">
+                      <label
+                        className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                        title="Same as YouTube Studio's 'Altered content: Yes'. YouTube requires this for realistic AI content; leaving it on is the safe default. Untick only if nothing in the video is AI-generated."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={pSynthetic}
+                          onChange={(e) => setPSynthetic(e.target.checked)}
+                          className="h-4 w-4"
+                        />
+                        <span>
+                          <b>AI content disclosure</b> (altered/synthetic) ⓘ
+                        </span>
+                      </label>
+                      <label
+                        className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                        title="Exact script text as switchable captions (helps search too). Uses 400 extra API quota units per publish."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={pCaptions}
+                          onChange={(e) => setPCaptions(e.target.checked)}
+                          className="h-4 w-4"
+                        />
+                        <span>
+                          <b>💬 Upload subtitles as captions</b> ⓘ
+                        </span>
+                      </label>
+                      {pCaptions && !video.subtitles_url && (
+                        <p className="text-[11px] font-semibold text-amber-600">
+                          No subtitles yet — Generate Video once; until then captions are skipped.
+                        </p>
+                      )}
+                      {pCaptions && ytConn && ytConn.can_upload_captions === false && (
+                        <p className="text-[11px] font-semibold text-amber-600">
+                          Captions need a one-time{" "}
+                          <Link href="/publish" className="underline">
+                            reconnect on the Publish page
+                          </Link>
+                          ; until then they&apos;re skipped.
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={pubLabel}>🖼️ Thumbnail</p>
+                        <select
+                          value={pThumb}
+                          onChange={(e) => {
+                            thumbChosenRef.current = true;
+                            setPThumb(e.target.value as typeof pThumb);
+                          }}
+                          className="rounded-md border border-gray-300 px-2 py-1 text-xs"
+                          title="Which thumbnail to upload with this publish"
+                        >
+                          {video.thumbnail_url && <option value="generated">Upload: generated</option>}
+                          <option value="firstscene">Upload: first scene visual</option>
+                          <option value="none">Upload: none (YouTube auto)</option>
+                        </select>
+                      </div>
+                      <div className="mt-2">{thumbTools}</div>
+                    </div>
                   </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-red-100 bg-white px-3 py-2">
+                  <button
+                    onClick={publishToYouTube}
+                    disabled={publishing || pubBusy}
+                    className="rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {publishing
+                      ? "Starting…"
+                      : privacySel === "schedule"
+                        ? "🗓 Upload & schedule"
+                        : "▶ Publish video"}
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    Progress shows in Jobs below. Add end screens/cards in YouTube Studio afterwards
+                    (link appears below).
+                  </span>
                 </div>
               </>
             ) : (
