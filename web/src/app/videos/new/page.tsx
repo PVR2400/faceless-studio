@@ -690,7 +690,7 @@ export default function NewVideoPage() {
                 <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
                   {(
                     [
-                      ["en-IN", "🇬🇧 English"],
+                      ["en-IN", "English"],
                       ["te-IN", "తెలుగు Telugu"],
                     ] as const
                   ).map(([lv, label]) => (

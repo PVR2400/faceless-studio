@@ -39,7 +39,7 @@ export const SLOT_INFO: Record<HostClip["slot"], { label: string; where: string;
   },
 };
 
-const LANG_LABEL: Record<HostClip["lang"], string> = { te: "తెలుగు Telugu-English", en: "🇬🇧 English" };
+const LANG_LABEL: Record<HostClip["lang"], string> = { te: "తెలుగు Telugu-English", en: "English" };
 
 const BTN =
   "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50";

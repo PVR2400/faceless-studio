@@ -154,3 +154,20 @@ def test_autochain_only_for_auto_made_lessons():
     assert not wants_chain(mk("video", {"auto_make": True}))
     assert not wants_chain(mk("lesson", None)) and not wants_chain(None)
     assert NEXT == {"script": "voice", "voice": "slides", "slides": "render"}
+
+
+def test_scene_range_scales_with_length():
+    assert S.scene_range(2) == (2, 4)
+    assert S.scene_range(5) == (3, 5)
+    lo, hi = S.scene_range(15)
+    assert 8 <= lo < hi <= 18
+    assert S.scene_range(30)[1] == 18
+
+
+def test_episode_prompt_short_format():
+    from app.services.claude_client import episode_system
+
+    short = episode_system("te-IN", 3, 320)
+    assert "SHORT FORMAT" in short and "2 to 4 scenes" in short and "AT LEAST 320" in short
+    long = episode_system("en-IN", 18, 2500)
+    assert "SHORT FORMAT" not in long and "{" not in long.replace("{}", "")

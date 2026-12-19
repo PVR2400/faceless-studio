@@ -65,7 +65,7 @@ export function factsVoiceMinutes(n: number, seconds: number): number {
 
 const LANGS = [
   ["te-IN", "తెలుగు Telugu-English", "Telugu sentences with everyday English words — like top Telugu facts channels"],
-  ["en-IN", "🇺🇸🇬🇧 English · US & UK", "For viewers in the USA and the UK: their topics, references, money and units"],
+  ["en-IN", "English · US & UK", "For viewers in the USA and the UK: their topics, references, money and units"],
 ] as const;
 
 const RECENT_IDEA = "This month's most amazing news in science, space, technology and world records";

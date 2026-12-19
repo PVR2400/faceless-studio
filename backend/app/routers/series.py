@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Channel, Job, Series, Video
 from ..queue import enqueue_job
-from ..services.series import (EPISODES_PER_WEEK, GENRES, MINUTES, dump_bible, episode_plan, find_char, lang_key,
+from ..services.series import (EPISODES_PER_WEEK, GENRES, MAX_MINUTES, MIN_MINUTES, MINUTES, dump_bible, episode_plan, find_char, lang_key,
                                load_bible, series_payload, voice_options)
 
 router = APIRouter(prefix="/series", tags=["series"])
@@ -48,7 +48,8 @@ def _video_row(v: Video, jobs: dict[int, Job]) -> dict:
 
 @router.get("/genres")
 async def genres():
-    return {"genres": GENRES, "minutes": list(MINUTES), "episodes_per_week": EPISODES_PER_WEEK}
+    return {"genres": GENRES, "minutes": list(MINUTES), "min_minutes": MIN_MINUTES, "max_minutes": MAX_MINUTES,
+            "episodes_per_week": EPISODES_PER_WEEK}
 
 
 @router.get("")
@@ -74,9 +75,12 @@ async def create_series(payload: dict, db: AsyncSession = Depends(get_db)):
     genres = [g for g in (payload.get("genres") or []) if g in GENRES][:3]
     if not genres:
         raise HTTPException(status_code=400, detail="Pick at least one genre")
-    minutes = int(payload.get("episode_minutes") or 18)
-    if minutes not in MINUTES:
-        minutes = 18
+    try:
+        minutes = int(payload.get("episode_minutes") or 18)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Episode length must be a number of minutes")
+    if not MIN_MINUTES <= minutes <= MAX_MINUTES:
+        raise HTTPException(status_code=400, detail=f"Episode length must be {MIN_MINUTES}–{MAX_MINUTES} minutes")
     s = Series(channel_id=ch.id, language=language, genres=",".join(genres),
                idea=str(payload.get("idea") or "").strip()[:2000], episode_minutes=minutes, status="planning",
                title="New series")

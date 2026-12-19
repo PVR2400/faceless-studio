@@ -36,7 +36,14 @@ EMOTIONS = ["calm", "happy", "laugh", "excited", "romantic", "teasing", "proud",
             "annoyed", "sad", "crying", "scared", "shocked", "nervous", "whisper", "evil", "serious"]
 NARRATOR = "narrator"
 EPISODES_PER_WEEK = 6
-MINUTES = (15, 18, 20)
+MINUTES = (2, 5, 15, 18, 20)  # presets in the UI
+MIN_MINUTES, MAX_MINUTES = 2, 30
+
+
+def scene_range(minutes: int) -> tuple[int, int]:
+    """How many scenes an episode of this length should have (2 min → 2–4, 15 → 9–14, 20 → 12–18)."""
+    lo = min(16, max(2, round(minutes * 0.6)))
+    return lo, max(lo + 2, min(18, round(minutes * 0.9)))
 
 _MOOD_OF = {
     "angry": "angry", "rude": "angry", "shout": "angry", "annoyed": "angry", "evil": "angry",

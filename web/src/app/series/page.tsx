@@ -137,7 +137,7 @@ export default function SeriesPage() {
                 {(
                   [
                     ["te-IN", "తెలుగు Telugu", "Telugu nativity: Telugu names, places, family drama, punch dialogues"],
-                    ["en-IN", "🇺🇸🇬🇧 English", "US/UK nativity: American and British characters, cities and culture"],
+                    ["en-IN", "English · US/UK", "US/UK nativity: American and British characters, cities and culture"],
                   ] as const
                 ).map(([v, label, title]) => (
                   <button
@@ -158,13 +158,31 @@ export default function SeriesPage() {
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
                 Episode length
               </label>
-              <div className="flex gap-1.5">
-                {[15, 18, 20].map((m) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[2, 5, 15, 18, 20].map((m) => (
                   <button key={m} type="button" onClick={() => setMinutes(m)} className={chip(minutes === m)}>
                     {m} min{m === 18 ? " ★" : ""}
                   </button>
                 ))}
+                <label className="flex items-center gap-1 text-sm text-slate-600" title="Any length from 2 to 30 minutes">
+                  <input
+                    type="number"
+                    min={2}
+                    max={30}
+                    value={minutes}
+                    onChange={(e) => setMinutes(Math.round(Number(e.target.value) || 0))}
+                    className="w-16 rounded-lg border border-gray-300 px-2 py-1 text-[16px]"
+                  />
+                  min
+                </label>
               </div>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                {minutes < 2 || minutes > 30
+                  ? "Pick 2–30 minutes."
+                  : minutes <= 5
+                    ? "Short drama: fewer scenes, pictures and voice — roughly a quarter of the cost of a 15-min episode. Great for testing."
+                    : "Longer episodes = more watch time per view; cost grows with length (~₹60–70 for 18 min)."}
+              </p>
             </div>
           </div>
           <div>
@@ -208,7 +226,7 @@ export default function SeriesPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={create}
-              disabled={busy || !channelId || !picked.length}
+              disabled={busy || !channelId || !picked.length || minutes < 2 || minutes > 30}
               className="rounded-xl bg-rose-600 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
             >
               {busy ? "Creating…" : "🎬 Create series"}
@@ -243,7 +261,7 @@ export default function SeriesPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 p-3 text-xs">
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold">
-                    {s.language === "en-IN" ? "🇺🇸🇬🇧 English" : "తెలుగు"}
+                    {s.language === "en-IN" ? "English" : "తెలుగు"}
                   </span>
                   {s.genres.map((g) => (
                     <span key={g} className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">

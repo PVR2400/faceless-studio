@@ -813,7 +813,7 @@ EPISODE_SYSTEM = """You write one episode of a {language} web series for YouTube
 
 Write it like a binge-worthy TV serial:
 - cold_open: the narrator's opening (2-4 sentences): for episode 1 set the scene and hook the viewer; later episodes give a fast, gripping "previously" recap.
-- scenes: 10 to 18 scenes. place = a short location name (reuse the KNOWN PLACES names exactly when the scene happens there, so the same background returns); place_prompt = English art prompt for that background (no people, no text).
+- scenes: {scenes_lo} to {scenes_hi} scenes.{short_note} place = a short location name (reuse the KNOWN PLACES names exactly when the scene happens there, so the same background returns); place_prompt = English art prompt for that background (no people, no text).
 - lines: dialogue-driven. char = the character id, or "narrator" only for short scene-setting/action lines (sparingly). Each line = 1-2 sentences, max ~25 words, in that character's own voice and slang.
 - emotion = one of: {emotions}. Write the emotion INTO the words so the voice can act it (exclamations, "Haha!", "Ayyo!", "Oh my God", stammering "I… I didn't…", pauses with "…"). Mix emotions within a scene; give the villain menace, the comic real jokes, the lovers chemistry.
 - Follow the episode plan, keep continuity with earlier episodes, and end on the plan's cliffhanger (do not add a "next episode" line — the app adds it).
@@ -831,12 +831,17 @@ def series_system(language: str, genres: list[str], minutes: int) -> str:
 
 
 def episode_system(language: str, minutes: int, words: int) -> str:
-    from app.services.series import EMOTIONS
+    from app.services.series import EMOTIONS, scene_range
+
+    lo, hi = scene_range(minutes)
+    short = (" SHORT FORMAT: cold_open is ONE sentence, start inside the conflict, one twist, a punchy ending —"
+             " every line must count." if minutes <= 5 else "")
 
     lk = "en" if (language or "").startswith("en") else "te"
     L = STORY_LANG[lk]
     return EPISODE_SYSTEM.format(language=L["language"], nativity=L["nativity"], speech=L["speech"],
-                                 emotions=", ".join(EMOTIONS), words=words, minutes=minutes)
+                                 emotions=", ".join(EMOTIONS), words=words, minutes=minutes,
+                                 scenes_lo=lo, scenes_hi=hi, short_note=short)
 
 
 def bible_digest(bible: dict) -> str:
