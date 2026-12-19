@@ -9,10 +9,79 @@
 
 import { cbseChapters, type ChapterGroup } from "./cbse";
 
+/** AP's new English books are the NCERT ones — reuse the CBSE lists, prefixed "AP ·". */
+function apBooks(className: string, subject: string): ChapterGroup[] {
+  return cbseChapters(className, subject).map((g) => ({ ...g, book: `AP · ${g.book ?? subject}` }));
+}
+
+// AP's new NCERT-based Science books (one book covers physics, chemistry and
+// biology, so it is offered under both Physical Science and Biology).
+// Telugu names are translations — check against the Telugu-medium books.
+const AP_SCIENCE_10: ChapterGroup = {
+  book: "AP · Science (new, NCERT-based)",
+  numbered: true,
+  chapters: [
+    "Chemical Reactions and Equations · రసాయన చర్యలు మరియు సమీకరణాలు",
+    "Acids, Bases and Salts · ఆమ్లాలు, క్షారాలు మరియు లవణాలు",
+    "Metals and Non-metals · లోహాలు మరియు అలోహాలు",
+    "Carbon and its Compounds · కార్బన్ మరియు దాని సమ్మేళనాలు",
+    "Life Processes · జీవ ప్రక్రియలు",
+    "Control and Coordination · నియంత్రణ మరియు సమన్వయం",
+    "How do Organisms Reproduce? · జీవులు ఎలా ప్రత్యుత్పత్తి జరుపుతాయి?",
+    "Heredity · అనువంశికత",
+    "Light – Reflection and Refraction · కాంతి – పరావర్తనం మరియు వక్రీభవనం",
+    "The Human Eye and the Colourful World · మానవ నేత్రం మరియు రంగుల ప్రపంచం",
+    "Electricity · విద్యుత్",
+    "Magnetic Effects of Electric Current · విద్యుత్ ప్రవాహం యొక్క అయస్కాంత ఫలితాలు",
+    "Our Environment · మన పర్యావరణం",
+  ],
+};
+
+const AP_SCIENCE_9: ChapterGroup = {
+  book: "AP · Science (new, NCERT-based)",
+  numbered: true,
+  chapters: [
+    "Matter in Our Surroundings · మన చుట్టూ ఉన్న పదార్థం",
+    "Is Matter Around Us Pure? · మన చుట్టూ ఉన్న పదార్థం స్వచ్ఛమైనదేనా?",
+    "Atoms and Molecules · పరమాణువులు మరియు అణువులు",
+    "Structure of the Atom · పరమాణు నిర్మాణం",
+    "The Fundamental Unit of Life · జీవం యొక్క ప్రాథమిక ప్రమాణం",
+    "Tissues · కణజాలాలు",
+    "Motion · చలనం",
+    "Force and Laws of Motion · బలం మరియు గమన నియమాలు",
+    "Gravitation · గురుత్వాకర్షణ",
+    "Work and Energy · పని మరియు శక్తి",
+    "Sound · ధ్వని",
+    "Improvement in Food Resources · ఆహార వనరుల అభివృద్ధి",
+  ],
+};
+
 const A: Record<string, Record<string, ChapterGroup[]>> = {
   "Class 10": {
     Mathematics: [
       {
+        book: "AP · Mathematics (new, NCERT-based)",
+        numbered: true,
+        chapters: [
+          "Real Numbers · వాస్తవ సంఖ్యలు",
+          "Polynomials · బహుపదులు",
+          "Pair of Linear Equations in Two Variables · రెండు చరరాశులలో రేఖీయ సమీకరణాల జత",
+          "Quadratic Equations · వర్గ సమీకరణాలు",
+          "Arithmetic Progressions · అంకశ్రేఢులు",
+          "Triangles · త్రిభుజాలు",
+          "Coordinate Geometry · నిరూపక జ్యామితి",
+          "Introduction to Trigonometry · త్రికోణమితికి పరిచయం",
+          "Some Applications of Trigonometry · త్రికోణమితి యొక్క కొన్ని అనువర్తనాలు",
+          "Circles · వృత్తాలు",
+          "Areas Related to Circles · వృత్తాలకు సంబంధించిన వైశాల్యాలు",
+          "Surface Areas and Volumes · ఉపరితల వైశాల్యాలు మరియు ఘనపరిమాణాలు",
+          "Statistics · సాంఖ్యక శాస్త్రం",
+          "Probability · సంభావ్యత",
+        ],
+      },
+      {
+        book: "TS · Mathematics",
+        numbered: true,
         chapters: [
           "Real Numbers · వాస్తవ సంఖ్యలు",
           "Sets · సమితులు",
@@ -20,81 +89,129 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
           "Pair of Linear Equations in Two Variables · రెండు చరరాశులలో రేఖీయ సమీకరణాల జత",
           "Quadratic Equations · వర్గ సమీకరణాలు",
           "Progressions · శ్రేఢులు",
-          "Coordinate Geometry · నిరూపక జ్యామితి",
+          "Coordinate Geometry · నిరూపక రేఖాగణితం",
           "Similar Triangles · సరూప త్రిభుజాలు",
-          "Tangents and Secants to a Circle · వృత్తానికి స్పర్శరేఖలు మరియు ఛేదనరేఖలు",
+          "Tangents and Secants to a Circle · వృత్తాలకు స్పర్శరేఖలు మరియు ఛేదనరేఖలు",
           "Mensuration · క్షేత్రమితి",
           "Trigonometry · త్రికోణమితి",
           "Applications of Trigonometry · త్రికోణమితి అనువర్తనాలు",
           "Probability · సంభావ్యత",
-          "Statistics · సాంఖ్యక శాస్త్రం",
+          "Statistics · సాంఖ్యకశాస్త్రం",
         ],
       },
     ],
     "Physical Science": [
+      AP_SCIENCE_10,
       {
+        book: "TS · Physical Science",
+        numbered: true,
         chapters: [
-          "Reflection of Light at Curved Surfaces",
-          "Chemical Equations",
-          "Acids, Bases and Salts",
-          "Refraction of Light at Curved Surfaces",
-          "Human Eye and Colourful World",
-          "Structure of Atom",
-          "Classification of Elements – The Periodic Table",
-          "Chemical Bonding",
-          "Electric Current",
-          "Electromagnetism",
-          "Principles of Metallurgy",
-          "Carbon and its Compounds",
+          "Reflection of Light at Curved Surfaces · వక్రతలాల వద్ద కాంతి పరావర్తనం",
+          "Chemical Equations · రసాయన సమీకరణాలు",
+          "Acids, Bases and Salts · ఆమ్లాలు, క్షారాలు మరియు లవణాలు",
+          "Refraction of Light at Curved Surfaces · వక్రతలాల వద్ద కాంతి వక్రీభవనం",
+          "Human Eye and Colourful World · మానవుని కన్ను – రంగుల ప్రపంచం",
+          "Structure of Atom · పరమాణు నిర్మాణం",
+          "Classification of Elements – The Periodic Table · మూలకాల వర్గీకరణ – ఆవర్తన పట్టిక",
+          "Chemical Bonding · రసాయన బంధం",
+          "Electric Current · విద్యుత్ ప్రవాహం",
+          "Electromagnetism · విద్యుదయస్కాంతత్వం",
+          "Principles of Metallurgy · లోహ సంగ్రహణ శాస్త్ర సూత్రాలు",
+          "Carbon and its Compounds · కార్బన్ మరియు దాని సమ్మేళనాలు",
         ],
       },
     ],
     Biology: [
+      AP_SCIENCE_10,
       {
+        book: "TS · Biology",
+        numbered: true,
         chapters: [
-          "Nutrition · పోషణ",
-          "Respiration · శ్వాసక్రియ",
-          "Transportation · ప్రసరణ",
-          "Excretion · విసర్జన",
-          "Coordination · నియంత్రణ మరియు సమన్వయం",
-          "Reproduction · ప్రత్యుత్పత్తి",
+          "Nutrition – Food Supplying System · పోషణ – ఆహార సరఫరా వ్యవస్థ",
+          "Respiration – The Energy Releasing System · శ్వాసక్రియ – శక్తి ఉత్పాదక వ్యవస్థ",
+          "Transportation – The Circulatory System · ప్రసరణ – పదార్థ రవాణా వ్యవస్థ",
+          "Excretion – The Wastage Disposing System · విసర్జన – వ్యర్థాల తొలగింపు వ్యవస్థ",
+          "Coordination – The Linking System · నియంత్రణ – సమన్వయ వ్యవస్థ",
+          "Reproduction – The Generating System · ప్రత్యుత్పత్తి – పునరుత్పాదక వ్యవస్థ",
           "Coordination in Life Processes · జీవక్రియలలో సమన్వయం",
-          "Heredity · అనువంశికత",
-          "Our Environment · మన పర్యావరణం",
+          "Heredity · అనువంశికత – తరతరాలలో వైవిధ్యాలు",
+          "Our Environment · మన పర్యావరణం – మన బాధ్యత",
           "Natural Resources · సహజ వనరులు",
         ],
       },
     ],
     "Social Studies": [
       {
-        book: "Part I — Resources, Development and Equity",
+        book: "AP · History – India and the Contemporary World II",
         chapters: [
-          "India: Relief Features",
-          "Ideas of Development",
-          "Production and Employment",
-          "Climate of India",
-          "Indian Rivers and Water Resources",
-          "The Population",
-          "Settlements – Migrations",
-          "Rampur: A Village Economy",
-          "Globalisation",
-          "Food Security",
-          "Sustainable Development with Equity",
+          "The Rise of Nationalism in Europe · ఐరోపాలో జాతీయవాదం-పురోగతి",
+          "Nationalism in India · భారతదేశంలో జాతీయవాదం",
+          "The Making of a Global World · విశ్వవ్యాప్త ప్రపంచం రూపుదిద్దుకోవడం",
+          "The Age of Industrialisation · పారిశ్రామిక యుగం",
+          "Print Culture and the Modern World · ముద్రణా సంస్కృతి – ఆధునిక ప్రపంచం",
         ],
       },
       {
-        book: "Part II — Contemporary World and India",
+        book: "AP · Geography – Contemporary India II",
         chapters: [
-          "The World Between the World Wars 1900–1950",
-          "National Liberation Movements in the Colonies",
-          "National Movement in India – Partition and Independence",
-          "The Making of Independent India's Constitution",
-          "Election Process in India",
-          "Independent India (The First 30 Years)",
-          "Emerging Political Trends 1977–2000",
-          "Post-War World and India",
-          "Social Movements in Our Times",
-          "The Movement for the Formation of Telangana",
+          "Resources and Development · వనరులు మరియు అభివృద్ధి",
+          "Forest and Wildlife Resources · అటవీ మరియు వన్యప్రాణుల వనరులు",
+          "Water Resources · జలవనరులు",
+          "Agriculture · వ్యవసాయం",
+          "Minerals and Energy Resources · ఖనిజాలు మరియు శక్తివనరులు",
+          "Manufacturing Industries · ఉత్పాదక పరిశ్రమలు",
+          "Lifelines of National Economy · జాతీయ ఆర్థిక వ్యవస్థ జీవనాడులు",
+        ],
+      },
+      {
+        book: "AP · Political Science – Democratic Politics II",
+        chapters: [
+          "Power Sharing · అధికార విభజన",
+          "Federalism · సమాఖ్యవాదం",
+          "Gender, Religion and Caste · లింగం, మతం మరియు కులం",
+          "Political Parties · రాజకీయ పార్టీలు",
+          "Outcomes of Democracy · ప్రజాస్వామ్య ఫలితాలు",
+        ],
+      },
+      {
+        book: "AP · Economics – Understanding Economic Development",
+        chapters: [
+          "Development · అభివృద్ధి",
+          "Sectors of the Indian Economy · భారతదేశ ఆర్థిక వ్యవస్థ రంగాలు",
+          "Money and Credit · ద్రవ్యం మరియు పరపతి",
+          "Globalisation and the Indian Economy · ప్రపంచీకరణ మరియు భారతదేశ ఆర్థిక వ్యవస్థ",
+          "Consumer Rights · వినియోగదారుని హక్కులు",
+        ],
+      },
+      {
+        book: "TS · Part I — Resources, Development and Equity",
+        chapters: [
+          "India: Relief Features · భారతదేశం: భౌగోళిక స్వరూపాలు",
+          "Ideas of Development · అభివృద్ధి భావనలు",
+          "Production and Employment · ఉత్పత్తి, ఉపాధి",
+          "Climate of India · భారతదేశ శీతోష్ణస్థితి",
+          "Indian Rivers and Water Resources · భారతదేశ నదులు, నీటి వనరులు",
+          "The Population · జనాభా",
+          "Settlements – Migrations · నివాస ప్రాంతాలు – వలసలు",
+          "Rampur: A Village Economy · రాంపురం: గ్రామ ఆర్థిక వ్యవస్థ",
+          "Globalisation · ప్రపంచీకరణ",
+          "Food Security · ఆహార భద్రత",
+          "Sustainable Development with Equity · సమానత – సుస్థిర అభివృద్ధి",
+        ],
+      },
+      {
+        book: "TS · Part II — Contemporary World and India",
+        chapters: [
+          "The World Between the World Wars 1900–1950 · ప్రపంచ యుద్ధాల మధ్య ప్రపంచం 1900–1950",
+          "National Liberation Movements in the Colonies · వలస పాలిత ప్రాంతాలలో జాతి విముక్తి ఉద్యమాలు",
+          "National Movement in India – Partition and Independence · భారతదేశ జాతీయోద్యమం – దేశ విభజన, స్వాతంత్ర్యం",
+          "The Making of Independent India's Constitution · స్వతంత్ర భారత రాజ్యాంగ నిర్మాణం",
+          "Election Process in India · భారతదేశంలో ఎన్నికల ప్రక్రియ",
+          "Independent India (The First 30 Years) · స్వతంత్ర భారతదేశం (మొదటి ముప్ఫై సంవత్సరాలు)",
+          "Emerging Political Trends 1977–2000 · రాజకీయ ధోరణుల ఆవిర్భావం 1977–2000",
+          "Post-War World and India · యుద్ధానంతర ప్రపంచం, భారతదేశం",
+          "Social Movements in Our Times · సమకాలీన సామాజిక ఉద్యమాలు",
+          "The Movement for the Formation of Telangana · తెలంగాణ రాష్ట్ర ఏర్పాటు ఉద్యమం",
         ],
       },
     ],
@@ -140,8 +257,12 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
       },
     ],
     Hindi: [
+      // AP's new Hindi (second language) = NCERT Course B: Sparsh 2 + Sanchayan 2.
+      ...apBooks("Class 10", "Hindi")
+        .filter((g) => g.book?.includes("Course B"))
+        .map((g) => ({ ...g, book: g.book!.replace("Course B · ", "") })),
       {
-        book: "हिंदी (Second Language)",
+        book: "TS · हिंदी (Second Language)",
         chapters: [
           "बरसते बादल",
           "ईदगाह",
@@ -158,7 +279,9 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
       },
     ],
     English: [
+      ...apBooks("Class 10", "English"),
       {
+        book: "TS · English (units)",
         chapters: [
           "Unit 1: Personality Development",
           "Unit 2: Wit and Humour",
@@ -214,9 +337,24 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
         ],
       },
     ],
-    "Physical Science": [
+    English: [
+      ...apBooks("Class 9", "English"),
       {
-        book: "AP · Physical Science",
+        book: "TS · English (units)",
+        chapters: [
+          "Unit 1: Humour",
+          "Unit 2: Games and Sports",
+          "Unit 3: School Life",
+          "Unit 4: Environment",
+          "Unit 5: Disasters",
+          "Unit 6: Freedom",
+        ],
+      },
+    ],
+    "Physical Science": [
+      AP_SCIENCE_9,
+      {
+        book: "AP · Physical Science (old syllabus)",
         chapters: [
           "Motion · చలనం",
           "Laws of Motion · గమన నియమాలు",
@@ -251,8 +389,9 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
       },
     ],
     Biology: [
+      AP_SCIENCE_9,
       {
-        book: "AP / TS · Biology",
+        book: "TS · Biology (also AP old syllabus)",
         chapters: [
           "Cell – its Structure and Functions · కణ నిర్మాణం – విధులు",
           "Plant Tissues · వృక్ష కణజాలం",
