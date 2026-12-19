@@ -1,4 +1,6 @@
 """Configuration for Faceless Studio via environment variables."""
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
@@ -60,7 +62,13 @@ class Settings(BaseSettings):
     )
     WEB_BASE_URL: str = Field(default="https://faceless-studio-production-b9ccba81.up.railway.app")
 
-    model_config = {"env_file": ".env"}
+    # Repo-root .env (shared with docker-compose, where `elevenlabs onboard` writes the key),
+    # then a .env in the working directory. Real environment variables (Railway) win over both.
+    # extra=ignore: the root file also holds compose-only keys that aren't settings.
+    model_config = {
+        "env_file": (str(Path(__file__).resolve().parents[2] / ".env"), ".env"),
+        "extra": "ignore",
+    }
 
 
 settings = Settings()

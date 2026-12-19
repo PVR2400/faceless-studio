@@ -27,6 +27,7 @@ dependencies = [
     "sympy>=1.12",
     "reportlab>=4.0",
     "pillow>=10.0",
+    "elevenlabs>=2.0",
 ]
 
 [project.optional-dependencies]
