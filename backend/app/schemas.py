@@ -59,6 +59,7 @@ class VideoCreate(BaseModel):
     facts_count: Optional[int] = None  # facts only: number of facts (5–15, default 7)
     fact_seconds: Optional[int] = None  # facts only: seconds per fact (45–240, default 105)
     recent: Optional[bool] = None  # facts only: recent real events, researched with web search
+    quiz: Optional[bool] = None  # facts only: 2-3 "guess first" quiz moments (default on)
 
 
 class ManualVideoCreate(BaseModel):

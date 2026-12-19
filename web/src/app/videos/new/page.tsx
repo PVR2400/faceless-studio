@@ -218,6 +218,7 @@ export default function NewVideoPage() {
   const [fCount, setFCount] = useState(7);
   const [fSeconds, setFSeconds] = useState(DEFAULT_FACT_SECONDS);
   const [fRecent, setFRecent] = useState(false);
+  const [fQuiz, setFQuiz] = useState(true);
   const [fLang, setFLang] = useState<"te-IN" | "en-IN">("te-IN");
   const [hostClips, setHostClips] = useState<HostClip[]>([]);
   // Lesson fields (board-slide educational video)
@@ -310,6 +311,7 @@ export default function NewVideoPage() {
         if (typeof f.count === "number") setFCount(f.count);
         if (typeof f.seconds === "number") setFSeconds(f.seconds);
         if (typeof f.recent === "boolean") setFRecent(f.recent);
+        if (typeof f.quiz === "boolean") setFQuiz(f.quiz);
         if (["pictures", "colour", "whiteboard", "board"].includes(f.theme)) setFTheme(f.theme);
         const l = d.lesson || {};
         if (l.lang === "te-IN" || l.lang === "en-IN") setLLang(l.lang);
@@ -334,7 +336,7 @@ export default function NewVideoPage() {
     setSettingsMsg(null);
     const defaults = {
       mode,
-      facts: { lang: fLang, count: fCount, seconds: fSeconds, recent: fRecent, theme: fTheme },
+      facts: { lang: fLang, count: fCount, seconds: fSeconds, recent: fRecent, quiz: fQuiz, theme: fTheme },
       lesson: { lang: lLang, syllabus: lSyllabus, class: lClass, subject: lSubject, minutes: lMinutes, teacher: lTeacher },
       voice: { theme: lTheme, voice: lVoice, pace: lPace },
       auto_minutes: targetMinutes,
@@ -476,6 +478,7 @@ export default function NewVideoPage() {
             facts_count: fCount,
             fact_seconds: fSeconds,
             recent: fRecent,
+            quiz: fQuiz,
             language: fLang,
             voice_model: voice?.model ?? null,
             voice_id: voice?.id ?? null,
@@ -669,6 +672,8 @@ export default function NewVideoPage() {
                   setSeconds={setFSeconds}
                   recent={fRecent}
                   setRecent={setFRecent}
+                  quiz={fQuiz}
+                  setQuiz={setFQuiz}
                   words={lessonWords(factsVoiceMinutes, fLang, lVoice ? lPace : 1)}
                   clipSeconds={factsClipSeconds}
                   clips={hostClips}

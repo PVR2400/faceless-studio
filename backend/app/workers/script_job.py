@@ -272,12 +272,13 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
             from app.services.claude_client import research_recent_facts
 
             await _log(session, job, "Recent events mode: searching the web for this month's events…")
-            research = await research_recent_facts(video.topic, n_facts)
+            research = await research_recent_facts(video.topic, n_facts, language)
             await _log(session, job, f"Found {research.count('EVENT')} recent events with sources")
         result = await generate_facts(
             topic=video.topic, n_facts=n_facts, target_words=video.target_words or 1500, language=language,
             fact_seconds=fact_seconds, covered=covered, part=part, research=research,
             full_screen=meta.get("theme") == "pictures",
+            quiz=meta.get("quiz") is not False,
         )
     else:
         await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
@@ -310,6 +311,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "series": meta.get("series"),
         "part": meta.get("part"),
         "recent": meta.get("recent"),
+        "quiz": meta.get("quiz") if facts else None,
         "title": result.lesson_title or result.title,
         "subject": subject if facts else (result.subject or subject),
         "class_name": class_name if facts else (result.class_name or class_name),

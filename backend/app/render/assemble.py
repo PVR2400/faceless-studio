@@ -430,6 +430,38 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
     return out, dur
 
 
+def apply_quiz(proj: Path, fx: dict, scene_file: Path, dur: float, idx: int, tmp: Path, crf: int) -> Path:
+    """Facts quiz: question card over the whole scene with a 3-2-1 countdown in
+    its silent end, or (reveal) the answer card over the first seconds."""
+    from app.services.quiz import REVEAL_SECONDS, quiz_windows
+
+    card = proj / fx["card"]
+    if not card.exists():
+        return scene_file
+    out = tmp / f"scene_{idx:03d}_quiz.mp4"
+    inputs = ["-i", str(scene_file), "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(card)]
+    if fx.get("reveal"):
+        fc = [f"[0:v][1:v]overlay=0:0:enable='lt(t,{min(dur, REVEAL_SECONDS):.3f})'[vout]"]
+    else:
+        fc = ["[0:v][1:v]overlay=0:0[q0]"]
+        last = "q0"
+        digits = [proj / p for p in fx.get("digits") or []]
+        wins = quiz_windows(dur, float(fx.get("count") or 3.0), TAIL)
+        n_in = 2
+        for k, (dp, (a, b)) in enumerate(zip(digits, wins)):
+            if not dp.exists():
+                continue
+            inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(dp)]
+            fc.append(f"[{last}][{n_in}:v]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})'[q{k + 1}]")
+            last = f"q{k + 1}"
+            n_in += 1
+        fc.append(f"[{last}]null[vout]")
+    run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "0:a:0",
+         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS), "-pix_fmt", "yuv420p",
+         "-c:a", "copy", "-t", f"{dur:.3f}", str(out)])
+    return out
+
+
 def concat(scene_files: list, tmp: Path) -> Path:
     listfile = tmp / "list.txt"
     listfile.write_text("".join(f"file '{p.as_posix()}'\n" for p in scene_files), encoding="utf-8")
@@ -974,6 +1006,8 @@ def assemble(
             print(f"  scene {i+1}/{len(scenes_data)} reused from cache ({d:.1f}s)", flush=True)
         else:
             f, d = render_scene(proj, sc, i, tmp, crf, crop_bottom_pct)
+            if sc.get("quiz_fx"):
+                f = apply_quiz(proj, sc["quiz_fx"], f, d, i, tmp, crf)
             print(f"  scene {i+1}/{len(scenes_data)} done ({d:.1f}s)", flush=True)
             if on_scene_rendered is not None:
                 try:

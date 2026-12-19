@@ -16,8 +16,29 @@ const chip = (active: boolean) =>
     active ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-gray-300 bg-white hover:border-indigo-300"
   }`;
 
-/** Student-friendly topics that do well as countdown facts videos (🔥 = most searched). */
-export const FACT_IDEAS: { label: string; text: string; hot?: boolean }[] = [
+type IdeaChip = { label: string; text: string; hot?: boolean };
+
+/** English facts are for viewers in the USA and the UK: topics they search and watch most (🔥 = most searched). */
+export const FACT_IDEAS_EN: IdeaChip[] = [
+  { label: "Human body", text: "Human body facts that sound fake but are true", hot: true },
+  { label: "US history", text: "American history facts they never taught you in school", hot: true },
+  { label: "British history", text: "British history facts that sound made up", hot: true },
+  { label: "Titanic", text: "Titanic facts most people don't know", hot: true },
+  { label: "Space & NASA", text: "Space facts NASA confirmed that sound impossible", hot: true },
+  { label: "Presidents", text: "The strangest facts about US presidents" },
+  { label: "Royal family", text: "Royal family facts most people don't know" },
+  { label: "Psychology", text: "Psychology facts about why people do what they do", hot: true },
+  { label: "Strange laws", text: "Weird laws in the USA and the UK that still exist" },
+  { label: "World War II", text: "World War II facts that sound unbelievable" },
+  { label: "Fast food", text: "Fast food facts the big chains don't advertise" },
+  { label: "Animal superpowers", text: "Animals with real-life superpowers" },
+  { label: "Ocean", text: "Deep ocean facts and mysteries" },
+  { label: "Inventions", text: "Famous inventions that happened by accident" },
+  { label: "Money", text: "Money facts about the dollar and the pound you never knew" },
+];
+
+/** Telugu-English facts: topics that do well with Telugu viewers (🔥 = most searched). */
+export const FACT_IDEAS: IdeaChip[] = [
   { label: "Human body", text: "Human body facts that sound fake but are true", hot: true },
   { label: "Space", text: "Space facts that will blow your mind", hot: true },
   { label: "Animal superpowers", text: "Animals with real-life superpowers", hot: true },
@@ -44,7 +65,7 @@ export function factsVoiceMinutes(n: number, seconds: number): number {
 
 const LANGS = [
   ["te-IN", "తెలుగు Telugu-English", "Telugu sentences with everyday English words — like top Telugu facts channels"],
-  ["en-IN", "🇬🇧 English", "Simple spoken English for Indian viewers"],
+  ["en-IN", "🇺🇸🇬🇧 English · US & UK", "For viewers in the USA and the UK: their topics, references, money and units"],
 ] as const;
 
 const RECENT_IDEA = "This month's most amazing news in science, space, technology and world records";
@@ -71,12 +92,15 @@ export default function FactsFields(props: {
   setSeconds: (s: number) => void;
   recent: boolean;
   setRecent: (r: boolean) => void;
+  quiz: boolean;
+  setQuiz: (q: boolean) => void;
   words: number;
   clipSeconds: number;
   clips: HostClip[];
   channelId: string;
 }) {
   const { topic, setTopic, lang, setLang, count, setCount, seconds, setSeconds, recent, setRecent } = props;
+  const { quiz, setQuiz } = props;
   const { words, clipSeconds, clips, channelId } = props;
   const short = lang === "en-IN" ? "en" : "te";
   const [series, setSeries] = useState<Series[]>([]);
@@ -171,6 +195,13 @@ export default function FactsFields(props: {
             </button>
           ))}
         </div>
+        {lang === "en-IN" && (
+          <p className="mt-1 text-xs text-amber-700">
+            Topics, examples, money and units are written for US &amp; UK viewers. Note: the narrator voices are
+            Indian-English (Sarvam) — for US/UK viewers a US or UK accent will keep more of them watching; that comes with
+            the Azure voices.
+          </p>
+        )}
       </div>
       <div>
         <label className={lbl}>Facts topic</label>
@@ -191,7 +222,7 @@ export default function FactsFields(props: {
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-semibold text-slate-500">Ideas:</span>
-          {FACT_IDEAS.map((i) => ideaChip(i.label, i.text, i.hot))}
+          {(lang === "en-IN" ? FACT_IDEAS_EN : FACT_IDEAS).map((i) => ideaChip(i.label, i.text, i.hot))}
           <button
             type="button"
             onClick={() => {
@@ -227,6 +258,14 @@ export default function FactsFields(props: {
           <b>📰 Recent real events</b> — Claude searches the web for things that happened in the last few weeks
           (discoveries, space, tech, records) and lists the sources in the description. Crime, accidents, politics and
           rumours are skipped. Adds about ₹5–10 per video for the searches.
+        </span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={quiz} onChange={(e) => setQuiz(e.target.checked)} />
+        <span>
+          <b>🧠 Quiz moments</b> — on 2–3 facts the narrator asks “Guess first: A, B or C?”, a quiz card with a 3-2-1
+          countdown appears, then the answer lights up green. Viewers who guess stay to see if they were right, and many
+          comment their answer — both help the video get recommended. Free.
         </span>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">

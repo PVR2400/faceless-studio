@@ -202,6 +202,15 @@ DEFAULT_PAUSE = "normal"
 
 def scene_pause(lesson: dict, spec: dict, level: str | None = None) -> float:
     """Seconds of silence after a lesson scene ({slide, reveal})."""
+    try:
+        _items = lesson["slides"][int(spec.get("slide", 0))].get("items") or []
+        _rv = int(spec.get("reveal", 0))
+        if 0 < _rv <= len(_items) and isinstance(_items[_rv - 1].get("quiz"), dict):
+            from app.services.quiz import QUIZ_SECONDS
+
+            return QUIZ_SECONDS  # facts quiz: the silent 3-2-1 countdown (any pause level)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        pass
     mult = PAUSE_LEVELS.get(level or lesson.get("pause") or DEFAULT_PAUSE, 1.0)
     if not mult:
         return 0.0
@@ -350,6 +359,12 @@ def normalize_lesson(raw) -> dict:
                 item["picture"] = _clean(it["picture"])[:300]
                 if isinstance(it.get("picture_url"), str) and it["picture_url"]:
                     item["picture_url"] = it["picture_url"]
+            if it.get("quiz"):
+                from app.services.quiz import parse_quiz
+
+                _q = parse_quiz(it["quiz"])
+                if _q:
+                    item["quiz"] = _q  # facts "guess first" moment (services/quiz.py)
             items.append(item)
         slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
@@ -385,6 +400,8 @@ def normalize_lesson(raw) -> dict:
         extra["part"] = data["part"]
     if data.get("recent") is True:
         extra["recent"] = True
+    if isinstance(data.get("quiz"), bool):
+        extra["quiz"] = data["quiz"]
     if isinstance(data.get("shorts"), list):
         extra["shorts"] = [s for s in data["shorts"] if isinstance(s, dict)][:20]  # fact Shorts (fact_shorts.py)
     return {

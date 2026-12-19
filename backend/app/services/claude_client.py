@@ -328,6 +328,7 @@ class LessonItemSpec(BaseModel):
     anim: str = ""  # optional built-in animation "name: arg | arg" (services/lesson_anim.LIBRARY)
     picture: str = ""  # optional real-life example to illustrate as a 2D cartoon picture
     speaker: str = "teacher"  # "teacher" | "student" (a classmate's line, shown in a speech bubble)
+    quiz: str = ""  # facts only: "question | option A | option B | option C | right letter" ("" for none)
 
 
 class LessonSlideSpec(BaseModel):
@@ -412,7 +413,16 @@ _VISUAL_RULES = (
 FACTS_LANG = {
     "en": {
         "language": "English",
-        "lang_rules": "Simple, lively spoken English for Indian viewers (teens and adults): short sentences, everyday words.",
+        "audience": "top US and UK facts channels",
+        "lang_rules": (
+            "Natural, lively spoken English for viewers in the USA and the UK (teens and adults): short sentences, "
+            "everyday words, no Indian-English phrasing. Pick facts, examples and comparisons THEY relate to — "
+            "American and British history, places, presidents and royals, sports (NFL, NBA, Premier League), money "
+            "in dollars and pounds, famous brands, films and pop culture — plus universal science, space and "
+            "nature. Measurements the way they picture them: miles, feet, pounds and Fahrenheit, often with the "
+            "metric value too (\"about three hundred feet — nearly a hundred metres\"). Briefly explain anything "
+            "from elsewhere in the world."
+        ),
         "number_rule": 'Write ALL numbers as spoken English words, never digits (e.g. "two hundred and six bones").',
         "title_rule": 'English, curiosity-driven, with the number and one emoji, under 70 characters, e.g. "7 Human Body Facts That Sound Fake 😱 | Amazing Facts".',
         "hook_example": '"Your body has a bone that is NOT connected to any other bone. Which one? Stay till number one…"',
@@ -421,6 +431,7 @@ FACTS_LANG = {
     },
     "te": {
         "language": "Telugu-English mix",
+        "audience": "top Indian (Telugu) facts channels",
         "lang_rules": (
             "Telugu-English mix exactly as popular Telugu YouTubers speak: Telugu sentences written in Telugu script, "
             "with the common English words people really use (body, brain, scientists, record, speed, planet, "
@@ -442,7 +453,7 @@ FACTS_LANG = {
     },
 }
 
-FACTS_SYSTEM = """You write a "{n_facts} amazing facts" YouTube video in the style of top Indian facts channels. The channel host (one narrator, speaking straight to the viewer) tells each fact as a short STORY; the screen shows the fact's key words, pictures and animations, each appearing exactly when its line starts being spoken.
+FACTS_SYSTEM = """You write a "{n_facts} amazing facts" YouTube video in the style of {audience}. The channel host (one narrator, speaking straight to the viewer) tells each fact as a short STORY; the screen shows the fact's key words, pictures and animations, each appearing exactly when its line starts being spoken.
 
 Language ({language}): {lang_rules}
 
@@ -495,10 +506,24 @@ def facts_system(language: str, n_facts: int, target_words: int, fact_seconds: i
     )
 
 
+QUIZ_RULE = (
+    "QUIZ MOMENTS: on {n_quiz} of the facts (spread out — one early, one in the middle, one near the end; never #1), "
+    "make the HOOK item a quiz. Set its quiz field to \"question | option A | option B | option C | right letter\" "
+    "(e.g. \"How many hearts does an octopus have? | One | Three | Five | B\"): 3 short, believable options (max 4 "
+    "words each), exactly one right. Its say = ask the question and read the three options aloud (\"…is it A, …, "
+    "B, …, or C, …?\"), then \"Guess now — comment your answer!\" — the screen then runs a silent 3-2-1 countdown. "
+    "Its show = the question in max 8 words. Do not give a picture to the quiz item (it would give the answer away). "
+    "The NEXT item must open by revealing the answer clearly (\"The answer is B — three hearts!\"). Every other "
+    "item: quiz = \"\"."
+)
+
+
 def facts_request(topic: str, n_facts: int, covered: list[str] | None = None, part: int | None = None,
-                  research: str = "", full_screen: bool = False) -> str:
+                  research: str = "", full_screen: bool = False, quiz: bool = False) -> str:
     """The user message for a facts video: topic, series Part, facts to avoid, research."""
     parts = [f"Facts video topic: {topic}", f"Number of facts: {n_facts}"]
+    if quiz:
+        parts.append(QUIZ_RULE.format(n_quiz=2 if n_facts <= 6 else 3))
     if full_screen:
         parts.append("FULL-SCREEN PICTURE STYLE: each picture fills the whole screen behind the words (like a "
                      "documentary shot), so give a picture on 3-4 items of EVERY fact (each picture = a new shot: "
@@ -530,6 +555,7 @@ async def generate_facts(
     part: int | None = None,
     research: str = "",
     full_screen: bool = False,
+    quiz: bool = False,
 ) -> "LessonResult":
     """Call Claude to write a countdown facts video (lesson-shaped slides):
     English, or Telugu-English mix for te-IN."""
@@ -538,7 +564,7 @@ async def generate_facts(
         model=settings.CLAUDE_MODEL,
         max_tokens=64000,
         system=facts_system(language, n_facts, target_words, fact_seconds),
-        messages=[{"role": "user", "content": facts_request(topic, n_facts, covered, part, research, full_screen)}],
+        messages=[{"role": "user", "content": facts_request(topic, n_facts, covered, part, research, full_screen, quiz)}],
         output_format=LessonResult,
     ) as stream:
         response = await stream.get_final_message()
@@ -551,7 +577,7 @@ async def generate_facts(
 
 
 RECENT_SYSTEM = """You research RECENT real events for a family-friendly "amazing facts" YouTube video. Today is {today}.
-Use web search to find {n} surprising, positive or awe-inspiring events from the last 30-45 days that match the topic: science discoveries, space missions, new technology, world records, nature and animal discoveries, health research, sports achievements, engineering marvels, inventions. Prefer events Indian viewers care about, plus big world news.
+Use web search to find {n} surprising, positive or awe-inspiring events from the last 30-45 days that match the topic: science discoveries, space missions, new technology, world records, nature and animal discoveries, health research, sports achievements, engineering marvels, inventions. {audience_pref}
 Strictly avoid: crimes, accidents or disasters with victims, terrorism, war, elections and politics, religion, celebrity gossip, rumours, and anything about private people. Only events reported by reliable sources (major news outlets, space agencies, journals, official sites); confirm each with at least one source.
 Output plain text, no preamble — for each event:
 EVENT n: <one-line headline>
@@ -560,7 +586,14 @@ FACTS: <3-5 sentences with the exact key numbers, names and why it is surprising
 SOURCE: <url>"""
 
 
-async def research_recent_facts(topic: str, n_facts: int) -> str:
+RECENT_AUDIENCE = {
+    "en": "Prefer events viewers in the USA and the UK care about (NASA and UK space news, US/UK science, big tech "
+          "companies, US and British sports records, discoveries in America and Britain), plus big world news.",
+    "te": "Prefer events Indian viewers care about, plus big world news.",
+}
+
+
+async def research_recent_facts(topic: str, n_facts: int, language: str = "te-IN") -> str:
     """Web-search recent events for a 'recent & trending' facts video.
     Returns a plain-text research brief (events with dates, facts, source links)."""
     from datetime import date
@@ -568,7 +601,8 @@ async def research_recent_facts(topic: str, n_facts: int) -> str:
     client = _make_client()
     tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": min(12, n_facts + 4)}]
     messages: list = [{"role": "user", "content": f"Topic: {topic}\nFind {n_facts + 2} events."}]
-    system = RECENT_SYSTEM.format(today=date.today().isoformat(), n=n_facts + 2)
+    system = RECENT_SYSTEM.format(today=date.today().isoformat(), n=n_facts + 2,
+                                  audience_pref=RECENT_AUDIENCE["en" if (language or "").startswith("en") else "te"])
     container = None
     response = None
     for _ in range(4):  # pause_turn: the server-side search loop hit its limit — continue it
@@ -685,16 +719,24 @@ class FactIdeas(BaseModel):
 async def suggest_fact_topics(language: str, done_topics: list[str], n: int = 8) -> list[FactIdea]:
     """Fresh facts-video topic ideas the channel hasn't made yet."""
     client = _make_client()
-    lang = "English" if (language or "").startswith("en") else "Telugu-English (Telugu viewers)"
+    english = (language or "").startswith("en")
+    lang = "English-speaking viewers in the USA and the UK" if english else "Telugu-English (Telugu viewers)"
     done = "\n- ".join(done_topics[:80]) or "(none yet)"
+    if english:
+        about = ("a family-friendly YouTube 'amazing facts' channel for viewers in the USA and the UK (countdown of "
+                 "facts, each told as a short story). Suggest topics US and UK viewers search for and watch most: "
+                 "American and British history, US presidents, the royal family, NASA and space, the human body, "
+                 "psychology, animals, oceans, the Titanic, World War II, famous brands and fast food, money, "
+                 "strange laws, inventions, sports records, films and pop culture")
+    else:
+        about = ("a family-friendly Indian YouTube 'amazing facts' channel (countdown of facts, each told as a short "
+                 "story). Suggest topics with high curiosity and search demand: the human body, space, animals, "
+                 "oceans, history, inventions, countries, food science, technology, India")
     response = await client.messages.parse(
         model=settings.CLAUDE_MODEL,
         max_tokens=4000,
-        system=("You plan topics for a family-friendly Indian YouTube 'amazing facts' channel (countdown of facts, "
-                "each told as a short story). Suggest topics with high curiosity and search demand: the human body, "
-                "space, animals, oceans, history, inventions, countries, food science, technology, India. No crime, "
-                "politics, religion-controversy or gore. Labels are 1-3 words in English; topics are one clear line "
-                "in English."),
+        system=(f"You plan topics for {about}. No crime, politics, religion-controversy or gore. Labels are 1-3 "
+                "words in English; topics are one clear line in English."),
         messages=[{"role": "user", "content": (
             f"Viewers: {lang}. Suggest {n} NEW topics, different from what the channel already made:\n- {done}")}],
         output_format=FactIdeas,

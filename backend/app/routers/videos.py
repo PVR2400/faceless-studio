@@ -51,6 +51,7 @@ def _lesson_create_extras(payload: VideoCreate) -> dict:
         extra["fact_seconds"] = max(45, min(240, int(payload.fact_seconds or 105)))
         if payload.recent:
             extra["recent"] = True
+        extra["quiz"] = payload.quiz is not False
     return extra
 
 

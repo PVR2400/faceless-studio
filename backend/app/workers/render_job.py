@@ -272,6 +272,23 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 # Lessons: a student in the classroom speaks this line (teacher listens).
                 if isinstance(_sl, dict) and _sl.get("student"):
                     entry["student"] = _sl["student"]
+                # Facts quiz: question card + 3-2-1 countdown, then the answer card.
+                if _plesson is not None and isinstance(_sl, dict) and _sl:
+                    from app.services.quiz import QUIZ_SECONDS, quiz_card_png, quiz_digit_png, scene_quiz
+
+                    _qz, _qrev = scene_quiz(_plesson, _sl)
+                    if _qz:
+                        _qname = f"{s.order:03d}_quiz{'_a' if _qrev else ''}.png"
+                        (visual_dir / _qname).write_bytes(
+                            quiz_card_png(_qz, _qrev, _plesson.get("language") or "te-IN"))
+                        _fx = {"card": f"visuals/{_qname}", "reveal": _qrev}
+                        if not _qrev:
+                            for _n in (3, 2, 1):
+                                if not (visual_dir / f"quiz_d{_n}.png").exists():
+                                    (visual_dir / f"quiz_d{_n}.png").write_bytes(quiz_digit_png(_n))
+                            _fx.update({"digits": [f"visuals/quiz_d{_n}.png" for _n in (3, 2, 1)],
+                                        "count": QUIZ_SECONDS})
+                        entry["quiz_fx"] = _fx
                 # Full-screen picture style: caption overlay + continuous zoom (slice set below).
                 if isinstance(_sl, dict) and _sl.get("kb"):
                     entry["kb_key"] = s.visual_url
@@ -434,6 +451,8 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 _files = [tmpdir / _entry["audio"]]
                 if _entry.get("overlay"):
                     _files.append(tmpdir / _entry["overlay"])
+                if _entry.get("quiz_fx"):
+                    _files.append(tmpdir / _entry["quiz_fx"]["card"])
                 if _entry.get("visuals"):
                     _files += [tmpdir / _v["path"] for _v in _entry["visuals"]]
                 else:
@@ -448,6 +467,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "teacher": _entry.get("teacher"),
                     **({"student": _entry["student"]} if _entry.get("student") else {}),
                     **({"kb": _entry["kb"]} if _entry.get("kb") else {}),
+                    **({"quiz": _entry["quiz_fx"]} if _entry.get("quiz_fx") else {}),
                     "anim": (_entry.get("anim") or {}).get("key"),
                 }
                 try:

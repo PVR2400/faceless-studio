@@ -288,7 +288,7 @@ def draw_overlay(img, lesson: dict, si: int, reveal: int, channel_name: str = ""
     else:
         _fact_header(img, sl.get("title") or "")
         text = (current or {}).get("show") or ("" if current else "")
-        if text:
+        if text and not (current or {}).get("quiz"):  # the quiz card shows the question
             _caption(img, text.strip("$"))
 
 
