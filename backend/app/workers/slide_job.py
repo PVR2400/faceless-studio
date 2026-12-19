@@ -27,6 +27,7 @@ from app.services.lesson_slides import (
 
 MAX_PICTURES = 12  # free cartoon pictures per lesson
 MAX_PICTURES_FACTS = 18  # facts videos: a picture for nearly every fact
+MAX_PICTURES_FULLSCREEN = 28  # full-screen picture style: the picture IS the scene
 
 
 def _key(url: str) -> str:
@@ -37,15 +38,18 @@ async def _make_pictures(session, job, video, lesson: dict, storage) -> bool:
     """Generate the free cartoon pictures the lesson asks for (once each)."""
     from app.services.image_gen import generate_image_any
     from app.services.lesson_anim import PICTURE_STYLE
+    from app.services.picture_scenes import PICTURE_STYLE_CINEMATIC
 
     todo = [(si, ii, it) for si, s in enumerate(lesson["slides"]) for ii, it in enumerate(s["items"])
             if it.get("picture") and not it.get("picture_url")]
     have = sum(1 for s in lesson["slides"] for it in s["items"] if it.get("picture_url"))
     changed = False
-    cap = MAX_PICTURES_FACTS if lesson.get("format") == "facts" else MAX_PICTURES
+    full = lesson.get("theme") == "pictures"
+    cap = MAX_PICTURES_FULLSCREEN if full else MAX_PICTURES_FACTS if lesson.get("format") == "facts" else MAX_PICTURES
+    style = PICTURE_STYLE_CINEMATIC if full else PICTURE_STYLE
     for si, ii, it in todo[: max(0, cap - have)]:
         try:
-            data, provider = await generate_image_any(PICTURE_STYLE + it["picture"])
+            data, provider = await generate_image_any(style + it["picture"])
             key = f"videos/{video.id}/pics/s{si:02d}_i{ii:02d}_{uuid.uuid4().hex[:6]}.png"
             it["picture_url"] = storage.put_bytes(key, data, "image/png")
             changed = True
@@ -54,6 +58,63 @@ async def _make_pictures(session, job, video, lesson: dict, storage) -> bool:
             await _log(session, job, f"Picture skipped for slide {si + 1} ({str(e)[:160]})")
     return changed
 from app.storage import get_storage
+
+
+async def _picture_scenes(session, job, video, lesson: dict, targets, assets: dict, storage) -> int | None:
+    """Full-screen picture style: each scene = the item's picture (moving) +
+    a caption overlay; built-in animations play big over a blurred picture.
+    Returns the number of scenes done, None when stopped by the user."""
+    from app.models import Channel
+    from app.services.picture_scenes import ANIM_BOX, overlay_png, scene_picture, still_scene_png
+
+    channel = await session.get(Channel, video.channel_id)
+    name = (channel.name if channel else "") or ""
+    overlays: dict[tuple[int, int], str] = {}
+    done = 0
+    for s in targets:
+        await session.refresh(job)
+        if job.status == "cancelled":
+            await _log(session, job, "Stopped by user — keeping finished scenes")
+            job.finished_at = datetime.now(timezone.utc)
+            await session.commit()
+            return None
+        spec = json.loads(s.slide)
+        si, rv = int(spec.get("slide", 0)), int(spec.get("reveal", 0))
+        if si >= len(lesson["slides"]):
+            continue
+        items = lesson["slides"][si]["items"]
+        vis = item_visual(items[rv - 1]) if 0 < rv <= len(items) else None
+        pic = scene_picture(lesson, si, rv)
+        pic_bytes = assets.get(pic) if pic else None
+        tag = uuid.uuid4().hex[:8]
+        if vis and vis[0] == "anim":
+            png = await asyncio.to_thread(still_scene_png, lesson, si, rv, pic_bytes, name, True)
+            s.visual_url = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{tag}.png", png, "image/png")
+            x, y, w, h = ANIM_BOX
+            s.slide = json.dumps({"slide": si, "reveal": rv,
+                                  "panel": {"kind": "anim", "ref": vis[1], "x": x, "y": y, "w": w, "h": h,
+                                            "theme": "colour"}})
+            s.motion = "static"
+        elif pic_bytes:
+            ov = overlays.get((si, rv))
+            if ov is None:
+                png = await asyncio.to_thread(overlay_png, lesson, si, rv, name)
+                ov = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{tag}_ov.png", png, "image/png")
+                overlays[(si, rv)] = ov
+            s.visual_url = pic
+            s.slide = json.dumps({"slide": si, "reveal": rv, "overlay": ov, "kb": 1})
+            s.motion = "static"
+        else:
+            png = await asyncio.to_thread(still_scene_png, lesson, si, rv, None, name, False)
+            s.visual_url = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{tag}.png", png, "image/png")
+            s.slide = json.dumps({"slide": si, "reveal": rv})
+            s.motion = "static"
+        s.visual_type = "image"
+        s.sub_visuals = None
+        done += 1
+        job.progress = int(done / max(1, len(targets)) * 100)
+        await session.commit()
+    return done
 
 
 def run_slide_job(job_id: int, scene_id: int | None = None) -> None:
@@ -104,6 +165,17 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                             assets[it["picture_url"]] = storage.read_bytes(_key(it["picture_url"]))
                         except Exception:
                             pass
+            if lesson.get("theme") == "pictures":
+                done = await _picture_scenes(session, job, video, lesson, targets, assets, storage)
+                if done is None:
+                    return
+                if all(s.visual_url for s in scenes) and video.status not in ("rendered", "rendering"):
+                    video.status = "visuals_ready"
+                job.status = "done"
+                job.finished_at = datetime.now(timezone.utc)
+                await _log(session, job, f"Done — {done} full-screen picture scene(s)")
+                await session.commit()
+                return
             cache: dict[tuple[int, int], tuple[str, list]] = {}
             bg = theme_bg(lesson)
             done = 0

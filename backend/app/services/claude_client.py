@@ -496,9 +496,15 @@ def facts_system(language: str, n_facts: int, target_words: int, fact_seconds: i
 
 
 def facts_request(topic: str, n_facts: int, covered: list[str] | None = None, part: int | None = None,
-                  research: str = "") -> str:
+                  research: str = "", full_screen: bool = False) -> str:
     """The user message for a facts video: topic, series Part, facts to avoid, research."""
     parts = [f"Facts video topic: {topic}", f"Number of facts: {n_facts}"]
+    if full_screen:
+        parts.append("FULL-SCREEN PICTURE STYLE: each picture fills the whole screen behind the words (like a "
+                     "documentary shot), so give a picture on 3-4 items of EVERY fact (each picture = a new shot: "
+                     "a specific, striking, realistic scene — the animal, the place, the person in history, the "
+                     "object close-up). Use anim only where a process or comparison really needs it. Keep every "
+                     "show short (max ~8 words) — it is a caption over the picture.")
     if part:
         parts.append(f"This is Part {part} of the channel's series on this topic: end the YouTube title with "
                      f"\"| Part {part}\" and mention \"Part {part}\" nowhere else.")
@@ -523,6 +529,7 @@ async def generate_facts(
     covered: list[str] | None = None,
     part: int | None = None,
     research: str = "",
+    full_screen: bool = False,
 ) -> "LessonResult":
     """Call Claude to write a countdown facts video (lesson-shaped slides):
     English, or Telugu-English mix for te-IN."""
@@ -531,7 +538,7 @@ async def generate_facts(
         model=settings.CLAUDE_MODEL,
         max_tokens=64000,
         system=facts_system(language, n_facts, target_words, fact_seconds),
-        messages=[{"role": "user", "content": facts_request(topic, n_facts, covered, part, research)}],
+        messages=[{"role": "user", "content": facts_request(topic, n_facts, covered, part, research, full_screen)}],
         output_format=LessonResult,
     ) as stream:
         response = await stream.get_final_message()

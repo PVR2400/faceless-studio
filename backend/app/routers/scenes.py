@@ -52,10 +52,19 @@ async def delete_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Scene not found")
     video_id, order = s.video_id, s.order
     storage = get_storage()
+    # Only delete media this scene owns alone: never the channel's recorded
+    # clips, the lesson's pictures, or a file another scene still uses
+    # (full-screen picture scenes share one picture).
+    others = (await db.execute(
+        select(Scene.audio_url, Scene.visual_url).where(Scene.video_id == video_id, Scene.id != s.id)
+    )).all()
+    in_use = {u for row in others for u in row if u}
     for url in (s.audio_url, s.visual_url):
-        if url:
+        if url and url not in in_use:
+            key = url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
+            if not key.startswith(f"videos/{video_id}/") or "/pics/" in key:
+                continue
             try:
-                key = url.split("/files/", 1)[-1] if "/files/" in url else url.lstrip("/")
                 storage.delete(key)
             except Exception:
                 pass

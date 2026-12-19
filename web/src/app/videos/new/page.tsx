@@ -229,6 +229,8 @@ export default function NewVideoPage() {
   const [lChapter, setLChapter] = useState("");
   const [lMinutes, setLMinutes] = useState(10);
   const [lTheme, setLTheme] = useState<"colour" | "whiteboard" | "board">("colour");
+  // Facts videos: full-screen pictures (documentary look) or one of the boards.
+  const [fTheme, setFTheme] = useState<"pictures" | "colour" | "whiteboard" | "board">("pictures");
   const [lTeacher, setLTeacher] = useState<TeacherKind>("female");
   const [lVoice, setLVoice] = useState(voiceKey(DEFAULT_TEACHER_VOICE.female));
   const [lPace, setLPace] = useState(1.0);
@@ -308,6 +310,7 @@ export default function NewVideoPage() {
         if (typeof f.count === "number") setFCount(f.count);
         if (typeof f.seconds === "number") setFSeconds(f.seconds);
         if (typeof f.recent === "boolean") setFRecent(f.recent);
+        if (["pictures", "colour", "whiteboard", "board"].includes(f.theme)) setFTheme(f.theme);
         const l = d.lesson || {};
         if (l.lang === "te-IN" || l.lang === "en-IN") setLLang(l.lang);
         if (l.syllabus) setLSyllabus(l.syllabus);
@@ -331,7 +334,7 @@ export default function NewVideoPage() {
     setSettingsMsg(null);
     const defaults = {
       mode,
-      facts: { lang: fLang, count: fCount, seconds: fSeconds, recent: fRecent },
+      facts: { lang: fLang, count: fCount, seconds: fSeconds, recent: fRecent, theme: fTheme },
       lesson: { lang: lLang, syllabus: lSyllabus, class: lClass, subject: lSubject, minutes: lMinutes, teacher: lTeacher },
       voice: { theme: lTheme, voice: lVoice, pace: lPace },
       auto_minutes: targetMinutes,
@@ -479,7 +482,7 @@ export default function NewVideoPage() {
             voice_pace: voice ? lPace : null,
             target_minutes: factsVoiceMinutes,
             subject: "Amazing Facts",
-            theme: lTheme,
+            theme: fTheme,
             teacher: "none",
             target_words: lessonWords(factsVoiceMinutes, fLang, voice ? lPace : 1),
           }),
@@ -786,10 +789,39 @@ export default function NewVideoPage() {
               </>)}
               <div>
                 <label className={lbl}>Board style</label>
+                {mode === "facts" && (
+                  <div className="mb-1 flex gap-1 rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setFTheme("pictures")}
+                      className={segBtn(fTheme === "pictures")}
+                      title="Like the big Telugu facts channels: every line shows a full-screen picture that slowly zooms, with a bold caption on top"
+                    >
+                      🖼 Full-screen pictures
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFTheme(lTheme)}
+                      className={segBtn(fTheme !== "pictures")}
+                      title="Points written on a board, with the picture beside them"
+                    >
+                      📝 Board (pick below)
+                    </button>
+                  </div>
+                )}
+                {mode === "facts" && fTheme === "pictures" ? (
+                  <p className="text-xs text-slate-500">
+                    Each fact gets 3–4 pictures that fill the screen and slowly zoom, with the headline and a short
+                    caption on top. More pictures = a little more AI image time while slides build.
+                  </p>
+                ) : (
                 <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
                   <button
                     type="button"
-                    onClick={() => setLTheme("whiteboard")}
+                    onClick={() => {
+                      setLTheme("whiteboard");
+                      if (mode === "facts") setFTheme("whiteboard");
+                    }}
                     className={segBtn(lTheme === "whiteboard")}
                     title="Handwriting fonts; a marker pen writes each point while the voice speaks"
                   >
@@ -797,7 +829,10 @@ export default function NewVideoPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLTheme("colour")}
+                    onClick={() => {
+                      setLTheme("colour");
+                      if (mode === "facts") setFTheme("colour");
+                    }}
                     className={segBtn(lTheme === "colour")}
                     title="Dark glowing board, every point in its own bright colour, handwritten by a marker pen"
                   >
@@ -805,13 +840,17 @@ export default function NewVideoPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLTheme("board")}
+                    onClick={() => {
+                      setLTheme("board");
+                      if (mode === "facts") setFTheme("board");
+                    }}
                     className={segBtn(lTheme === "board")}
                     title="Green chalkboard with clean fonts; points appear instantly"
                   >
                     🟩 Chalkboard
                   </button>
                 </div>
+                )}
               </div>
               <div>
                 <label

@@ -2855,7 +2855,7 @@ export default function VideoEditorPage() {
                       >
                         📐 Board
                       </h4>
-                      {(["colour", "whiteboard", "board"] as const).map((th) => (
+                      {((data.lesson_format === "facts" ? ["pictures", "colour", "whiteboard", "board"] : ["colour", "whiteboard", "board"]) as ("pictures" | "colour" | "whiteboard" | "board")[]).map((th) => (
                         <button
                           key={th}
                           onClick={async () => {
@@ -2878,7 +2878,7 @@ export default function VideoEditorPage() {
                               : "border-gray-300 bg-white text-slate-600 hover:border-emerald-300"
                           }`}
                         >
-                          {th === "colour" ? "🌈 Colourful" : th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
+                          {th === "pictures" ? "🖼 Full-screen pictures" : th === "colour" ? "🌈 Colourful" : th === "whiteboard" ? "✍️ Whiteboard · handwriting" : "🟩 Chalkboard"}
                         </button>
                       ))}
                     </section>

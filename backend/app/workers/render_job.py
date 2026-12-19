@@ -272,6 +272,16 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 # Lessons: a student in the classroom speaks this line (teacher listens).
                 if isinstance(_sl, dict) and _sl.get("student"):
                     entry["student"] = _sl["student"]
+                # Full-screen picture style: caption overlay + continuous zoom (slice set below).
+                if isinstance(_sl, dict) and _sl.get("kb"):
+                    entry["kb_key"] = s.visual_url
+                    if _sl.get("overlay"):
+                        _ov = f"{s.order:03d}_ov.png"
+                        try:
+                            _localize(storage, _sl["overlay"], visual_dir / _ov)
+                            entry["overlay"] = f"visuals/{_ov}"
+                        except Exception as _oe:
+                            await _log(session, job, f"Scene {s.order}: caption overlay missing ({str(_oe)[:120]})")
                 # Lessons: science animation / picture zoom beside the board.
                 _pn = _sl.get("panel") if isinstance(_sl, dict) else None
                 if isinstance(_pn, dict) and _pn.get("ref"):
@@ -321,6 +331,22 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     if ok and len(visual_entries) > 1:
                         entry["visuals"] = visual_entries
                 entries.append(entry)
+            # Full-screen pictures: scenes in a row on the same picture zoom as one move.
+            if any(e.get("kb_key") for e in entries):
+                from app.render.assemble import TAIL as _TAIL
+                from app.services.picture_scenes import ken_burns_slices
+
+                _groups = []
+                for e in entries:
+                    try:
+                        _d = probe_duration(tmpdir / e["audio"]) + _TAIL
+                    except (Exception, SystemExit):
+                        _d = 4.0
+                    _groups.append((e.get("kb_key"), _d))
+                for e, sl in zip(entries, ken_burns_slices(_groups)):
+                    e.pop("kb_key", None)
+                    if sl:
+                        e["kb"] = list(sl)
             if _paused:
                 await _log(session, job, f"Step pauses: +{_paused:.0f}s of silence for students to read and copy "
                                          f"({(_plesson or {}).get('pause') or 'normal'})")
@@ -406,6 +432,8 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
             _cache_dir.mkdir(parents=True, exist_ok=True)
             for _i, _entry in enumerate(entries):
                 _files = [tmpdir / _entry["audio"]]
+                if _entry.get("overlay"):
+                    _files.append(tmpdir / _entry["overlay"])
                 if _entry.get("visuals"):
                     _files += [tmpdir / _v["path"] for _v in _entry["visuals"]]
                 else:
@@ -419,6 +447,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "write": _entry.get("write"),
                     "teacher": _entry.get("teacher"),
                     **({"student": _entry["student"]} if _entry.get("student") else {}),
+                    **({"kb": _entry["kb"]} if _entry.get("kb") else {}),
                     "anim": (_entry.get("anim") or {}).get("key"),
                 }
                 try:

@@ -351,6 +351,28 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
         sys.exit(f"Missing file for scene {scene.get('id', idx)}: {visual}")
     frames = int(round(dur * FPS))
 
+    kb = scene.get("kb")
+    if kb and visual.suffix.lower() not in VIDEO_EXT and not scene.get("anim"):
+        # Full-screen picture style: one continuous zoom across the scenes that
+        # share this picture (z0 -> z1 is this scene's slice), captions on top.
+        z0, z1 = float(kb[0]), float(kb[1])
+        n = max(1, frames)
+        # Zoom from a 1.33x source: smoother sub-pixel steps than zooming at 1080p.
+        pre = "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,setsar=1"
+        zp = (f"zoompan=z='{z0}+({z1 - z0:.5f})*on/{n}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+              f":d={n}:s={W}x{H}:fps={FPS}")
+        inputs = ["-i", str(visual), "-i", str(audio)]
+        ov = proj / scene["overlay"] if scene.get("overlay") else None
+        if ov is not None and ov.exists():
+            inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(ov)]
+            fc = f"[0:v]{pre},{zp},format=yuv420p[bg];[2:v]format=rgba[ov];[bg][ov]overlay=0:0,format=yuv420p[vout]"
+        else:
+            fc = f"[0:v]{pre},{zp},format=yuv420p[vout]"
+        run(["ffmpeg", "-y", *inputs, "-filter_complex", fc,
+             "-map", "[vout]", "-map", "1:a:0", *afilter,
+             "-t", f"{dur:.3f}", *enc, str(out)])
+        return out, dur
+
     teacher = normalize_teacher(scene.get("teacher"))
     student = normalize_student(scene.get("student"))
     if (scene.get("write") or teacher or student or scene.get("anim")) and visual.suffix.lower() not in VIDEO_EXT:

@@ -69,6 +69,9 @@ THEMES["colour"] = {
     "palette": ["#4FC3F7", "#AED581", "#FFB74D", "#F48FB1", "#CE93D8", "#FFF176", "#80CBC4"],
     "decor": True,
 }
+# Full-screen pictures (facts videos): scenes are built by services/picture_scenes.py;
+# board drawing falls back to the colourful look if ever needed.
+THEMES["pictures"] = {**THEMES["colour"]}
 DEFAULT_THEME = "whiteboard"
 
 X0, X1 = 130, 1790          # body left/right

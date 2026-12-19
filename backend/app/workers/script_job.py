@@ -277,6 +277,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         result = await generate_facts(
             topic=video.topic, n_facts=n_facts, target_words=video.target_words or 1500, language=language,
             fact_seconds=fact_seconds, covered=covered, part=part, research=research,
+            full_screen=meta.get("theme") == "pictures",
         )
     else:
         await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
