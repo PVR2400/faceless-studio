@@ -228,6 +228,10 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 except Exception:
                     _plesson = None
             _paused = 0.0
+            _n_panels = sum(1 for _s in scenes if '"panel"' in (getattr(_s, "slide", None) or ""))
+            _done_panels = 0
+            if _n_panels:
+                await _log(session, job, f"Preparing {_n_panels} animation / picture panel(s)…")
             for s in scenes:
                 a_ext = Path(_key_from_url(s.audio_url)).suffix or ".wav"
                 v_ext = Path(_key_from_url(s.visual_url)).suffix or ".png"
@@ -279,6 +283,10 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                             write_frames, tmpdir / _adir, int(_pn["w"]), int(_pn["h"]), _pn.get("theme") or "colour",
                             _pn["ref"] if _pn.get("kind") == "anim" else None, _pic,
                         )
+                        _done_panels += 1
+                        if _done_panels % 3 == 0 or _done_panels == _n_panels:
+                            job.progress = min(5, int(5 * _done_panels / max(1, _n_panels)))
+                            await _log(session, job, f"Visual panels ready: {_done_panels}/{_n_panels}")
                         if n_fr:
                             entry["anim"] = {"dir": _adir, "x": int(_pn["x"]), "y": int(_pn["y"]),
                                              "key": f"{_pn.get('kind')}|{_pn['ref']}|{_pn.get('theme')}|{_pn['w']}x{_pn['h']}"}

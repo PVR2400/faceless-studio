@@ -741,6 +741,36 @@ def png_bytes(img) -> bytes:
     return out.getvalue()
 
 
+def _zoom_frames(picture: bytes, w: int, h: int, theme: str, n: int, max_zoom: float = 1.08):
+    """Slow-zoom frames, fast: decode + cover-crop the picture ONCE at the
+    largest zoom, then each frame is a centred crop resized (bilinear) into a
+    pre-built panel — ~10x quicker than redrawing everything per frame."""
+    from PIL import Image, ImageDraw
+
+    iw, ih = w - 24, h - 24
+    pic = Image.open(io.BytesIO(picture)).convert("RGB")
+    bw, bh = int(iw * max_zoom) + 2, int(ih * max_zoom) + 2
+    s = max(bw / pic.width, bh / pic.height)
+    pic = pic.resize((max(bw, int(pic.width * s)), max(bh, int(pic.height * s))), Image.LANCZOS)
+    left, top = (pic.width - bw) // 2, (pic.height - bh) // 2
+    base = pic.crop((left, top, left + bw, top + bh))
+    panel, _ = _panel(w, h, theme)
+    mask = Image.new("L", (iw, ih), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, iw - 1, ih - 1], radius=18, fill=255)
+    _, frame, _, _ = PANEL_STYLE.get(theme, PANEL_STYLE["colour"])
+    rim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle([2, 2, w - 3, h - 3], radius=26, outline=frame + (255,), width=5)
+    for i in range(n):
+        z = 1.0 + (max_zoom - 1.0) * _ease(i / max(1, n - 1))
+        cw, ch = bw / z, bh / z
+        x0, y0 = (bw - cw) / 2, (bh - ch) / 2
+        crop = base.resize((iw, ih), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
+        img = panel.copy()
+        img.paste(crop, (12, 12), mask)
+        img.alpha_composite(rim)
+        yield img
+
+
 def write_frames(out_dir: Path, w: int, h: int, theme: str, anim: str | None = None,
                  picture: bytes | None = None) -> int:
     """PNG sequence for a scene's panel (animation once, or a slow picture zoom).
@@ -749,12 +779,12 @@ def write_frames(out_dir: Path, w: int, h: int, theme: str, anim: str | None = N
     if anim:
         n = int(ANIM_SECONDS * FPS)
         for i in range(n):
-            anim_frame(anim, w, h, i / (n - 1), theme).save(out_dir / f"{i:04d}.png")
+            anim_frame(anim, w, h, i / (n - 1), theme).save(out_dir / f"{i:04d}.png", compress_level=1)
         return n
     if picture:
         n = int(ZOOM_SECONDS * FPS)
-        for i in range(n):
-            picture_frame(picture, w, h, 1.0 + 0.08 * _ease(i / (n - 1)), theme).save(out_dir / f"{i:04d}.png")
+        for i, img in enumerate(_zoom_frames(picture, w, h, theme, n)):
+            img.save(out_dir / f"{i:04d}.png", compress_level=1)
         return n
     return 0
 
