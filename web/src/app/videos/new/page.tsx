@@ -742,10 +742,11 @@ export default function NewVideoPage() {
                     <option value="">— Pick a chapter, or type a topic below —</option>
                     {lessonChapters(lLang, lSyllabus, lClass, lSubject).map((g, gi) => {
                       const opts = g.chapters.map((c, i) => {
-                        const value = chapterValue(c, i, !g.book);
+                        const numbered = !g.book || !!g.numbered;
+                        const value = chapterValue(c, i, numbered);
                         return (
                           <option key={`${gi}-${value}`} value={value}>
-                            {g.book ? c : `${i + 1}. ${c}`}
+                            {numbered ? `${i + 1}. ${c}` : c}
                           </option>
                         );
                       });

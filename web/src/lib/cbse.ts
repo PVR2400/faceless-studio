@@ -1,7 +1,8 @@
 // CBSE chapter lists (NCERT textbooks, rationalised syllabus) for the lesson
 // chapter picker. Classes / subjects without a list fall back to free text.
 
-export type ChapterGroup = { book?: string; chapters: string[] };
+// numbered: show "1. …" and send "Chapter N: …" even inside a book group.
+export type ChapterGroup = { book?: string; numbered?: boolean; chapters: string[] };
 
 export const CBSE_CLASSES = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"] as const;
 export const CBSE_SUBJECTS = ["Mathematics", "Science", "Social Science", "English", "Hindi"] as const;
