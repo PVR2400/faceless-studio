@@ -745,13 +745,120 @@ A["Class 8"] = {
   ],
 };
 
+// Classes 6–8 languages + TS Class 6 Social (public study-material indexes,
+// Dec 2026). AP English 6–8 uses Honeysuckle / Honeycomb / Honeydew (not Poorvi).
+const L = (book: string, chapters: string[]): ChapterGroup => ({ book, chapters });
+Object.assign(A["Class 6"], {
+  "Social Studies": [
+    {
+      book: "TS · Social Studies",
+      numbered: true,
+      chapters: [
+        "Reading and Making Maps",
+        "Globe – A Model of the Earth",
+        "Land Forms",
+        "Penamakuru – A Village in the Krishna Delta",
+        "Dokur – A Village on the Plateau",
+        "Penugolu – A Village on the Hills",
+        "From Gathering Food to Growing Food – The Earliest People",
+        "Agriculture in Our Times",
+        "Trade in Agricultural Produce",
+        "Community Decision-Making in a Tribe",
+        "Emergence of Kingdoms and Republics",
+        "First Empires",
+        "Democratic Government",
+        "Village Panchayats",
+        "Local Self-Government in Urban Areas",
+        "Diversity in Our Society",
+        "Towards Gender Equality",
+        "Religion and Society in Early Times",
+        "Devotion and Love towards God",
+        "Language, Writing and Great Books",
+        "Sculptures and Buildings",
+        "Greenery in Telangana",
+      ],
+    },
+  ],
+  English: [
+    L("AP · Honeysuckle – Prose", ["Who Did Patrick's Homework?", "How the Dog Found Himself a New Master", "Taro's Reward",
+      "An Indian American Woman in Space", "A Different Kind of School", "Who I Am", "Fair Play", "The Banyan Tree"]),
+    L("AP · Honeysuckle – Poems", ["A House, A Home", "The Kite", "The Quarrel", "Beauty", "Where Do All the Teachers Go?",
+      "The Wonderful Words", "Vocation"]),
+    L("AP · A Pact with the Sun", ["A Tale of Two Birds", "The Friendly Mongoose", "The Shepherd's Treasure", "Tansen",
+      "The Monkey and the Crocodile", "The Wonder Called Sleep", "A Pact with the Sun"]),
+    L("TS · English (units)", [
+      "Unit 1: Peace and Harmony · I Want Peace · Grand Contest in the Forest",
+      "Unit 2: Telangana, the Pride of the People · In the Bazaars of Hyderabad · Bammera Pothana",
+      "Unit 3: What Can a Dollar and Eleven Cents Do? · A Nation's Strength · Wilma Rudolph",
+      "Unit 4: An Adventure · The Naughty Boy · Tanaji Malusare",
+      "Unit 5: Plant a Tree · If a Tree Could Talk · Children, Speak Up!",
+      "Unit 6: Rip Van Winkle · My Shadow · Gulliver's Travels",
+      "Unit 7: P.T. Usha, the Golden Girl · Indian Cricket Team · Ranji's Wonderful Bat",
+      "Unit 8: Half the Price · The Sheik's White Donkey",
+    ]),
+  ],
+  Telugu: [
+    L("AP · తెలుగు", ["అమ్మ ఒడి", "తృప్తి", "మాకొద్దీ తెల్ల దొరతనము", "సమయస్ఫూర్తి", "మన మహనీయులు (ఉపవాచకం)", "సుభాషితాలు",
+      "మమకారం", "మేలుకొలుపు", "ధర్మ నిర్ణయం", "త్రిజట స్వప్నం", "డూడూ బసవన్న", "ఎంత మంచివారమ్మా….! (ఉపవాచకం)"]),
+  ],
+  Hindi: [
+    L("TS · हिंदी", ["आम ले लो आम!", "हमारा गाँव", "रेलवे स्टेशन", "बाज़ार", "मेरा परिवार", "चिड़ियाघर", "मैदान", "बाल दिवस",
+      "खुशियों की दुनिया", "चुक्की और जब्बार", "उद्यान", "बच्चे चले क्रिकेट खेलने"]),
+  ],
+});
+Object.assign(A["Class 7"], {
+  English: [
+    L("AP · Honeycomb – Prose", ["Three Questions", "A Gift of Chappals", "Gopal and the Hilsa Fish",
+      "The Ashes that Made Trees Bloom", "Quality", "Expert Detectives", "The Invention of Vita Wonk",
+      "A Homage to our Brave Soldiers"]),
+    L("AP · Honeycomb – Poems", ["The Squirrel", "The Rebel", "The Shed", "Chivvy", "Trees", "Mystery of the Talking Fan",
+      "Dad and the Cat and the Tree · Garden Snake", "Meadow Surprises"]),
+    L("AP · An Alien Hand", ["The Tiny Teacher", "Bringing up Kari", "Golu Grows a Nose", "Chandni", "The Bear Story",
+      "A Tiger in the House", "An Alien Hand"]),
+  ],
+  Telugu: [
+    L("AP · తెలుగు – సెమిస్టర్ 1", ["అక్షరం", "మాయాకంబళి", "చిన్ని శిశువు", "మర్రిచెట్టు", "పద్య పరిమళం", "మన విశిష్ట ఉత్సవాలు (ఉపవాచకం)"]),
+    L("AP · తెలుగు – సెమిస్టర్ 2", ["కప్పతల్లి పెళ్ళి", "ఎద", "హితోక్తులు", "ప్రియ మిత్రునికి", "బాలచంద్రుని ప్రతిజ్ఞ", "స్ఫూర్తి ప్రదాతలు (ఉపవాచకం)"]),
+  ],
+  Hindi: [
+    L("TS · हिंदी", ["मन करता है", "सच्चा दोस्त", "हिंदी दिवस", "अपना प्यारा भारत देश", "आसमान गिरा", "छुट्टी पत्र", "चारमीनार",
+      "हमारे त्यौहार", "गुसाडी", "कबीर के दोहे", "साहसी सुनीता", "आत्मविश्वास"]),
+  ],
+});
+Object.assign(A["Class 8"], {
+  English: [
+    L("AP · Honeydew – Prose", ["The Best Christmas Present in the World", "The Tsunami", "Glimpses of the Past",
+      "Bepin Choudhury's Lapse of Memory", "The Summit Within", "This is Jody's Fawn", "A Visit to Cambridge",
+      "A Short Monsoon Diary", "The Great Stone Face – I", "The Great Stone Face – II"]),
+    L("AP · Honeydew – Poems", ["The Ant and the Cricket", "Geography Lesson", "Macavity: The Mystery Cat", "The Last Bargain",
+      "The School Boy", "When I Set Out for Lyonnesse", "On the Grasshopper and Cricket"]),
+    L("AP · It So Happened", ["How the Camel Got his Hump", "Children at Work", "The Selfish Giant", "The Treasure Within",
+      "Princess September", "The Fight", "The Open Window", "Jalebis", "The Comet – I", "The Comet – II",
+      "Ancient Education System of India"]),
+    L("TS · English (units)", [
+      "Unit 1 Family: The Tattered Blanket · My Mother · A Letter to a Friend",
+      "Unit 2 Social Issues: Oliver Asks for More · The Cry of Children · Reaching the Unreached",
+      "Unit 3 Humanity: The Selfish Giant (one-act play) · The Garden Within",
+      "Unit 4 Science and Technology: The Fun They Had · Preteen Pretext · The Computer Game",
+      "Unit 5 Education and Career: The Treasure Within · They Literally Build the Nation",
+      "Unit 6 Art and Culture: The Story of Ikat · The Earthen Goblet · Maestro with a Mission",
+      "Unit 7 Women Empowerment: Bonsai Life · I Can Take Care of Myself",
+      "Unit 8 Gratitude: Dr. Dwarakanath Kotnis · Be Thankful · The Dead Rat",
+    ]),
+  ],
+  Telugu: [
+    L("AP · తెలుగు", ["ఆంధ్రవైభవం", "మాతృభూమి", "శతకసౌరభం", "నా యాత్ర", "సందేశం", "పయనం", "చైతన్యమూర్తులు (ఉపవాచకం)",
+      "మేలిమలుపు", "చిరుమాలిన్యం", "నాటి చదువు", "సమదృష్టి", "భువనవిజయం", "ఆతిథ్యం", "కళా వారసత్వం (ఉపవాచకం)"]),
+  ],
+});
+
 /** AP/TS subject key -> CBSE subject name (for AP's NCERT books in Classes 6–8). */
 const NCERT_SUBJECT: Record<string, string> = {
   Mathematics: "Mathematics",
   "Physical Science": "Science",
   Biology: "Science",
   "Social Studies": "Social Science",
-  English: "English",
+  // English: AP 6–8 uses Honeysuckle/Honeycomb/Honeydew (listed in A), not Poorvi.
   Hindi: "Hindi",
 };
 
