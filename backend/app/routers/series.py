@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import settings
 from ..db import get_db
 from ..models import Channel, Job, Series, Video
 from ..queue import enqueue_job
@@ -114,8 +115,24 @@ async def get_series(series_id: int, db: AsyncSession = Depends(get_db)):
                       "log": (setup.log or "")[-1500:]} if setup else None,
         "next_episode": next_no, "next_plan": plan,
         "summaries": b.get("summaries") or {},
-        "voices": voice_options(s.language),
+        "voices": _voice_choices(s, b),
+        "elevenlabs_ready": bool(settings.ELEVENLABS_API_KEY),
+        "talking_ready": bool(settings.REPLICATE_API_TOKEN) and settings.STORAGE_BACKEND.lower() == "r2",
     }
+
+
+def _voice_choices(s: Series, b: dict) -> list[dict]:
+    if (b.get("voice_provider") or "sarvam") == "elevenlabs":
+        return [{"id": v["id"], "gender": v.get("gender") or "?", "name": v.get("name") or v["id"],
+                 "age": v.get("age") or "", "accent": v.get("accent") or ""} for v in b.get("el_voices") or []]
+    return voice_options(s.language)
+
+
+def _el_voice(b: dict, vid: str) -> dict:
+    from ..services.elevenlabs_tts import PROVIDER_PREFIX
+
+    name = next((v.get("name") for v in b.get("el_voices") or [] if v.get("id") == vid), vid)
+    return {"model": PROVIDER_PREFIX + (settings.ELEVENLABS_MODEL or "eleven_v3"), "id": vid, "name": name}
 
 
 @router.patch("/{series_id}/characters/{cid}")
@@ -123,6 +140,15 @@ async def edit_character(series_id: int, cid: str, payload: dict, db: AsyncSessi
     """Change a character's name or voice ({model, id}). Applies to episodes written from now on."""
     s = await _get(db, series_id)
     b = load_bible(s.bible)
+    if cid == "narrator":  # only the narrator's voice can change
+        vid = str((payload.get("voice") or {}).get("id") or "").strip()
+        if not vid or len(vid) > 60:
+            raise HTTPException(status_code=400, detail="Pick a voice")
+        b["narrator_voice"] = _el_voice(b, vid) if b.get("voice_provider") == "elevenlabs" else \
+            {"model": "bulbul:v4-flash" if "_" in vid else "bulbul:v3", "id": vid}
+        s.bible = dump_bible(b)
+        await db.commit()
+        return {"id": "narrator", "voice": b["narrator_voice"]}
     c = find_char(b, cid)
     if not c:
         raise HTTPException(status_code=404, detail="Character not found")
@@ -136,12 +162,134 @@ async def edit_character(series_id: int, cid: str, payload: dict, db: AsyncSessi
         vid = str(v.get("id") or "").strip()
         if not vid or len(vid) > 60:
             raise HTTPException(status_code=400, detail="Pick a voice")
-        c["voice"] = {"model": "bulbul:v4-flash" if "_" in vid else "bulbul:v3", "id": vid}
+        c["voice"] = _el_voice(b, vid) if b.get("voice_provider") == "elevenlabs" else \
+            {"model": "bulbul:v4-flash" if "_" in vid else "bulbul:v3", "id": vid}
     if "look" in payload:
         c["look"] = str(payload["look"] or "")[:400]
     s.bible = dump_bible(b)
     await db.commit()
     return {k: c.get(k) for k in ("id", "name", "voice", "look")}
+
+
+@router.patch("/{series_id}/settings")
+async def series_settings(series_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """{voice_provider: "elevenlabs"|"sarvam", talking: bool}. Switching voices
+    re-casts every character (applies to episodes voiced from now on / remade)."""
+    from ..services.series import assign_elevenlabs_voices, use_sarvam_voices
+
+    s = await _get(db, series_id)
+    b = load_bible(s.bible)
+    if "talking" in payload:
+        want = payload["talking"] is True
+        if want and not settings.REPLICATE_API_TOKEN:
+            raise HTTPException(status_code=400, detail="Add REPLICATE_API_TOKEN to the Railway worker and api first")
+        if want and settings.STORAGE_BACKEND.lower() != "r2":
+            raise HTTPException(status_code=400, detail="Talking video needs R2 storage")
+        b["talking"] = want
+    prov = payload.get("voice_provider")
+    if prov in ("elevenlabs", "sarvam") and (prov != (b.get("voice_provider") or "sarvam") or payload.get("recast")):
+        if prov == "elevenlabs":
+            from ..services.elevenlabs_tts import list_voices
+
+            if not settings.ELEVENLABS_API_KEY:
+                raise HTTPException(status_code=400, detail="Add ELEVENLABS_API_KEY to the Railway api and worker first")
+            try:
+                voices = await list_voices()
+            except Exception as e:
+                raise HTTPException(status_code=502, detail=str(e)[:300])
+            if not voices:
+                raise HTTPException(status_code=400, detail="Your ElevenLabs account has no voices — add some in "
+                                                            "ElevenLabs → Voices (My Voices) first")
+            b["el_voices"] = voices
+            for c in b.get("characters") or []:
+                c.pop("voice", None)
+            assign_elevenlabs_voices(b, voices)
+        else:
+            use_sarvam_voices(b, s.language)
+        b["voice_provider"] = prov
+    s.bible = dump_bible(b)
+    await db.commit()
+    return series_payload(s, b)
+
+
+@router.post("/{series_id}/characters/{cid}/preview")
+async def preview_voice(series_id: int, cid: str, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
+    """A short acted sample in this character's voice (or {voice_id} to try another)."""
+    import base64
+
+    from ..services import elevenlabs_tts as el
+    from ..services.sarvam_tts import synthesize as sarvam
+
+    s = await _get(db, series_id)
+    b = load_bible(s.bible)
+    c = None if cid == "narrator" else find_char(b, cid)
+    if cid != "narrator" and not c:
+        raise HTTPException(status_code=404, detail="Character not found")
+    voice = dict((b.get("narrator_voice") if cid == "narrator" else c.get("voice")) or {})
+    other = str((payload or {}).get("voice_id") or "").strip()
+    if other:
+        voice = _el_voice(b, other) if b.get("voice_provider") == "elevenlabs" else \
+            {"model": "bulbul:v4-flash" if "_" in other else "bulbul:v3", "id": other}
+    name = c["name"] if c else ""
+    te = lang_key(s.language) == "te"
+    if cid == "narrator":
+        line = "ఆ రాత్రి... ఆ ఇంట్లో ఏదో జరగబోతోందని ఎవరికీ తెలియదు." if te else \
+            "That night... nobody in the house knew what was about to happen."
+    else:
+        line = (f"[laughs] నా పేరు {name}! [sighs] నిజం చెప్పాలంటే... నాకు ఈ రోజు చాలా కోపంగా ఉంది!" if te else
+                f"[laughs] I'm {name}! [sighs] Honestly... today I'm really, really angry!")
+    try:
+        if el.is_elevenlabs(voice.get("model")):
+            wav = await el.synthesize(line, voice.get("id") or "", s.language, voice.get("model"))
+        else:
+            wav = await sarvam(el.strip_tags(line), language=s.language, voice_id=voice.get("id") or None,
+                               model=voice.get("model") or None)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e)[:400])
+    return {"audio_base64": base64.b64encode(wav).decode(), "content_type": "audio/wav"}
+
+
+@router.post("/{series_id}/episodes/{video_id}/remake", status_code=202)
+async def remake_episode(series_id: int, video_id: int, db: AsyncSession = Depends(get_db)):
+    """Same script, new performance: re-voice every line with the series'
+    current voices, redo the visuals (talking video if on) and render again."""
+    from sqlalchemy.orm import selectinload
+
+    from ..models import Scene
+    from ..services.lesson_slides import normalize_lesson
+    from ..services.series import unit_voice
+
+    s = await _get(db, series_id)
+    b = load_bible(s.bible)
+    v = (await db.execute(select(Video).where(Video.id == video_id).options(selectinload(Video.scenes)))).scalar_one_or_none()
+    if not v or v.series_id != s.id or not v.episode_no:
+        raise HTTPException(status_code=404, detail="Episode not found in this series")
+    busy = (await db.execute(select(Job).where(Job.video_id == v.id, Job.status.in_(("queued", "running"))))).scalars().first()
+    if busy:
+        raise HTTPException(status_code=409, detail=f"This episode is busy ({busy.type}) — wait for it to finish")
+    lesson = normalize_lesson(v.lesson)
+    for sc in v.scenes:
+        try:
+            spec = json.loads(sc.slide) if sc.slide else {}
+            si, rv = int(spec.get("slide", 0)), int(spec.get("reveal", 0))
+            sl = lesson["slides"][si]
+            it = sl["items"][rv - 1] if rv > 0 else {}
+            unit = {"char": it.get("char") or "narrator", "emotion": it.get("emotion") or ("serious" if rv == 0 else "calm")}
+        except Exception:
+            continue
+        vo = unit_voice(b, unit, s.language)
+        sc.voice_id, sc.tts_model, sc.tts_pace = vo.get("id"), vo.get("model"), vo.get("pace")
+        sc.audio_url, sc.audio_duration = None, None
+        sc.visual_url, sc.sub_visuals = None, None
+        sc.slide = json.dumps({"slide": si, "reveal": rv})
+    for sl in lesson["slides"]:
+        sl.pop("shots", None)  # new faces/voices -> new shots
+    lesson["auto_make"] = True
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    v.status = "scripted"
+    await db.commit()
+    job_id = await enqueue_job(v.id, "voice")
+    return {"job_id": job_id}
 
 
 @router.post("/{series_id}/portraits", status_code=202)

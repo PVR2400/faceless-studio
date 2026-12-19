@@ -8,7 +8,7 @@ import { Card, PageHeader, StatusPill } from "../../../components/ui";
 const API = "/backend";
 const fileUrl = (u?: string | null) => (!u ? "" : u.startsWith("http") ? u : `${API}${u}`);
 
-type Voice = { model: string; id: string };
+type Voice = { model: string; id: string; name?: string };
 type Character = {
   id: string;
   name: string;
@@ -56,8 +56,17 @@ type Detail = {
   next_episode: number;
   next_plan: Plan | null;
   summaries: Record<string, string>;
-  voices: { id: string; gender: string }[];
+  voices: { id: string; gender: string; name?: string; age?: string; accent?: string }[];
+  voice_provider: "sarvam" | "elevenlabs";
+  talking: boolean;
+  narrator_voice: Voice | null;
+  elevenlabs_ready: boolean;
+  talking_ready: boolean;
 };
+
+const USD_INR = 88;
+const voiceLabel = (v: { id: string; gender: string; name?: string; age?: string; accent?: string }) =>
+  v.name ? `${v.name} (${[v.gender, v.age, v.accent].filter(Boolean).join(", ")})` : `${v.id} (${v.gender})`;
 
 const MOODS = ["calm", "happy", "angry", "upset"] as const;
 const MOOD_ICON: Record<string, string> = { calm: "🙂", happy: "😄", angry: "😠", upset: "😨" };
@@ -135,22 +144,13 @@ export default function SeriesDetail() {
     }
   };
 
-  const testVoice = async (c: Character, voiceId: string) => {
-    setPlaying(c.id);
+  const testVoice = async (cid: string) => {
+    setPlaying(cid);
     try {
-      const line =
-        d?.language === "en-IN"
-          ? `Hi, I'm ${c.name}. You're going to remember this name.`
-          : `నమస్తే, నా పేరు ${c.name}. ఈ పేరు మీరు మర్చిపోలేరు.`;
-      const res = await fetch(`${API}/channels/voice-preview`, {
+      const res = await fetch(`${API}/series/${id}/characters/${cid}/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          language: d?.language,
-          voice_id: voiceId,
-          tts_model: voiceId.includes("_") ? "bulbul:v4-flash" : "bulbul:v3",
-          text: line,
-        }),
+        body: "{}",
       });
       if (!res.ok) throw new Error(await errText(res));
       const b = await res.json();
@@ -240,6 +240,102 @@ export default function SeriesDetail() {
         </div>
       </Card>
 
+      {/* Acting: voices + talking video */}
+      {d.characters.length > 0 && (
+        <Card className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-extrabold text-slate-800">🎬 Acting</h2>
+            <span className="text-xs text-slate-500">
+              How the characters perform. Changes apply to new episodes, or press ♻ Remake on an episode.
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-gray-200 p-3">
+              <div className="mb-1 text-sm font-bold text-slate-700">🎙 Voices</div>
+              <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                {(
+                  [
+                    ["sarvam", "Sarvam", "Cheaper (~₹2.5/min). No laughs or sighs."],
+                    ["elevenlabs", "ElevenLabs", "Acts emotions: [laughs], [whispers], [crying], anger… (~₹6/min)"],
+                  ] as const
+                ).map(([v, label, title]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    title={title}
+                    disabled={!!busy || (v === "elevenlabs" && !d.elevenlabs_ready)}
+                    onClick={() =>
+                      v !== d.voice_provider && act("prov", `/series/${d.id}/settings`, { voice_provider: v }, "PATCH")
+                    }
+                    className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-bold disabled:opacity-50 ${
+                      d.voice_provider === v ? "bg-white text-rose-700 shadow-sm" : "text-slate-500"
+                    }`}
+                  >
+                    {busy === "prov" && d.voice_provider !== v ? "Casting…" : label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                {d.voice_provider === "elevenlabs"
+                  ? "ElevenLabs performs each line with emotion tags. Voices come from your ElevenLabs account (add more under Voices there, then switch Sarvam → ElevenLabs to re-cast)."
+                  : d.elevenlabs_ready
+                    ? "Switch to ElevenLabs for real acting — every character gets a fitting voice from your account."
+                    : "For real acting add ELEVENLABS_API_KEY to the Railway api and worker variables."}
+              </p>
+              {d.narrator_voice && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+                  <span className="font-semibold text-slate-600">Narrator:</span>
+                  <select
+                    value={d.narrator_voice.id}
+                    onChange={(e) =>
+                      act("narr", `/series/${d.id}/characters/narrator`, { voice: { id: e.target.value } }, "PATCH")
+                    }
+                    className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm"
+                  >
+                    {!d.voices.some((v) => v.id === d.narrator_voice?.id) && (
+                      <option value={d.narrator_voice.id}>{d.narrator_voice.name || d.narrator_voice.id}</option>
+                    )}
+                    {d.voices.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {voiceLabel(v)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => testVoice("narrator")}
+                    disabled={playing === "narrator"}
+                    className="rounded-lg border border-gray-300 px-2 py-1 font-semibold hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {playing === "narrator" ? "🔊 …" : "🔊 Test"}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="rounded-xl border border-gray-200 p-3">
+              <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={d.talking}
+                  disabled={!!busy || (!d.talking && !d.talking_ready)}
+                  onChange={(e) => act("talk", `/series/${d.id}/settings`, { talking: e.target.checked }, "PATCH")}
+                />
+                🗣 Real talking video
+              </label>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                Each character is drawn <b>in</b> the scene (office chair, canteen, meeting room — face kept from their
+                portrait) and every line becomes a lip-synced clip: mouth, head and hands move like a real actor.
+                Narrator lines stay pictures.
+              </p>
+              <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                {d.talking_ready
+                  ? `Extra ≈ ₹${Math.round(d.episode_minutes * 60 * 0.025 * USD_INR + 8 * 0.04 * USD_INR)} per ${d.episode_minutes}-min episode (~₹130/min, Replicate, billed by them).`
+                  : "Needs REPLICATE_API_TOKEN in the Railway api and worker variables (and R2 storage)."}
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Characters */}
       {d.characters.length > 0 && (
         <Card className="p-4">
@@ -294,16 +390,16 @@ export default function SeriesDetail() {
                     title="Voice for this character"
                   >
                     {!d.voices.some((v) => v.id === c.voice?.id) && c.voice?.id && (
-                      <option value={c.voice.id}>{c.voice.id}</option>
+                      <option value={c.voice.id}>{c.voice.name || c.voice.id}</option>
                     )}
                     {d.voices.map((v) => (
                       <option key={v.id} value={v.id}>
-                        {v.id} ({v.gender})
+                        {voiceLabel(v)}
                       </option>
                     ))}
                   </select>
                   <button
-                    onClick={() => c.voice?.id && testVoice(c, c.voice.id)}
+                    onClick={() => testVoice(c.id)}
                     disabled={playing === c.id}
                     className="rounded-lg border border-gray-300 px-2 py-1 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
                   >
@@ -395,6 +491,22 @@ export default function SeriesDetail() {
                         </span>
                       )}
                       <StatusPill status={e.status} />
+                      {!running && (e.status === "rendered" || e.status === "failed" || e.job?.status === "failed") && (
+                        <button
+                          onClick={() =>
+                            window.confirm(
+                              `Remake episode ${n} with the current voices${d.talking ? " and real talking video" : ""}? ` +
+                                "Same story; voices, visuals and video are made again" +
+                                (d.talking ? ` (talking video ≈ ₹${Math.round(d.episode_minutes * 60 * 0.025 * USD_INR)}).` : "."),
+                            ) && act(`remake-${e.id}`, `/series/${d.id}/episodes/${e.id}/remake`, {})
+                          }
+                          disabled={!!busy}
+                          className="rounded-lg border border-rose-300 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          title="Same script, new performance with the current voices / talking video"
+                        >
+                          {busy === `remake-${e.id}` ? "…" : "♻ Remake"}
+                        </button>
+                      )}
                       <Link
                         href={`/videos/${e.id}`}
                         className="rounded-lg border border-gray-300 px-2 py-1 font-semibold hover:bg-slate-50"

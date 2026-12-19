@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     YOUTUBE_TRANSCRIPT_API_KEY: str = Field(default="")  # transcriptapi.com (free 100 req)
     GEMINI_IMAGE_MODEL: str = Field(default="gemini-2.5-flash-image")
     ELEVENLABS_API_KEY: str = Field(default="")
+    ELEVENLABS_MODEL: str = Field(default="eleven_v3")  # Telugu + audio tags ([laughs], [whispers]); $0.08 / 1k chars
+    # Web series "real talking video" (Replicate): character-in-scene shots + lip-synced clips.
+    REPLICATE_API_TOKEN: str = Field(default="")
+    REPLICATE_SHOT_MODEL: str = Field(default="black-forest-labs/flux-kontext-pro")
+    REPLICATE_AVATAR_MODEL: str = Field(default="prunaai/p-video-avatar")  # ~$0.025 per second at 720p
     NEXT_PUBLIC_API_URL: str = Field(default="http://localhost:8000")
     # Publishing (YouTube OAuth). SECRET_KEY encrypts stored platform tokens
     # (or set TOKEN_ENCRYPTION_KEY to a ready Fernet key).

@@ -290,8 +290,10 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                                         "count": QUIZ_SECONDS})
                         entry["quiz_fx"] = _fx
                 # Full-screen picture style: caption overlay + continuous zoom (slice set below).
-                if isinstance(_sl, dict) and _sl.get("kb"):
-                    entry["kb_key"] = s.visual_url
+                # (web series talking clips carry an overlay without kb: name + subtitle over the video)
+                if isinstance(_sl, dict) and (_sl.get("kb") or _sl.get("overlay")):
+                    if _sl.get("kb"):
+                        entry["kb_key"] = s.visual_url
                     if _sl.get("overlay"):
                         _ov = f"{s.order:03d}_ov.png"
                         try:

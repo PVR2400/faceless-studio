@@ -364,6 +364,8 @@ def normalize_lesson(raw) -> dict:
                 item["char"] = it["char"].strip()[:40]
                 if isinstance(it.get("emotion"), str) and it["emotion"].strip():
                     item["emotion"] = it["emotion"].strip().lower()[:20]
+                if isinstance(it.get("tts"), str) and it["tts"].strip():
+                    item["tts"] = " ".join(it["tts"].split())[:700]  # acted text with [audio tags]
             if it.get("quiz"):
                 from app.services.quiz import parse_quiz
 
@@ -372,9 +374,12 @@ def normalize_lesson(raw) -> dict:
                     item["quiz"] = _q  # facts "guess first" moment (services/quiz.py)
             items.append(item)
         slide = {"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items}
-        for k in ("bg", "bg_url"):  # web series scene background (prompt, picture)
+        for k in ("bg", "bg_url", "blocking"):  # web series scene: background prompt/picture, who does what
             if isinstance(s.get(k), str) and s[k].strip():
                 slide[k] = s[k].strip()[:500]
+        if isinstance(s.get("shots"), dict):  # web series: {character id: picture of them in this scene}
+            slide["shots"] = {str(k)[:40]: str(v)[:500] for k, v in s["shots"].items()
+                              if isinstance(v, str) and v}
         slides.append(slide)
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None

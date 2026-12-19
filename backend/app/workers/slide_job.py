@@ -169,6 +169,11 @@ async def _story_scenes(session, job, video, lesson: dict, targets, storage) -> 
         video.lesson = json.dumps(lesson, ensure_ascii=False)
         await session.commit()
 
+    from app.config import settings as _settings
+
+    if bible.get("talking") and _settings.REPLICATE_API_TOKEN:
+        return await _story_talking(session, job, video, lesson, targets, storage, bible, language)
+
     # 2 · Portraits needed by these lines.
     portraits: dict[str, bytes] = {}
 
@@ -229,6 +234,196 @@ async def _story_scenes(session, job, video, lesson: dict, targets, storage) -> 
         job.progress = 40 + int(done / max(1, len(targets)) * 60)
         await session.commit()
     return done
+
+
+TALK_PARALLEL = 4  # Replicate runs at once
+
+
+def _img_ext(data: bytes) -> tuple[str, str]:
+    if data[:4] == b"\x89PNG":
+        return ".png", "image/png"
+    if data[:4] == b"RIFF":
+        return ".webp", "image/webp"
+    return ".jpg", "image/jpeg"
+
+
+async def _story_talking(session, job, video, lesson: dict, targets, storage, bible: dict, language: str) -> int | None:
+    """Web series "real talking video": per scene, a picture of each speaking
+    character IN the place (face kept from their portrait), then every line =
+    a lip-synced clip of that picture speaking the line's audio, with the name
+    and subtitle on top. Title card and narrator lines stay stills; a line whose
+    clip fails falls back to its still picture."""
+    from app.services import replicate_client as rc
+    from app.services.series import NARRATOR, find_char, shot_prompt, story_overlay_png, talk_prompt
+
+    def line_of(s):
+        spec = json.loads(s.slide)
+        si, rv = int(spec.get("slide", 0)), int(spec.get("reveal", 0))
+        if si >= len(lesson["slides"]):
+            return si, rv, None, {}
+        sl = lesson["slides"][si]
+        items = sl.get("items") or []
+        it = items[rv - 1] if sl.get("type") != "title" and 0 < rv <= len(items) else {}
+        cid = it.get("char") if it.get("char") not in (None, NARRATOR) else None
+        return si, rv, cid, it
+
+    targets = [s for s in targets if int(json.loads(s.slide).get("slide", 0)) < len(lesson["slides"])]
+    sem = asyncio.Semaphore(TALK_PARALLEL)
+
+    async def limited(coro):
+        async with sem:
+            return await coro
+
+    # 1 · Character shots (one per scene per speaking character; reused by every line).
+    need = []
+    for s in targets:
+        si, rv, cid, _ = line_of(s)
+        if cid and not (lesson["slides"][si].get("shots") or {}).get(cid) and (si, cid) not in need:
+            need.append((si, cid))
+
+    async def make_shot(si, cid):
+        c = find_char(bible, cid)
+        portrait = ((c or {}).get("portraits") or {}).get("calm") or next(iter(((c or {}).get("portraits") or {}).values()), None)
+        if not (c and portrait):
+            raise ValueError(f"{cid} has no portrait yet")
+        data = await rc.character_shot(storage.presign_get(_key(portrait)),
+                                       shot_prompt(bible, c, lesson["slides"][si], language), seed=c.get("seed"))
+        return si, cid, data
+
+    if need:
+        await _log(session, job, f"Talking video: drawing {len(need)} character shot(s) in their scenes "
+                                 f"(Replicate {rc.settings.REPLICATE_SHOT_MODEL})…")
+        tasks = [asyncio.create_task(limited(make_shot(si, cid))) for si, cid in need]
+        done_n = 0
+        for fut in asyncio.as_completed(tasks):
+            try:
+                si, cid, data = await fut
+                ext, ctype = _img_ext(data)
+                url = storage.put_bytes(f"videos/{video.id}/shots/{si:02d}_{cid}_{uuid.uuid4().hex[:6]}{ext}", data, ctype)
+                lesson["slides"][si].setdefault("shots", {})[cid] = url
+            except rc.ReplicateError:
+                for t in tasks:
+                    t.cancel()
+                raise
+            except Exception as e:
+                await _log(session, job, f"Shot skipped ({str(e)[:200]})")
+            done_n += 1
+            job.progress = int(done_n / len(need) * 30)
+            video.lesson = json.dumps(lesson, ensure_ascii=False)
+            await session.commit()
+
+    # 2 · Talking clips (lines with a speaker + shot + audio); stills for the rest.
+    portraits: dict[str, bytes] = {}
+
+    async def still(s, si, rv, cid, picture: str | None):
+        """Picture with a slow zoom + overlay (title card, narrator, fallbacks)."""
+        sl = lesson["slides"][si]
+        if picture:
+            png = await asyncio.to_thread(story_overlay_png, bible, lesson, si, rv, {}, language, True)
+            vis = picture
+        else:  # no shot of the speaker: classic drama card over the place
+            for k in ([f"{cid}:calm"] if cid else []):
+                c = find_char(bible, cid)
+                u = ((c or {}).get("portraits") or {}).get("calm")
+                if u and k not in portraits:
+                    try:
+                        portraits[k] = storage.read_bytes(_key(u))
+                    except Exception:
+                        pass
+            png = await asyncio.to_thread(story_overlay_png, bible, lesson, si, rv, portraits, language,
+                                          sl.get("type") != "title" and not cid)
+            vis = sl.get("bg_url")
+        if not vis:  # no picture at all: the overlay on a dark gradient as a still
+            import io as _io
+
+            from PIL import Image
+
+            from app.services.picture_scenes import picture_base
+
+            base = picture_base(None)
+            base.alpha_composite(Image.open(_io.BytesIO(png)).convert("RGBA"))
+            buf = _io.BytesIO()
+            base.convert("RGB").save(buf, "PNG")
+            s.visual_url = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{uuid.uuid4().hex[:6]}.png",
+                                             buf.getvalue(), "image/png")
+            s.slide = json.dumps({"slide": si, "reveal": rv})
+        else:
+            ov = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{uuid.uuid4().hex[:6]}_ov.png", png,
+                                   "image/png")
+            s.visual_url = vis
+            s.slide = json.dumps({"slide": si, "reveal": rv, "overlay": ov, "kb": 1})
+        s.motion, s.visual_type, s.sub_visuals = "static", "image", None
+
+    clip_jobs = []
+    stills = 0
+    for s in targets:
+        si, rv, cid, it = line_of(s)
+        shot = (lesson["slides"][si].get("shots") or {}).get(cid) if cid else None
+        if cid and shot and s.audio_url:
+            clip_jobs.append((s, si, rv, cid, it, shot))
+        else:
+            await still(s, si, rv, cid, shot)
+            stills += 1
+    await session.commit()
+
+    secs = sum(float(s.audio_duration or 0) for s, *_ in clip_jobs)
+    await _log(session, job, f"Talking video: {len(clip_jobs)} lip-synced clip(s), ~{secs:.0f} s "
+                             f"(≈ ${secs * 0.025:.2f} at 720p, {rc.settings.REPLICATE_AVATAR_MODEL}); {stills} still(s)")
+
+    async def make_clip(cj):
+        s, si, rv, cid, it, shot = cj
+        try:
+            data = await rc.talking_clip(storage.presign_get(_key(shot)), storage.presign_get(_key(s.audio_url)),
+                                         talk_prompt(find_char(bible, cid), it.get("emotion")))
+            return cj, data
+        except Exception as e:  # returned, so every result maps back to its line
+            return cj, e
+
+    tasks = [asyncio.create_task(limited(make_clip(cj))) for cj in clip_jobs]
+    ok_ids: set[int] = set()
+    finished = 0
+    billing_error = None
+    for fut in asyncio.as_completed(tasks):
+        try:
+            (s, si, rv, cid, it, shot), res = await fut
+        except asyncio.CancelledError:
+            continue
+        await session.refresh(job)
+        if job.status == "cancelled":
+            for t in tasks:
+                t.cancel()
+            await _log(session, job, "Stopped by user — keeping finished scenes")
+            job.finished_at = datetime.now(timezone.utc)
+            await session.commit()
+            return None
+        if isinstance(res, Exception):
+            if isinstance(res, rc.ReplicateError) and billing_error is None:
+                billing_error = res
+                for t in tasks:
+                    t.cancel()
+            await _log(session, job, f"Scene {s.order}: clip failed — using the still picture ({str(res)[:200]})")
+        else:
+            clip = storage.put_bytes(f"videos/{video.id}/talk/{s.order:03d}_{uuid.uuid4().hex[:6]}.mp4", res,
+                                     "video/mp4")
+            png = await asyncio.to_thread(story_overlay_png, bible, lesson, si, rv, {}, language, True)
+            ov = storage.put_bytes(f"videos/{video.id}/slides/{s.order:03d}_{uuid.uuid4().hex[:6]}_ov.png", png,
+                                   "image/png")
+            s.visual_url = clip
+            s.slide = json.dumps({"slide": si, "reveal": rv, "overlay": ov})
+            s.motion, s.visual_type, s.sub_visuals = "static", "video", None
+            ok_ids.add(s.id)
+        finished += 1
+        job.progress = 30 + int(finished / max(1, len(clip_jobs)) * 70)
+        await session.commit()
+    # Lines without a clip (failed, or skipped after a billing error) -> the still shot.
+    for s, si, rv, cid, it, shot in clip_jobs:
+        if s.id not in ok_ids:
+            await still(s, si, rv, cid, shot)
+    await session.commit()
+    await _log(session, job, f"Talking video: {len(ok_ids)}/{len(clip_jobs)} clip(s) made")
+    if billing_error is not None:
+        raise billing_error
+    return len(targets)
 
 
 def run_slide_job(job_id: int, scene_id: int | None = None) -> None:

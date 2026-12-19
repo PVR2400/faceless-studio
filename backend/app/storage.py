@@ -26,6 +26,9 @@ class LocalStorage:
     def _path(self, key: str) -> Path:
         return self.base / key.lstrip("/")
 
+    def presign_get(self, key: str, expires: int = 3600) -> str:
+        raise StorageError("Outside AI services can't reach local files — use R2 storage (STORAGE_BACKEND=r2)")
+
     def get_url(self, key: str) -> str:
         return f"/files/{key}"
 
@@ -168,6 +171,12 @@ class R2Storage:
     def read_bytes(self, key: str) -> bytes:
         client = self._client()
         return client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+    def presign_get(self, key: str, expires: int = 3600) -> str:
+        """Short-lived HTTPS link to a private object (for outside AI services to fetch)."""
+        client = self._client()
+        return client.generate_presigned_url("get_object", Params={"Bucket": self.bucket, "Key": key.lstrip("/")},
+                                             ExpiresIn=expires)
 
     def presign_put(self, key: str, content_type: str, expires: int = 900) -> str:
         """Pre-signed PUT URL for direct browser -> R2 uploads."""

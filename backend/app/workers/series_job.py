@@ -129,6 +129,19 @@ async def _run_series(job_id: int, arg: str | None) -> None:
                                          f"{series.language}, {', '.join(genres) or 'drama'})…")
                 spec = await generate_series_bible(series.language, genres, series.idea or "", series.episode_minutes)
                 bible = bible_from_spec(spec.model_dump(), series.language, genres)
+                bible["talking"] = bool(settings.REPLICATE_API_TOKEN)
+                if settings.ELEVENLABS_API_KEY:
+                    try:
+                        from app.services.elevenlabs_tts import list_voices
+                        from app.services.series import assign_elevenlabs_voices
+
+                        voices = await list_voices()
+                        if voices:
+                            assign_elevenlabs_voices(bible, voices)
+                            bible["voice_provider"] = "elevenlabs"
+                            await _log(session, job, f"ElevenLabs cast: {len(voices)} voices in the account")
+                    except Exception as e:
+                        await _log(session, job, f"ElevenLabs voices unavailable — using Sarvam ({str(e)[:160]})")
                 series.title = bible["title"][:300]
                 await _save(session, series, bible)
                 await _log(session, job, f"Bible ready: {bible['title']!r} — {len(bible['characters'])} characters, "

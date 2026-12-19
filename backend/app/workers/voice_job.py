@@ -145,13 +145,26 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                     if isinstance(_spec, dict) and scene_student(_lesson, _spec):
                         _sv = student_voice(_lesson)
                         eff_voice, eff_model, eff_pace = _sv["id"], _sv["model"], _sv.get("pace", 1.0)
-                wav = await synthesize(
-                    scene.narration,
-                    language=video_language(video, channel.language),
-                    voice_id=eff_voice,
-                    model=eff_model,
-                    pace=eff_pace,
-                )
+                from app.services import elevenlabs_tts as _el
+
+                if _el.is_elevenlabs(eff_model):
+                    # Web series line acted by ElevenLabs: the text with its [audio tags].
+                    _text = scene.narration
+                    try:
+                        _sp = json.loads(scene.slide) if scene.slide else {}
+                        _it = _lesson["slides"][int(_sp["slide"])]["items"][int(_sp["reveal"]) - 1]
+                        _text = _it.get("tts") or _el.acted_text(scene.narration, _it.get("emotion"))
+                    except Exception:
+                        pass
+                    wav = await _el.synthesize(_text, eff_voice, video_language(video, channel.language), eff_model)
+                else:
+                    wav = await synthesize(
+                        scene.narration,
+                        language=video_language(video, channel.language),
+                        voice_id=eff_voice,
+                        model=eff_model,
+                        pace=eff_pace,
+                    )
                 key = f"videos/{video.id}/audio/{scene.order:03d}.wav"
                 scene.audio_url = storage.put_bytes(key, wav, "audio/wav")
                 scene.audio_duration = wav_duration(wav)
@@ -177,7 +190,8 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
         except NotImplementedError as e:
             await _fail(session, job, video, str(e), retryable=False)
         except Exception as e:
+            from app.services.elevenlabs_tts import ElevenLabsError
             from app.services.sarvam_tts import SarvamAccountError
 
-            await _fail(session, job, video, str(e), retryable=not isinstance(e, SarvamAccountError),
+            await _fail(session, job, video, str(e), retryable=not isinstance(e, (SarvamAccountError, ElevenLabsError)),
                         scene_id=scene_id)

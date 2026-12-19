@@ -417,9 +417,17 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
         _strip = f",crop=iw:ih*{1.0 - _p:.3f}:0:0" if _p > 0 else ""
         vf = (f"crop='min(iw,ih*{W}/{H})':'min(ih,iw*{H}/{W})':(iw-ow)/2:(ih-oh)/2"
               f"{_strip},scale={W}:{H},fps={FPS},format=yuv420p")
-        cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
-               "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, *afilter,
-               "-t", f"{dur:.3f}", *enc, str(out)]
+        ov = proj / scene["overlay"] if scene.get("overlay") else None
+        if ov is not None and ov.exists():
+            # Web series talking clip: the speaker's name + subtitle over the video.
+            cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
+                   "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(ov),
+                   "-filter_complex", f"[0:v]{vf}[bg];[2:v]format=rgba[ov];[bg][ov]overlay=0:0,format=yuv420p[vout]",
+                   "-map", "[vout]", "-map", "1:a:0", *afilter, "-t", f"{dur:.3f}", *enc, str(out)]
+        else:
+            cmd = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(visual), "-i", str(audio),
+                   "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, *afilter,
+                   "-t", f"{dur:.3f}", *enc, str(out)]
     else:
         motion = scene.get("motion") or MOTIONS[idx % len(MOTIONS)]
         cmd = ["ffmpeg", "-y", "-i", str(visual), "-i", str(audio),

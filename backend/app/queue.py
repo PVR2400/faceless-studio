@@ -54,7 +54,8 @@ async def enqueue_job(video_id: int | None, job_type: str, scene_id: int | None 
     if not func:
         raise ValueError(f"Unknown job type: {job_type}")
 
-    timeout = 4 * 60 * 60 if job_type == "movie" else 60 * 60 if job_type in ("visual_ai", "render", "shots", "publish", "fshorts", "series") else 30 * 60
+    # slides: web series talking clips can take a while (many Replicate runs).
+    timeout = 4 * 60 * 60 if job_type in ("movie", "slides") else 60 * 60 if job_type in ("visual_ai", "render", "shots", "publish", "fshorts", "series") else 30 * 60
     if arg is not None:
         args = (job_id, arg)
     elif scene_id is not None:

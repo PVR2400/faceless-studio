@@ -27,13 +27,15 @@ import io
 import json
 import re
 
+from app.services.elevenlabs_tts import PROVIDER_PREFIX, acted_text, is_elevenlabs, strip_tags
+
 W, H = 1920, 1080
 GENRES = ["Comedy", "Thriller", "Horror", "Horror comedy", "Love", "Romantic", "Family drama", "Action",
           "Mystery", "Crime drama", "Fantasy", "Sci-fi", "Village drama", "College life", "Office comedy"]
 ROLES = ["hero", "heroine", "villain", "comic", "friend", "parent", "elder", "kid", "support"]
 MOODS = ["calm", "happy", "angry", "upset"]
 EMOTIONS = ["calm", "happy", "laugh", "excited", "romantic", "teasing", "proud", "angry", "rude", "shout",
-            "annoyed", "sad", "crying", "scared", "shocked", "nervous", "whisper", "evil", "serious"]
+            "annoyed", "sarcastic", "sad", "crying", "scared", "shocked", "nervous", "whisper", "evil", "serious"]
 NARRATOR = "narrator"
 EPISODES_PER_WEEK = 6
 MINUTES = (2, 5, 15, 18, 20)  # presets in the UI
@@ -48,7 +50,7 @@ def scene_range(minutes: int) -> tuple[int, int]:
 _MOOD_OF = {
     "angry": "angry", "rude": "angry", "shout": "angry", "annoyed": "angry", "evil": "angry",
     "happy": "happy", "laugh": "happy", "excited": "happy", "romantic": "happy", "teasing": "happy",
-    "proud": "happy",
+    "proud": "happy", "sarcastic": "happy",
     "sad": "upset", "crying": "upset", "scared": "upset", "shocked": "upset", "nervous": "upset",
 }
 _PACE_OF = {
@@ -65,11 +67,12 @@ _MOOD_PROMPT = {
 
 # Sarvam voices (bulbul v3 names) for characters; narrators use v4 narration personas.
 _MALE = {
-    "te": ["ratan", "kabir", "shubh", "aditya", "mani", "varun", "rahul", "rohan", "vijay", "dev", "anand", "gokul"],
+    # Sarvam's recommended Telugu voices first (best-practices guide), then the rest.
+    "te": ["shubh", "ratan", "rohan", "mani", "rehan", "ashutosh", "varun", "kabir", "aditya", "anand", "gokul", "vijay"],
     "en": ["shubh", "kabir", "aditya", "rahul", "varun", "rohan", "mani", "dev", "amit", "anand", "gokul", "tarun"],
 }
 _FEMALE = {
-    "te": ["priya", "ishita", "kavya", "shreya", "neha", "pooja", "roopa", "kavitha", "simran", "ritu"],
+    "te": ["neha", "priya", "ishita", "pooja", "ritu", "roopa", "shreya", "kavya", "kavitha", "simran"],
     "en": ["ishita", "priya", "simran", "tanya", "shreya", "neha", "kavya", "ritu", "roopa", "pooja"],
 }
 _NARRATOR_VOICE = {"te": {"model": "bulbul:v4-flash", "id": "tarun_te_narration"},
@@ -235,13 +238,21 @@ def story_lesson(bible: dict, script: dict, episode: int, language: str, series_
             cid = str(ln.get("char") or "").strip().lower()
             cid = cid if cid in ids else names.get(cid, NARRATOR)
             emo = str(ln.get("emotion") or "calm").lower().strip()
-            items.append({"kind": "text", "show": say[:300], "note": "", "say": say, "char": cid,
-                          "emotion": emo if emo in EMOTIONS else "calm"})
+            emo = emo if emo in EMOTIONS else "calm"
+            clean = strip_tags(say)
+            if not clean:
+                continue
+            item = {"kind": "text", "show": clean[:300], "note": "", "say": clean, "char": cid, "emotion": emo}
+            if cid != NARRATOR:
+                item["tts"] = acted_text(say, emo)
+            items.append(item)
         if not items:
             continue
         place = " ".join(str(sc.get("place") or "").split())[:80] or "Somewhere"
         slide = {"type": "points", "title": place, "say": "", "items": items,
                  "bg": str(sc.get("place_prompt") or place)[:400]}
+        if str(sc.get("blocking") or "").strip():
+            slide["blocking"] = " ".join(str(sc["blocking"]).split())[:500]
         if places.get(place):
             slide["bg_url"] = places[place]
         slides.append(slide)
@@ -264,15 +275,79 @@ def story_units(lesson: dict) -> list[dict]:
                         "show": sl.get("title") or ""})
         for ri, it in enumerate(sl.get("items") or []):
             out.append({"slide": si, "reveal": ri + 1, "narration": it["say"], "char": it.get("char") or NARRATOR,
-                        "emotion": it.get("emotion") or "calm", "show": it.get("show") or ""})
+                        "emotion": it.get("emotion") or "calm", "show": it.get("show") or "",
+                        "tts": it.get("tts") or ""})
     return out
 
 
 def unit_voice(bible: dict, unit: dict, language: str) -> dict:
     c = find_char(bible, unit.get("char") or "")
-    v = dict(c["voice"]) if c and isinstance(c.get("voice"), dict) else narrator_voice(language)
-    v["pace"] = pace_of(unit.get("emotion")) if c else 0.97
+    if c and isinstance(c.get("voice"), dict) and c["voice"].get("id"):
+        v = dict(c["voice"])
+    else:
+        nv = bible.get("narrator_voice")
+        v = dict(nv) if isinstance(nv, dict) and nv.get("id") else narrator_voice(language)
+    if is_elevenlabs(v.get("model")):
+        v["pace"] = 1.0  # ElevenLabs acts the emotion from the audio tags
+    else:
+        v["pace"] = pace_of(unit.get("emotion")) if c else 0.97
     return v
+
+
+# ------------------------------------------------------------ ElevenLabs cast
+
+def _el_score(v: dict, female: bool, age: int, role: str) -> float:
+    g = v.get("gender") or ""
+    if g and (g.startswith("f") != female):
+        return -100.0
+    s = 0.0 if g else -5.0
+    va = v.get("age") or ""
+    want = "old" if age >= 50 else ("young" if age < 30 else "middle")
+    if va:
+        s += 3.0 if want in va else (1.0 if want == "middle" else -1.0)
+    use = (v.get("use") or "") + " " + (v.get("name") or "").lower()
+    if role == "villain" and any(w in use for w in ("deep", "dark", "villain", "gravel", "menac", "intense")):
+        s += 2.0
+    if any(w in use for w in ("character", "conversational", "narrative", "story", "animation")):
+        s += 1.0
+    if any(w in use for w in ("news", "meditation", "asmr")):
+        s -= 2.0
+    return s
+
+
+def assign_elevenlabs_voices(bible: dict, voices: list[dict]) -> None:
+    """Give every character (and the narrator) a distinct ElevenLabs voice that
+    fits gender, age and role — from the voices in the user's account."""
+    model = PROVIDER_PREFIX + (settings_el_model())
+    used: set[str] = set()
+    for c in bible.get("characters") or []:
+        female = str(c.get("gender") or "").startswith("f")
+        ranked = sorted(voices, key=lambda v: -_el_score(v, female, int(c.get("age") or 30), c.get("role") or ""))
+        pick = next((v for v in ranked if v["id"] not in used and _el_score(v, female, 30, "") > -50), None) \
+            or next((v for v in ranked if _el_score(v, female, 30, "") > -50), None) or (ranked[0] if ranked else None)
+        if pick:
+            used.add(pick["id"])
+            c["voice"] = {"model": model, "id": pick["id"], "name": pick["name"]}
+    narr = sorted((v for v in voices if v["id"] not in used),
+                  key=lambda v: -(_el_score(v, False, 40, "") + (3 if "narrat" in (v.get("use") or "") else 0)))
+    if narr or voices:
+        v = (narr or voices)[0]
+        bible["narrator_voice"] = {"model": model, "id": v["id"], "name": v["name"]}
+
+
+def settings_el_model() -> str:
+    from app.config import settings
+
+    return settings.ELEVENLABS_MODEL or "eleven_v3"
+
+
+def use_sarvam_voices(bible: dict, language: str) -> None:
+    """Back to Sarvam: fresh fitting voices, Sarvam narrator."""
+    for c in bible.get("characters") or []:
+        if isinstance(c.get("voice"), dict) and is_elevenlabs(c["voice"].get("model")):
+            c.pop("voice", None)
+    assign_voices(bible.get("characters") or [], language)
+    bible.pop("narrator_voice", None)
 
 
 def scene_pair(lesson: dict, si: int, rv: int) -> tuple[str | None, str | None]:
@@ -390,15 +465,23 @@ def _episode_card(img, bible: dict, lesson: dict, language: str):
 
 
 def story_overlay_png(bible: dict, lesson: dict, si: int, rv: int, portraits: dict[str, bytes],
-                      language: str) -> bytes:
+                      language: str, subtitle_only: bool = False) -> bytes:
     """Transparent 1920x1080 drama-card overlay for one line.
-    portraits: {"<char id>:<mood>": image bytes}."""
+    portraits: {"<char id>:<mood>": image bytes}. subtitle_only: the actors are
+    on screen (talking video), so only the name + subtitle are drawn."""
     from PIL import Image
 
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sl = lesson["slides"][si]
     if sl.get("type") == "title":
         _episode_card(img, bible, lesson, language)
+    elif subtitle_only:
+        items = sl.get("items") or []
+        it = items[rv - 1] if 0 < rv <= len(items) else {}
+        me = it.get("char") if it.get("char") != NARRATOR else None
+        c = find_char(bible, me) if me else None
+        _subtitle(img, c["name"] if c else None, it.get("show") or it.get("say") or "", name_color(bible, me),
+                  narrator=c is None)
     else:
         items = sl.get("items") or []
         it = items[rv - 1] if 0 < rv <= len(items) else {}
@@ -512,6 +595,40 @@ def movie_chapters(parts: list[tuple[int, str, float]], language: str) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------ talking video
+
+_ADVERB = {
+    "angry": "angrily, frowning", "rude": "rudely, with attitude", "shout": "shouting, very agitated",
+    "annoyed": "irritated", "happy": "happily, smiling", "laugh": "laughing", "excited": "excitedly",
+    "romantic": "softly and lovingly, gentle smile", "teasing": "teasingly, playful smile", "proud": "proudly",
+    "sarcastic": "sarcastically, smirking", "sad": "sadly, eyes down", "crying": "crying, tearful",
+    "scared": "fearfully, eyes wide", "shocked": "in shock", "nervous": "nervously, fidgeting",
+    "whisper": "in a whisper, leaning in", "evil": "menacingly, cold stare", "serious": "seriously",
+}
+
+
+def shot_prompt(bible: dict, c: dict, slide: dict, language: str) -> str:
+    """Instruction for an image-editing model: put the person from the portrait
+    into this scene, doing what the blocking says, as a real TV-serial frame."""
+    te = lang_key(language) == "te"
+    where = slide.get("bg") or slide.get("title") or "a room"
+    blocking = slide.get("blocking") or ""
+    show = (f"Telugu TV serial in {bible.get('setting') or 'Andhra Pradesh / Telangana'}" if te
+            else f"American / British TV drama set in {bible.get('setting') or 'the USA'}")
+    return (f"Place this exact person — {c.get('name')}, {c.get('look') or ''} — into a new photo. Keep the face, "
+            f"hair, skin tone and identity exactly the same. Scene: {where}. "
+            + (f"Stage directions: {blocking} Show only {c.get('name')} doing their part. " if blocking else "")
+            + f"Photorealistic cinematic film still from a {show}, medium shot from the chest up, natural lighting, "
+              "realistic everyday clothes and props, the person looks slightly off-camera as if talking to someone, "
+              "mouth closed, 16:9, no text, no watermark.")[:1800]
+
+
+def talk_prompt(c: dict | None, emotion: str | None) -> str:
+    how = _ADVERB.get((emotion or "").lower().strip(), "naturally")
+    return (f"The person speaks {how}, like a real actor in a TV drama: natural head movements, blinking, "
+            "facial expressions and small hand gestures that match the words. Keep the background still.")
+
+
 def series_payload(s, bible: dict) -> dict:
     return {
         "id": s.id, "channel_id": s.channel_id, "title": bible.get("title") or s.title, "language": s.language,
@@ -524,6 +641,8 @@ def series_payload(s, bible: dict) -> dict:
                                                "speech_style", "voice", "portraits")}
                        for c in bible.get("characters") or []],
         "weeks": bible.get("weeks") or [], "places": len(bible.get("places") or {}),
+        "voice_provider": bible.get("voice_provider") or "sarvam", "talking": bool(bible.get("talking")),
+        "narrator_voice": bible.get("narrator_voice"),
     }
 
 

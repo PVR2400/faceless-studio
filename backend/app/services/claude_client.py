@@ -751,6 +751,7 @@ class StoryLineSpec(BaseModel):
 class StorySceneSpec(BaseModel):
     place: str         # short location name (reuse known names exactly)
     place_prompt: str  # English art prompt for the background (no people, no text)
+    blocking: str      # English: where each character is and what they physically do in this scene
     lines: list[StoryLineSpec]
 
 
@@ -814,7 +815,9 @@ EPISODE_SYSTEM = """You write one episode of a {language} web series for YouTube
 Write it like a binge-worthy TV serial:
 - cold_open: the narrator's opening (2-4 sentences): for episode 1 set the scene and hook the viewer; later episodes give a fast, gripping "previously" recap.
 - scenes: {scenes_lo} to {scenes_hi} scenes.{short_note} place = a short location name (reuse the KNOWN PLACES names exactly when the scene happens there, so the same background returns); place_prompt = English art prompt for that background (no people, no text).
+- blocking = one or two English sentences of stage directions for the camera: where each character is and what they physically do, like real people (e.g. "Ravi sits at his office desk typing, coffee mug beside him; Sita stands next to him holding files"). Use real everyday places and actions: office chairs, canteen tables, meeting rooms, sofas at home, auto-rickshaws, college benches.
 - lines: dialogue-driven. char = the character id, or "narrator" only for short scene-setting/action lines (sparingly). Each line = 1-2 sentences, max ~25 words, in that character's own voice and slang.
+- ACTING: the lines are performed by an expressive AI actor voice. Inside say you may add short English audio tags in square brackets right where a sound or delivery happens — [laughs], [chuckles], [sighs], [gasps], [whispers], [crying], [shouting], [nervous laugh], [clears throat], [pause] — at most 2 per line, never in narrator lines. Tags are performed, not shown.
 - emotion = one of: {emotions}. Write the emotion INTO the words so the voice can act it (exclamations, "Haha!", "Ayyo!", "Oh my God", stammering "I… I didn't…", pauses with "…"). Mix emotions within a scene; give the villain menace, the comic real jokes, the lovers chemistry.
 - Follow the episode plan, keep continuity with earlier episodes, and end on the plan's cliffhanger (do not add a "next episode" line — the app adds it).
 - LENGTH: the spoken words of all lines together must be AT LEAST {words} (about {minutes} minutes). Count.
