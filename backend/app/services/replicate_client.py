@@ -56,6 +56,38 @@ def _raise(resp: httpx.Response, what: str):
     raise RuntimeError(text)
 
 
+THROTTLE_WAIT_MAX = 600.0  # seconds one request may spend waiting out 429s
+
+
+def _retry_after(resp: httpx.Response, attempt: int) -> float:
+    """Seconds Replicate asks us to wait (header or JSON retry_after), else backoff."""
+    raw = resp.headers.get("retry-after")
+    if raw is None:
+        try:
+            raw = (resp.json() or {}).get("retry_after")
+        except Exception:
+            raw = None
+    try:
+        return max(1.0, min(60.0, float(raw)))
+    except (TypeError, ValueError):
+        return min(30.0, 2.0 * (attempt + 1))
+
+
+async def _send(client: httpx.AsyncClient, method: str, url: str, **kw) -> httpx.Response:
+    """One Replicate call that waits out throttling (429). New / low-credit
+    accounts may only start ~1 prediction at a time; without this every
+    request after the first failed and those lines quietly became pictures."""
+    waited, attempt = 0.0, 0
+    while True:
+        resp = await client.request(method, url, **kw)
+        if resp.status_code != 429 or waited >= THROTTLE_WAIT_MAX:
+            return resp
+        pause = _retry_after(resp, attempt)
+        await asyncio.sleep(pause)
+        waited += pause
+        attempt += 1
+
+
 def _resolve(schema: dict, prop: dict) -> dict:
     """Follow allOf/$ref (Replicate puts enums in components.schemas)."""
     for ref_holder in [prop, *(prop.get("allOf") or [])]:
@@ -101,7 +133,7 @@ def _as_input(fields: dict, name: str, url: str):
 async def model_schema(model: str, client: httpx.AsyncClient) -> dict:
     if model in _schema_cache:
         return _schema_cache[model]
-    resp = await client.get(f"{API}/models/{model}", headers=_headers())
+    resp = await _send(client, "GET", f"{API}/models/{model}", headers=_headers())
     if resp.status_code != 200:
         _raise(resp, f"model {model}")
     data = resp.json()
@@ -113,12 +145,12 @@ async def model_schema(model: str, client: httpx.AsyncClient) -> dict:
 
 async def run(model: str, inputs: dict, client: httpx.AsyncClient, timeout: float = 900) -> object:
     """Create a prediction and wait for its output."""
-    resp = await client.post(f"{API}/models/{model}/predictions", headers=_headers({"Prefer": "wait=60"}),
-                             json={"input": inputs})
+    resp = await _send(client, "POST", f"{API}/models/{model}/predictions", headers=_headers({"Prefer": "wait=60"}),
+                       json={"input": inputs})
     if resp.status_code == 404:  # community model: needs the version endpoint
         info = await model_schema(model, client)
-        resp = await client.post(f"{API}/predictions", headers=_headers({"Prefer": "wait=60"}),
-                                 json={"version": info["version"], "input": inputs})
+        resp = await _send(client, "POST", f"{API}/predictions", headers=_headers({"Prefer": "wait=60"}),
+                           json={"version": info["version"], "input": inputs})
     if resp.status_code not in (200, 201, 202):
         _raise(resp, f"run {model}")
     pred = resp.json()
@@ -128,7 +160,7 @@ async def run(model: str, inputs: dict, client: httpx.AsyncClient, timeout: floa
             raise RuntimeError(f"Replicate {model} timed out after {int(timeout)} s")
         await asyncio.sleep(POLL_SECONDS)
         url = (pred.get("urls") or {}).get("get") or f"{API}/predictions/{pred['id']}"
-        r = await client.get(url, headers=_headers())
+        r = await _send(client, "GET", url, headers=_headers())
         if r.status_code != 200:
             _raise(r, "poll")
         pred = r.json()
@@ -152,7 +184,7 @@ def first_url(output) -> str:
 
 
 async def download(url: str, client: httpx.AsyncClient) -> bytes:
-    r = await client.get(url, headers={"Authorization": f"Bearer {_token()}"}, follow_redirects=True)
+    r = await _send(client, "GET", url, headers={"Authorization": f"Bearer {_token()}"}, follow_redirects=True)
     if r.status_code != 200 or not r.content:
         raise RuntimeError(f"Could not download Replicate output ({r.status_code})")
     return r.content

@@ -194,6 +194,39 @@ def test_replicate_talking_clip_and_shot(monkeypatch):
                                 "aspect_ratio": "16:9", "seed": 7, "output_format": "jpg"}
 
 
+def test_replicate_waits_out_throttling(monkeypatch):
+    """Low-credit accounts get 429 for every prediction after the first: wait and retry, don't skip."""
+    monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "tok")
+    monkeypatch.setattr(rc, "POLL_SECONDS", 0)
+    rc._schema_cache.clear()
+    slept = []
+
+    async def fake_sleep(sec):
+        slept.append(sec)
+
+    monkeypatch.setattr(rc.asyncio, "sleep", fake_sleep)
+    _, inner = _replicate_mock(AVATAR_SCHEMA, "https://replicate.delivery/out.mp4")
+    throttled = {"n": 0}
+
+    def handler(req):
+        if req.method == "POST" and throttled["n"] < 2:
+            throttled["n"] += 1
+            return httpx.Response(429, json={"detail": "Request was throttled.", "retry_after": 7})
+        return inner.handle_request(req)
+
+    monkeypatch.setattr(rc, "_TRANSPORT", httpx.MockTransport(handler))
+    assert asyncio.run(rc.talking_clip("https://r2/shot.jpg", "https://r2/line.wav", "x")) == b"FILEDATA"
+    assert slept[:2] == [7.0, 7.0]
+
+    # Gives up after the wait budget and reports the 429.
+    monkeypatch.setattr(rc, "THROTTLE_WAIT_MAX", 10)
+    monkeypatch.setattr(rc, "_TRANSPORT", httpx.MockTransport(
+        lambda req: inner.handle_request(req) if req.method == "GET"
+        else httpx.Response(429, headers={"retry-after": "5"}, json={"detail": "throttled"})))
+    with pytest.raises(RuntimeError, match="429"):
+        asyncio.run(rc.talking_clip("https://a", "https://b", "x"))
+
+
 def test_replicate_billing_error(monkeypatch):
     monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "tok")
     rc._schema_cache.clear()
@@ -385,7 +418,7 @@ def test_talking_clip_made_is_video_scene(monkeypatch):
     asyncio.run(slide_job._story_scenes(_FakeSession(series), job, video, lesson, [scene], store))
     assert scene.visual_type == "video" and scene.visual_url.endswith(".mp4")
     assert json.loads(scene.slide)["overlay"]
-    assert "1/1 clip(s) made" in job.log
+    assert "1 of 1 spoken line(s) became clips" in job.log
 
 
 def test_series_episode_row_reports_clips_and_notes():

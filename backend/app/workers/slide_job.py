@@ -432,10 +432,11 @@ async def _story_talking(session, job, video, lesson: dict, targets, storage, bi
         if s.id not in ok_ids:
             await still(s, si, rv, cid, shot)
     await session.commit()
-    await _log(session, job, f"Talking video: {len(ok_ids)}/{len(clip_jobs)} clip(s) made")
+    speaking = sum(1 for s in targets if line_of(s)[2])
+    await _log(session, job, f"Talking video: {len(ok_ids)} of {speaking} spoken line(s) became clips"
+                             + (f" — first problem: {first_error}" if first_error and len(ok_ids) < speaking else ""))
     if billing_error is not None:
         raise billing_error
-    speaking = sum(1 for s in targets if line_of(s)[2])
     if speaking and not ok_ids:  # asked for video, got only pictures: fail with the reason
         why = first_error or ("no character shots" if not clip_jobs else "unknown")
         raise RuntimeError(f"Talking video: 0 of {speaking} spoken lines became clips — {why}")
