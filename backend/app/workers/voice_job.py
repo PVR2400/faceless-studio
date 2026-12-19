@@ -7,6 +7,7 @@ job re-voices every scene still missing audio).
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -113,6 +114,16 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
             )
 
             storage = get_storage()
+            # Lessons: a student's lines always use the student voice (the
+            # teacher-voice setting applies to every other scene).
+            _lesson = None
+            if getattr(video, "kind", None) == "lesson" and video.lesson:
+                try:
+                    from app.services.lesson_slides import normalize_lesson
+
+                    _lesson = normalize_lesson(video.lesson)
+                except Exception:
+                    _lesson = None
             for _vi, scene in enumerate(targets):
                 await session.refresh(job)
                 if job.status == "cancelled":
@@ -124,6 +135,16 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
                 eff_voice = scene.voice_id or channel.voice_id
                 eff_model = scene.tts_model or channel.tts_model or None
                 eff_pace = scene.tts_pace if scene.tts_pace is not None else (channel.tts_pace or 1.0)
+                if _lesson is not None and scene.slide:
+                    from app.services.lesson_slides import scene_student, student_voice
+
+                    try:
+                        _spec = json.loads(scene.slide)
+                    except Exception:
+                        _spec = {}
+                    if isinstance(_spec, dict) and scene_student(_lesson, _spec):
+                        _sv = student_voice(_lesson)
+                        eff_voice, eff_model, eff_pace = _sv["id"], _sv["model"], _sv.get("pace", 1.0)
                 wav = await synthesize(
                     scene.narration,
                     language=video_language(video, channel.language),

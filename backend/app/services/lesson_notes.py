@@ -170,7 +170,8 @@ def build_notes_pdf(lesson: dict, channel_name: str = "", video_url: str | None 
     math_w = frame_w - 30
     for slide in lesson.get("slides") or []:
         typ = slide.get("type")
-        items = slide.get("items") or []
+        # Notes keep the teacher's board content (classroom banter stays in the video).
+        items = [it for it in slide.get("items") or [] if it.get("speaker") != "student"]
         if typ == "cta":
             continue
         if typ == "title":

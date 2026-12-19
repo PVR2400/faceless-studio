@@ -16,7 +16,14 @@ from sqlalchemy.orm import selectinload
 
 from app.db import AsyncSessionLocal
 from app.models import Job, Video
-from app.services.lesson_slides import item_visual, normalize_lesson, panel_box, render_slide, theme_bg
+from app.services.lesson_slides import (
+    item_visual,
+    normalize_lesson,
+    panel_box,
+    render_slide,
+    scene_student,
+    theme_bg,
+)
 
 MAX_PICTURES = 12  # free cartoon pictures per lesson
 
@@ -128,9 +135,14 @@ async def _run_slide_job(job_id: int, scene_id: int | None = None) -> None:
                         px, py, pw, ph = panel_box(lesson)
                         panel = {"panel": {"kind": kind, "ref": ref, "x": px, "y": py, "w": pw, "h": ph,
                                            "theme": lesson["theme"]}}
+                # A student's line: the student talks in the middle, the teacher listens.
+                student = scene_student(lesson, {"slide": key[0], "reveal": key[1]})
+                if student:
+                    panel = {}
                 s.slide = json.dumps({"slide": key[0], "reveal": key[1],
                                       **({"write": ink, "bg": bg} if ink else {}),
                                       **({"teacher": lesson["teacher"]} if lesson["teacher"] else {}),
+                                      **({"student": student} if student else {}),
                                       **panel})
                 s.visual_url = url
                 s.visual_type = "image"

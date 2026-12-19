@@ -62,6 +62,8 @@ from typing import Optional
 from app.render.teacher import concat_list as teacher_concat_list
 from app.render.teacher import normalize_variant as normalize_teacher
 from app.render.teacher import position as teacher_pos
+from app.render.teacher import normalize_student
+from app.render.teacher import student_position
 
 W, H, FPS = 1920, 1080, 30
 TAIL = 0.35  # seconds of breathing room after each scene's narration
@@ -187,7 +189,8 @@ def write_timeline(boxes: list, dur: float) -> list[tuple[float, float]]:
 
 
 def write_filter(boxes: list, dur: float, bg: str, pen: bool, teacher_in: int | None = None,
-                 anim_in: int | None = None, anim_xy: tuple[int, int] = (0, 0)) -> str:
+                 anim_in: int | None = None, anim_xy: tuple[int, int] = (0, 0),
+                 student_in: int | None = None) -> str:
     """filter_complex animating handwriting on a still board: each ink box
     is hidden by a board-coloured cover that slides right (revealing the
     ink left-to-right), and a marker pen follows the reveal edge.
@@ -230,6 +233,12 @@ def write_filter(boxes: list, dur: float, bg: str, pen: bool, teacher_in: int | 
         fc.append(f"[{teacher_in}:v]fps={FPS},format=rgba[tch]")
         fc.append(f"[{last}][tch]overlay=x='{tx}+4*sin(t*1.3)':y='{ty}+3*sin(t*1.9)':eval=frame:shortest=0[bt]")
         last = "bt"
+    if student_in is not None:
+        sx, sy = student_position(W, H)
+        # A lively little bob while the student talks.
+        fc.append(f"[{student_in}:v]fps={FPS},format=rgba[stu]")
+        fc.append(f"[{last}][stu]overlay=x='{sx}+3*sin(t*2.1)':y='{sy}+4*abs(sin(t*2.6))':eval=frame:shortest=0[bs]")
+        last = "bs"
     fc.append(f"[{last}]format=yuv420p[vout]")
     return ";".join(fc)
 
@@ -314,26 +323,39 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
     frames = int(round(dur * FPS))
 
     teacher = normalize_teacher(scene.get("teacher"))
-    if (scene.get("write") or teacher or scene.get("anim")) and visual.suffix.lower() not in VIDEO_EXT:
+    student = normalize_student(scene.get("student"))
+    if (scene.get("write") or teacher or student or scene.get("anim")) and visual.suffix.lower() not in VIDEO_EXT:
         # Lesson board: the new item is handwritten while the voice speaks
-        # (whiteboard) and/or the animated teacher talks in the corner.
+        # (whiteboard) and/or the animated teacher talks in the corner — or,
+        # on a student line, the student talks while the teacher listens.
         boxes = scene.get("write") or []
         pen = PEN_PNG.exists() and bool(boxes)
         inputs = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(visual), "-i", str(audio)]
+        n_in = 2
         if pen:
             inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(PEN_PNG)]
+            n_in += 1
         t_in = None
         if teacher:
-            tlist = teacher_concat_list(teacher, audio, dur, FPS, tmp / f"teacher_{idx:03d}.txt", seed=idx)
-            t_in = 3 if pen else 2
+            tlist = teacher_concat_list(teacher, audio, dur, FPS, tmp / f"teacher_{idx:03d}.txt", seed=idx,
+                                        silent=bool(student))
+            t_in = n_in
             inputs += ["-f", "concat", "-safe", "0", "-i", str(tlist)]
+            n_in += 1
         a_in, a_xy = None, (0, 0)
         anim = scene.get("anim")
         if anim and (proj / anim["dir"]).is_dir():
-            a_in = 2 + (1 if pen else 0) + (1 if teacher else 0)
+            a_in = n_in
             inputs += ["-framerate", str(FPS), "-i", str(proj / anim["dir"] / "%04d.png")]
             a_xy = (int(anim.get("x", 0)), int(anim.get("y", 0)))
-        fc = write_filter(boxes, dur, scene.get("write_bg") or "FBFBF8", pen, t_in, a_in, a_xy)
+            n_in += 1
+        s_in = None
+        if student:
+            slist = teacher_concat_list(student, audio, dur, FPS, tmp / f"student_{idx:03d}.txt", seed=idx + 7)
+            s_in = n_in
+            inputs += ["-f", "concat", "-safe", "0", "-i", str(slist)]
+            n_in += 1
+        fc = write_filter(boxes, dur, scene.get("write_bg") or "FBFBF8", pen, t_in, a_in, a_xy, s_in)
         run(["ffmpeg", "-y", *inputs, "-filter_complex", fc,
              "-map", "[vout]", "-map", "1:a:0", *afilter,
              "-t", f"{dur:.3f}", *enc, str(out)])

@@ -45,6 +45,22 @@ def position(W: int, H: int) -> tuple[int, int]:
     return W - TW - MARGIN_R, H - TH
 
 
+# Students: a classmate who asks questions / answers / jokes, standing in the
+# middle of the classroom (bottom centre-left, clear of the teacher).
+STUDENTS = ("boy", "girl")
+SW, SH = 320, 440          # student sprite size (px)
+STUDENT_CX = 800           # centre x of the student on the 1920 frame
+
+
+def normalize_student(v) -> str | None:
+    return v if v in STUDENTS else None
+
+
+def student_position(W: int, H: int) -> tuple[int, int]:
+    """Top-left of the student sprite (bottom, middle of the classroom)."""
+    return int(STUDENT_CX * W / 1920) - SW // 2, H - SH
+
+
 # ---------------------------------------------------------------- drawing
 
 def _ellipse(ax, cx, cy, w, h, color, z, **kw):
@@ -193,17 +209,104 @@ def draw_sprite(variant: str, mouth: int, eyes_open: bool) -> bytes:
     return buf.getvalue()
 
 
-@lru_cache(maxsize=4)
+def draw_student(variant: str, mouth: int, eyes_open: bool) -> bytes:
+    """One RGBA PNG (SW x SH) of a student (school uniform, one hand raised)."""
+    import io
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from matplotlib.patches import FancyBboxPatch
+
+    girl = variant == "girl"
+    skin, skin_d = ("#C68A60", "#A8704A") if girl else ("#B97B55", "#9A6242")
+    fig = Figure(figsize=(SW / 100, SH / 100), dpi=100)
+    FigureCanvasAgg(fig)
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, SW)
+    ax.set_ylim(SH, 0)
+    ax.axis("off")
+    cx = SW / 2
+
+    if girl:  # two plaits with red ribbons, behind the shoulders
+        for sx in (-1, 1):
+            _poly(ax, [(cx + sx * 70, 150), (cx + sx * 92, 160), (cx + sx * 90, 300), (cx + sx * 72, 300)], _HAIR, 2.4)
+            _ellipse(ax, cx + sx * 81, 300, 30, 18, "#D32F2F", 2.5)
+
+    # Raised right hand (student's right = viewer's left): "Ma'am, a doubt!"
+    _poly(ax, [(cx - 112, 330), (cx - 84, 318), (cx - 118, 150), (cx - 140, 156)], "#FFFFFF", 1.5)
+    _ellipse(ax, cx - 128, 136, 40, 50, skin, 1.6)
+
+    # Uniform: white shirt, navy tie / pinafore.
+    ax.add_patch(FancyBboxPatch((40, 300), SW - 80, 220, boxstyle="round,pad=0,rounding_size=60",
+                                facecolor="#FFFFFF", edgecolor="#D5DCE4", linewidth=2, zorder=2))
+    if girl:
+        _poly(ax, [(cx - 70, 330), (cx + 70, 330), (cx + 100, SH), (cx - 100, SH)], "#1F3C88", 2.2)
+    else:
+        _poly(ax, [(cx - 10, 318), (cx + 10, 318), (cx + 16, 420), (cx, 440), (cx - 16, 420)], "#1F3C88", 2.2)
+    _poly(ax, [(cx - 44, 300), (cx, 330), (cx - 14, 350), (cx - 54, 312)], "#F4F8FC", 2.3)
+    _poly(ax, [(cx + 44, 300), (cx, 330), (cx + 14, 350), (cx + 54, 312)], "#F4F8FC", 2.3)
+
+    # Neck, ears, face.
+    _poly(ax, [(cx - 22, 250), (cx + 22, 250), (cx + 24, 320), (cx - 24, 320)], skin, 3)
+    _ellipse(ax, cx - 70, 190, 24, 34, skin_d, 3.5)
+    _ellipse(ax, cx + 70, 190, 24, 34, skin_d, 3.5)
+    _ellipse(ax, cx, 186, 140, 164, skin, 4)
+    _ellipse(ax, cx - 38, 222, 26, 14, "#E07A6A", 4.1, alpha=0.3)
+    _ellipse(ax, cx + 38, 222, 26, 14, "#E07A6A", 4.1, alpha=0.3)
+
+    # Hair.
+    if girl:
+        cap = _arc(cx, 178, 74, 86, 180, 360) + [(cx + 70, 170), (cx + 30, 132), (cx, 126), (cx - 30, 132), (cx - 70, 170)]
+        _poly(ax, cap, _HAIR, 5)
+        _line(ax, [(cx, 94), (cx, 128)], "#3A2A20", 2, 5.1)
+    else:
+        cap = _arc(cx, 176, 74, 84, 180, 360) + [(cx + 72, 172), (cx + 60, 140), (cx + 20, 124),
+                                                 (cx - 30, 128), (cx - 64, 146), (cx - 72, 172)]
+        _poly(ax, cap, _HAIR, 5)
+
+    # Eyebrows (raised a little: curious), eyes.
+    _line(ax, _arc(cx - 30, 160, 18, 8, 200, 340, 10), _HAIR, 4, 5.3)
+    _line(ax, _arc(cx + 30, 160, 18, 8, 200, 340, 10), _HAIR, 4, 5.3)
+    for ex in (cx - 30, cx + 30):
+        if eyes_open:
+            _ellipse(ax, ex, 184, 30, 22, "#FFFFFF", 5.4)
+            _ellipse(ax, ex, 185, 16, 16, "#3B2416", 5.5)
+            _ellipse(ax, ex, 185, 7, 7, "#0E0806", 5.6)
+            _ellipse(ax, ex + 4, 181, 5, 5, "#FFFFFF", 5.7)
+        else:
+            _line(ax, _arc(ex, 182, 15, 6, 20, 160, 10), "#1A100A", 3, 5.8)
+    _line(ax, [(cx - 2, 196), (cx - 6, 214), (cx + 3, 217)], skin_d, 3, 5.4)
+
+    # Mouth (same 4 shapes as the teacher, a little smaller).
+    my = 240
+    if mouth == 0:
+        _line(ax, _arc(cx, my - 10, 18, 9, 30, 150, 12), _LIP, 4, 6)
+    else:
+        w, h = {1: (26, 10), 2: (30, 18), 3: (26, 24)}[mouth]
+        _ellipse(ax, cx, my, w, h, _MOUTH_IN, 6, ec=_LIP, linewidth=2.5)
+        if mouth >= 2:
+            _poly(ax, _arc(cx, my, w / 2 - 2, h / 2 - 2, 200, 340, 12), "#FFFFFF", 6.1)
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=100, transparent=True)
+    return buf.getvalue()
+
+
+@lru_cache(maxsize=8)
 def sprite_dir(variant: str) -> Path:
     """Folder with the variant's sprites (m{mouth}_e{0|1}.png), drawn once."""
     d = Path(tempfile.gettempdir()) / f"faceless-teacher-v1-{variant}"
     d.mkdir(parents=True, exist_ok=True)
+    draw = draw_student if variant in STUDENTS else draw_sprite
     for m in range(MOUTHS):
         for e in (0, 1):
             p = d / f"m{m}_e{e}.png"
             if not p.exists():
                 tmp = p.with_suffix(".tmp")
-                tmp.write_bytes(draw_sprite(variant, m, bool(e)))
+                tmp.write_bytes(draw(variant, m, bool(e)))
                 tmp.replace(p)
     return d
 
@@ -267,11 +370,13 @@ def blink_track(n_frames: int, fps: int, seed: int) -> list[int]:
     return eyes
 
 
-def concat_list(variant: str, audio: Path, dur: float, fps: int, out: Path, seed: int = 0) -> Path:
-    """Write an ffmpeg concat list animating the teacher for one scene."""
+def concat_list(variant: str, audio: Path, dur: float, fps: int, out: Path, seed: int = 0,
+                silent: bool = False) -> Path:
+    """Write an ffmpeg concat list animating the teacher (or a student) for
+    one scene. silent=True: listens (mouth closed, still blinks)."""
     d = sprite_dir(variant)
     n = max(1, int(round(dur * fps)))
-    mouths = mouth_track(loudness(audio, fps), n)
+    mouths = [0] * n if silent else mouth_track(loudness(audio, fps), n)
     eyes = blink_track(n, fps, seed)
     runs: list[list] = []
     for m, e in zip(mouths, eyes):

@@ -235,7 +235,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     from app.services.claude_client import generate_lesson
     from app.services.claude_client import extend_lesson
     from app.services.lesson_slides import (add_channel_cta, expand_scenes, insert_extra_slides, normalize_lesson,
-                                            sanitize_math, spoken_words)
+                                            sanitize_math, scene_student, spoken_words, student_voice)
 
     video.status = "scripting"
     await session.commit()
@@ -273,6 +273,7 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "language": meta.get("language"),
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),
+        "student": meta.get("student"),
         "title": result.lesson_title or result.title,
         "subject": result.subject or subject,
         "class_name": result.class_name or class_name,
@@ -326,18 +327,22 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     video.lesson = json.dumps(lesson, ensure_ascii=False)
     video.script = "\n".join(u["narration"] for u in units)
     for i, u in enumerate(units):
+        spec = {"slide": u["slide"], "reveal": u["reveal"]}
+        # The teacher's voice (lesson setting) on every scene; None = channel
+        # voice. A student's lines use the student voice.
+        voice = student_voice(lesson) if scene_student(lesson, spec) else (lesson.get("voice") or {})
         session.add(
             Scene(
                 video_id=video.id,
                 order=i + 1,
                 narration=u["narration"],
-                visual_prompt=f"Slide {u['slide'] + 1} · {u['show']}"[:900],
+                visual_prompt=(("🙋 Student · " if scene_student(lesson, spec) else "")
+                               + f"Slide {u['slide'] + 1} · {u['show']}")[:900],
                 motion="static",
-                slide=json.dumps({"slide": u["slide"], "reveal": u["reveal"]}),
-                # The teacher's voice (lesson setting) on every scene; None = channel voice.
-                voice_id=(lesson.get("voice") or {}).get("id"),
-                tts_model=(lesson.get("voice") or {}).get("model"),
-                tts_pace=(lesson.get("voice") or {}).get("pace"),
+                slide=json.dumps(spec),
+                voice_id=voice.get("id"),
+                tts_model=voice.get("model"),
+                tts_pace=voice.get("pace"),
             )
         )
     video.status = "scripted"

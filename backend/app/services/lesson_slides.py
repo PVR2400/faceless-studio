@@ -78,6 +78,15 @@ TEACHER_X1 = 1440           # body right edge when the animated teacher stands b
 PANEL_TEACHER = (1000, 205, 460, 345)
 PANEL_FULL = (1110, 205, 680, 510)
 TEACHERS = ("female", "male")
+# Classroom student (asks doubts, answers, cracks a joke): stands in the middle
+# at the bottom (render/teacher.py draws + animates it). Their lines are not
+# written on the board — they appear in a speech bubble above the student.
+STUDENTS = ("boy", "girl")
+STUDENT_CX, STUDENT_TOP = 800, 640   # matches teacher.STUDENT_CX / H - SH
+BUBBLE_SIZE = 50
+# Student voice (Sarvam bulbul:v3, a little faster = younger feel).
+STUDENT_VOICES = {"boy": {"model": "bulbul:v3", "id": "aayan", "pace": 1.08},
+                  "girl": {"model": "bulbul:v3", "id": "suhani", "pace": 1.08}}
 TITLE_Y = 56
 BODY_Y0, BODY_Y1 = 200, 1010
 TEXT_SIZE = 66              # ASS font size of Telugu text (libass: line height)
@@ -319,6 +328,11 @@ def normalize_lesson(raw) -> dict:
             if kind == "math" and show and not show.startswith("$"):
                 show = f"${show.strip('$')}$"
             item = {"kind": kind, "show": show, "note": _clean(it.get("note")), "say": say}
+            if it.get("speaker") == "student":
+                # A student's line: spoken by the student, shown in a bubble (no visuals, no maths).
+                items.append({"kind": "text", "show": _clean(it.get("show")).strip("$") or say, "note": "",
+                              "say": say, "speaker": "student"})
+                continue
             if kind == "math" and isinstance(it.get("check"), dict):
                 item["check"] = it["check"]  # SymPy verification result (math_check)
             # Visual aid beside the board: a built-in animation or a cartoon picture.
@@ -351,6 +365,8 @@ def normalize_lesson(raw) -> dict:
         extra["target_minutes"] = data["target_minutes"]
     if clean_voice(data.get("voice")):
         extra["voice"] = clean_voice(data["voice"])  # teacher voice for every scene
+    if data.get("student") in STUDENTS:
+        extra["student"] = data["student"]
     return {
         **extra,
         "language": language,
@@ -361,6 +377,30 @@ def normalize_lesson(raw) -> dict:
         "teacher": teacher,
         "slides": slides,
     }
+
+
+def student_variant(lesson: dict) -> str:
+    """The classroom student: the lesson's choice, else a girl with a male
+    teacher and a boy otherwise (so the two voices sound different)."""
+    if lesson.get("student") in STUDENTS:
+        return lesson["student"]
+    return "girl" if lesson.get("teacher") == "male" else "boy"
+
+
+def scene_student(lesson: dict, spec: dict) -> str | None:
+    """Student variant when this scene ({slide, reveal}) is a student's line."""
+    try:
+        si, rv = int(spec.get("slide", 0)), int(spec.get("reveal", 0))
+        items = lesson["slides"][si]["items"]
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+    if 0 < rv <= len(items) and items[rv - 1].get("speaker") == "student":
+        return student_variant(lesson)
+    return None
+
+
+def student_voice(lesson: dict) -> dict:
+    return dict(STUDENT_VOICES[student_variant(lesson)])
 
 
 def expand_scenes(lesson: dict) -> list[dict]:
@@ -729,6 +769,8 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, as
         events.append(_rect(cx - 220, y + 18, 440, 6, t["rule"]))
         y += 50
         for it in (slide["items"] if typ == "cta" else []):
+            if it.get("speaker") == "student":
+                continue
             for ln in c.wrap(it["show"], 52, cw)[:2]:
                 events.append(c.event(cx, y, ln, 52, t["text"], False, align=8))
                 y += line_height(52)
@@ -750,17 +792,28 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, as
     if reveal == 0:
         ink = title_ink
 
+    # A student's line: shown in a speech bubble above the student, never
+    # written on the board (the board keeps the teacher's items only).
+    cur_item = slide["items"][reveal - 1] if 0 < reveal <= len(slide["items"]) else {}
+    bubble_top = None
+    if cur_item.get("speaker") == "student":
+        bubble_top = _student_bubble(c, events, cur_item["show"], teacher)
+
     # Items 1..reveal, newest highlighted. Build blocks first, then keep the
     # newest ones that fit (older ones scroll off the top like a real board).
     blocks = []
+    n_board = 0
     for j, it in enumerate(slide["items"][:reveal]):
+        if it.get("speaker") == "student":
+            continue
+        n_board += 1
         current = j == reveal - 1
         if t.get("palette"):
             # Colourful board: each point keeps its own bright colour.
-            color = t["palette"][j % len(t["palette"])]
+            color = t["palette"][(n_board - 1) % len(t["palette"])]
         else:
             color = t["current"] if current else (t["dim"] if typ == "steps" else t["text"])
-        prefix = f"{j + 1}." if typ == "steps" else ("•" if typ in ("points", "summary") else "")
+        prefix = f"{n_board}." if typ == "steps" else ("•" if typ in ("points", "summary") else "")
         indent = 70 if prefix else 0
         avail = x1 - X0 - indent
         parts = []  # (kind, payload, dx, dy, w, h)
@@ -803,7 +856,7 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, as
                     h += line_height(NOTE_SIZE)
         blocks.append({"prefix": prefix, "indent": indent, "parts": parts, "h": h, "color": color, "current": current})
 
-    room = BODY_Y1 - body_y0
+    room = (bubble_top - 30 if bubble_top else BODY_Y1) - body_y0
     keep, used = [], 0.0
     for b in reversed(blocks):
         need = b["h"] + (GAP if keep else 0)
@@ -833,7 +886,7 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, as
         y += b["h"] + GAP
     # Visual panel: the newest visual among the revealed items.
     shown = [i for i in vis if i < reveal]
-    if shown:
+    if shown and bubble_top is None:
         i = shown[-1]
         try:
             pp = _panel_png(lesson, slide["items"][i], final=i != reveal - 1, assets=assets)
@@ -843,6 +896,38 @@ def _layout(lesson: dict, slide_idx: int, reveal: int, fonts_dir: str | None, as
             px, py, _, _ = panel_box(lesson)
             overlays.append((pp, px, py))
     return events, overlays, ink
+
+
+def _round_rect(x: float, y: float, w: float, h: float, r: float, color: str, layer: int = 0) -> str:
+    """ASS drawing: a rounded rectangle (with a little tail pointing down to the student)."""
+    w, h, r = int(w), int(h), int(r)
+    tx = int(STUDENT_CX - x)  # tail under the bubble, towards the student's head
+    path = (f"m {r} 0 l {w - r} 0 b {w} 0 {w} 0 {w} {r} l {w} {h - r} b {w} {h} {w} {h} {w - r} {h} "
+            f"l {tx + 34} {h} l {tx + 6} {h + 44} l {tx - 18} {h} "
+            f"l {r} {h} b 0 {h} 0 {h} 0 {h - r} l 0 {r} b 0 0 0 0 {r} 0")
+    return (f"Dialogue: {layer},0:00:00.00,0:00:05.00,Board,,0,0,0,,"
+            f"{{\\an7\\pos({int(x)},{int(y)})\\bord0\\shad0\\c{_ass_color(color)}\\p1}}{path}{{\\p0}}")
+
+
+def _student_bubble(c: "_Ctx", events: list[str], text: str, teacher: bool) -> int:
+    """Speech bubble with the student's line above the student; returns its top y."""
+    t = c.t
+    x_max = (TEACHER_X1 if teacher else X1) - 10
+    max_w = min(900, x_max - X0)
+    pad = 30
+    lines = c.wrap(text, BUBBLE_SIZE, max_w - 2 * pad)[:3]
+    tw = max((c.width(ln, BUBBLE_SIZE) for ln in lines), default=200)
+    bw = min(max_w, max(320, tw + 2 * pad))
+    bh = len(lines) * line_height(BUBBLE_SIZE) + 2 * pad - 10
+    bx = min(max(X0, STUDENT_CX - bw / 2), x_max - bw)
+    by = STUDENT_TOP - 50 - bh
+    events.append(_round_rect(bx - 5, by - 5, bw + 10, bh + 10, 34, t["bar"]))   # coloured rim
+    events.append(_round_rect(bx, by, bw, bh, 30, "#FFFFFF"))
+    y = by + pad - 6
+    for ln in lines:
+        events.append(c.event(bx + bw / 2, y, ln, BUBBLE_SIZE, "#1B2A41", True, align=8))
+        y += line_height(BUBBLE_SIZE)
+    return int(by - 5)
 
 
 def _tighten(png: bytes, boxes: list[list[int]]) -> tuple[list[list[int]], str]:

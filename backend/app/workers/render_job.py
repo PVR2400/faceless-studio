@@ -269,6 +269,9 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 # Lessons: animated teacher talking in the corner.
                 if isinstance(_sl, dict) and _sl.get("teacher"):
                     entry["teacher"] = _sl["teacher"]
+                # Lessons: a student in the classroom speaks this line (teacher listens).
+                if isinstance(_sl, dict) and _sl.get("student"):
+                    entry["student"] = _sl["student"]
                 # Lessons: science animation / picture zoom beside the board.
                 _pn = _sl.get("panel") if isinstance(_sl, dict) else None
                 if isinstance(_pn, dict) and _pn.get("ref"):
@@ -415,6 +418,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     "weights": [_v.get("weight") for _v in _entry.get("visuals", [])],
                     "write": _entry.get("write"),
                     "teacher": _entry.get("teacher"),
+                    **({"student": _entry["student"]} if _entry.get("student") else {}),
                     "anim": (_entry.get("anim") or {}).get("key"),
                 }
                 try:

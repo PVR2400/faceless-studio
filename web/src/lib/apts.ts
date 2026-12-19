@@ -8,6 +8,7 @@
 // public guide-site lesson indexes (Dec 2026) — check against the books.
 
 import { cbseChapters, type ChapterGroup } from "./cbse";
+import { interChapters, interSubjectKey, interYear } from "./inter";
 
 /** AP's new English books are the NCERT ones — reuse the CBSE lists, prefixed "AP ·". */
 function apBooks(className: string, subject: string): ChapterGroup[] {
@@ -766,7 +767,13 @@ export function subjectKey(subject: string): string {
     "తెలుగు": "Telugu",
     "హిందీ": "Hindi",
   };
-  return m[subject] ?? subject;
+  if (m[subject]) return m[subject];
+  // Inter subjects (Maths 1A…, Physics, Botany…) fold into the SSC groups for idea chips.
+  const s = interSubjectKey(subject);
+  if (/^Mathematics/.test(s)) return "Mathematics";
+  if (s === "Physics" || s === "Chemistry") return "Physical Science";
+  if (s === "Botany" || s === "Zoology") return "Biology";
+  return s;
 }
 
 /** "10వ తరగతి" / "Class 10" -> "Class 10". */
@@ -779,6 +786,7 @@ export function classKey(className: string): string {
 /** Chapter groups for the chosen language + syllabus + class + subject ([] = free text). */
 export function lessonChapters(lang: string, syllabus: string, className: string, subject: string): ChapterGroup[] {
   if (lang === "en-IN" && syllabus === "cbse") return cbseChapters(className, subject);
+  if (interYear(className)) return interChapters(className, subject);
   const cls = classKey(className);
   const key = subjectKey(subject);
   const ts = A[cls]?.[key] ?? [];

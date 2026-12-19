@@ -327,6 +327,7 @@ class LessonItemSpec(BaseModel):
     say: str  # exactly what the teacher says while this item appears
     anim: str = ""  # optional built-in animation "name: arg | arg" (services/lesson_anim.LIBRARY)
     picture: str = ""  # optional real-life example to illustrate as a 2D cartoon picture
+    speaker: str = "teacher"  # "teacher" | "student" (a classmate's line, shown in a speech bubble)
 
 
 class LessonSlideSpec(BaseModel):
@@ -363,7 +364,7 @@ Math rules (kind = "math"):
 
 Speech rules (say):
 - Write ALL numbers, symbols and expressions as SPOKEN WORDS in {language} — never digits, never LaTeX, never symbols. Example: x² − 5x + 6 = 0 is said as {say_example}.
-- Friendly, clear, classroom tone; short sentences; address the student directly.
+- Friendly, energetic, clear classroom tone; short sentences; address the student directly; a smile in the voice.
 
 Visual aids beside the board (optional, per item — never both on one item, at most one per slide). Students remember what they SEE, so use them in EVERY subject:
 - anim: a built-in animation that plays while this item is spoken. Use ONLY these forms (the animation name in English; labels short — names, dates, words or formulas — in the lesson's language, Telugu/Hindi script is fine):
@@ -375,6 +376,13 @@ By subject:
   - Social studies / history / geography / civics: dates and dynasties → anim timeline; rivers → anim river; journeys, trade routes, invasions, places on a map → anim route; kings, queens, kingdoms, forts, monuments, battles, village life, farming, festivals, landforms, climate, parliament → picture (e.g. "a Mughal emperor on his throne in a grand court", "a busy medieval port with trading ships"). Never ask a picture for a map (AI maps are wrong) — use river/route instead.
   - Languages (English, Telugu, Hindi — stories, poems, lessons): the characters, places, nature and key moments of the story or poem → picture (e.g. "an old farmer under a banyan tree at sunset", "a boy flying a kite over paddy fields"); describe pictures in English even for Telugu/Hindi lessons; sequence of events → anim timeline or cycle.
   - Maths: prime factors → factor_tree; integers/addition → number_line; fractions → fraction; equations → balance; real-life word problems (shopping, travel, sharing) → picture.
+
+Classroom life — make it FUN, so students watch to the end, subscribe and come back:
+- A student sits in the class. A student line is an item with speaker = "student": say = EXACTLY what the student says (1-2 short sentences, natural kid's voice), show = the same line shortened to max ~12 words (it appears in a speech bubble, not on the board), kind "text", note "", no anim/picture. Every other item has speaker = "teacher".
+- About one student line every 1-2 slides (roughly 6-12 per lesson, more in long lessons), never two in a row, never on the title slide. Mix them: a doubt ("Ma'am, why can't we just add the denominators?"), a wrong answer the teacher gently fixes (great for common mistakes), a right answer the teacher praises, a "when will we ever use this?" the teacher answers with a real-life use, a cheeky one-liner.
+- The teacher's NEXT item replies to the student by reacting naturally ("Good question!", "Ha, nice try — but…").
+- Humour: light, kind classroom jokes, playful exaggeration and gentle teacherly sarcasm ("Oh yes, because the exam paper will definitely skip this question…"), funny everyday examples (cricket, biryani, phones, exams, mothers, traffic). About one light moment per slide on average. Never mean, never about religion, caste, gender, body or real people; jokes never replace or confuse the concept — the maths/science must stay exactly right.
+- Talk WITH the viewer: quick "pause and tell me in the comments", "guess before I show you", "raise your hand if you thought…", "write this in your notebook — it comes in exams". In the middle of the lesson (once), a natural one-line nudge to subscribe for the rest of the chapter. In the summary, mention that the full notes / important questions PDF is linked in the description.
 
 Lesson structure (in this order):
 1. type "title": title = the lesson name, say = a one-line hook (why this matters / where it is used), items = [].
@@ -445,7 +453,7 @@ async def extend_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=extra_words,
             class_name=class_name or "Class 10", subject=subject or "Mathematics",
-            syllabus=_syllabus_label(syllabus), examples=lesson_examples(extra_words), anim_library=_anim_lib(),
+            syllabus=_syllabus_label(syllabus, class_name), examples=lesson_examples(extra_words), anim_library=_anim_lib(),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[{
@@ -468,9 +476,13 @@ async def extend_lesson(
     return [s.model_dump() for s in result.slides if s.type not in ("title", "summary", "cta")]
 
 
-def _syllabus_label(key: str) -> str:
+def _syllabus_label(key: str, class_name: str = "") -> str:
     from app.services.lesson_slides import syllabus_label
 
+    if (key or "ap_ts") == "ap_ts" and ("inter" in (class_name or "").lower() or "ఇంటర్" in (class_name or "")):
+        # Intermediate: AP uses the NCERT books (BIEAP), TS the Telugu Academy books (TSBIE).
+        return ("Andhra Pradesh / Telangana Intermediate (AP BIEAP — NCERT books; "
+                "TS TSBIE — Telugu Academy books; EAMCET/EAPCET-relevant)")
     return syllabus_label(key or None)
 
 
@@ -492,7 +504,7 @@ async def generate_lesson(
         system=LESSON_SYSTEM.format(
             language=language_name, target_words=target_words,
             class_name=class_name or "10th class", subject=subject or "Mathematics",
-            syllabus=_syllabus_label(syllabus), examples=lesson_examples(target_words), anim_library=_anim_lib(),
+            syllabus=_syllabus_label(syllabus, class_name), examples=lesson_examples(target_words), anim_library=_anim_lib(),
             **_LESSON_LANG["en" if language.startswith("en") else "te"],
         ),
         messages=[
@@ -500,7 +512,7 @@ async def generate_lesson(
                 "role": "user",
                 "content": (
                     f"Lesson topic / chapter: {topic}\n"
-                    f"Class: {class_name}\nSubject: {subject}\nSyllabus: {_syllabus_label(syllabus)}\n"
+                    f"Class: {class_name}\nSubject: {subject}\nSyllabus: {_syllabus_label(syllabus, class_name)}\n"
                     f"Channel style guidance:\n{style_prompt or '(none)'}\n\n"
                     "Write the complete lesson now."
                 ),
@@ -651,6 +663,9 @@ def _lesson_digest(lesson: dict) -> str:
         if s.get("say"):
             lines.append(f"  (teacher) {s['say']}")
         for it in s.get("items") or []:
+            if it.get("speaker") == "student":
+                lines.append(f"  (student) {it.get('say') or it.get('show', '')}")
+                continue
             lines.append(f"  - {it.get('show', '')}" + (f"   [{it['note']}]" if it.get("note") else ""))
     return "\n".join(lines)
 
@@ -691,7 +706,7 @@ async def generate_question_bank(
         model=settings.CLAUDE_MODEL,
         max_tokens=48000,
         system=QBANK_SYSTEM.format(language=language_name, class_name=class_name, subject=subject,
-                                   syllabus=_syllabus_label(syllabus), n_mcq=n_mcq, n_short=n_short, n_long=n_long),
+                                   syllabus=_syllabus_label(syllabus, class_name), n_mcq=n_mcq, n_short=n_short, n_long=n_long),
         messages=[{"role": "user", "content": _lesson_digest(lesson) + "\n\nWrite the question bank now."}],
         output_format=QuestionBankResult,
     ) as stream:

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Input } from "../../../components/ui";
 import { CBSE_CLASSES, CBSE_SUBJECTS } from "../../../lib/cbse";
 import { chapterValue, lessonChapters, subjectKey } from "../../../lib/apts";
+import { interSubjects, interYear } from "../../../lib/inter";
 import {
   DEFAULT_TEACHER_VOICE,
   LESSON_PACES,
@@ -46,9 +47,20 @@ const LESSON_OPTS = {
 type Syllabus = "cbse" | "ap_ts";
 
 // Class / subject lists for the chosen language + syllabus.
-function lessonOpts(lang: "en-IN" | "te-IN", syllabus: Syllabus): { classes: readonly string[]; subjects: readonly string[] } {
-  if (lang === "te-IN") return LESSON_OPTS["te-IN"];
-  return syllabus === "cbse" ? { classes: CBSE_CLASSES, subjects: CBSE_SUBJECTS } : LESSON_OPTS["en-IN"];
+function lessonOpts(
+  lang: "en-IN" | "te-IN",
+  syllabus: Syllabus,
+  className?: string,
+): { classes: readonly string[]; subjects: readonly string[] } {
+  const base =
+    lang === "te-IN"
+      ? LESSON_OPTS["te-IN"]
+      : syllabus === "cbse"
+      ? { classes: CBSE_CLASSES, subjects: CBSE_SUBJECTS }
+      : LESSON_OPTS["en-IN"];
+  // Intermediate has its own subjects (Maths 1A/1B…, Physics, Botany…).
+  const year = interYear(className || ""); // (CBSE has no Inter classes here)
+  return year ? { classes: base.classes, subjects: interSubjects(year, lang) } : base;
 }
 // Clickable "focus" ideas under the focus box (per subject). Several can be
 // picked; 🔥 ideas are the formats students search for most.
@@ -359,7 +371,7 @@ export default function NewVideoPage() {
         if (!topic.trim() && !lChapter) throw new Error("Pick a chapter or enter the topic to teach.");
         const voice = parseVoiceKey(lVoice);
         const fullTopic = lChapter
-          ? `${lChapter} (${lLang === "en-IN" && lSyllabus === "cbse" ? "CBSE/NCERT" : "AP/TS SSC"} ${lClass} ${lSubject})${topic.trim() ? ` — ${topic.trim()}` : ""}`
+          ? `${lChapter} (${lLang === "en-IN" && lSyllabus === "cbse" ? "CBSE/NCERT" : interYear(lClass) ? "AP/TS Intermediate" : "AP/TS SSC"} ${lClass} ${lSubject})${topic.trim() ? ` — ${topic.trim()}` : ""}`
           : topic.trim();
         const res = await fetch(`${API}/videos`, {
           method: "POST",
@@ -589,8 +601,12 @@ export default function NewVideoPage() {
                     className={field.replace("text-sm", "text-base")}
                     value={lClass}
                     onChange={(e) => {
-                      setLClass(e.target.value);
+                      const cls = e.target.value;
+                      setLClass(cls);
                       setLChapter("");
+                      // Inter <-> school switches the subject list: keep the subject if it still exists.
+                      const subs = lessonOpts(lLang, lSyllabus, cls).subjects;
+                      if (!subs.includes(lSubject)) setLSubject(subs[0]);
                     }}
                   >
                     {lessonOpts(lLang, lSyllabus).classes.map((c) => (
@@ -612,7 +628,7 @@ export default function NewVideoPage() {
                       setLChapter("");
                     }}
                   >
-                    {lessonOpts(lLang, lSyllabus).subjects.map((s) => (
+                    {lessonOpts(lLang, lSyllabus, lClass).subjects.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -732,7 +748,13 @@ export default function NewVideoPage() {
               {lessonChapters(lLang, lSyllabus, lClass, lSubject).length > 0 && (
                 <div>
                   <label className={lbl}>
-                    Chapter ({lLang === "en-IN" && lSyllabus === "cbse" ? "CBSE · NCERT" : "AP / TS SSC · SCERT"})
+                    Chapter (
+                    {lLang === "en-IN" && lSyllabus === "cbse"
+                      ? "CBSE · NCERT"
+                      : interYear(lClass)
+                      ? "AP / TS Intermediate"
+                      : "AP / TS SSC · SCERT"}
+                    )
                   </label>
                   <select
                     className={field.replace("text-sm", "text-base")}
