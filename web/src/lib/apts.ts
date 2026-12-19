@@ -4,7 +4,7 @@
 // books (AP has been moving to NCERT-based books — CBSE lists may fit there).
 // A chapter written "English · తెలుగు" shows both names.
 // Language books differ between AP and TS, so their groups are prefixed
-// "AP ·" / "TS ·". Class 9 Telugu/Hindi + AP Class 10 Telugu were taken from
+// "AP ·" / "TS ·". Class 9 Telugu/Hindi/Science/Social + AP Class 10 Telugu were taken from
 // public guide-site lesson indexes (Dec 2026) — check against the books.
 
 import { cbseChapters, type ChapterGroup } from "./cbse";
@@ -191,6 +191,129 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
           "Geometrical Constructions · జ్యామితీయ నిర్మాణాలు",
           "Probability · సంభావ్యత",
           "Proofs in Mathematics · గణితంలో నిరూపణలు",
+        ],
+      },
+    ],
+    "Physical Science": [
+      {
+        book: "AP · Physical Science",
+        chapters: [
+          "Motion · చలనం",
+          "Laws of Motion · గమన నియమాలు",
+          "Is Matter Pure? · మన చుట్టూ ఉన్న పదార్థం శుద్ధమేనా?",
+          "Atoms and Molecules · పరమాణువులు-అణువులు",
+          "What is inside the Atom? · పరమాణువులో ఏముంది?",
+          "Chemical Reactions and Equations · రసాయన చర్యలు – సమీకరణాలు",
+          "Reflection of Light at Curved Surfaces · వక్రతలాల వద్ద కాంతి పరావర్తనం",
+          "Gravitation · గురుత్వాకర్షణ",
+          "Floating Bodies · తేలియాడే వస్తువులు",
+          "Work and Energy · పని మరియు శక్తి",
+          "Sound · ధ్వని",
+          "Units and Graphs · ప్రమాణాలు మరియు గ్రాఫులు",
+        ],
+      },
+      {
+        book: "TS · Physical Science",
+        chapters: [
+          "Matter Around Us",
+          "Motion",
+          "Laws of Motion",
+          "Refraction of Light at Plane Surfaces",
+          "Gravitation",
+          "Is Matter Pure?",
+          "Atoms and Molecules and Chemical Reactions",
+          "Floating Bodies",
+          "What is Inside the Atom?",
+          "Work and Energy",
+          "Heat",
+          "Sound",
+        ],
+      },
+    ],
+    Biology: [
+      {
+        book: "AP / TS · Biology",
+        chapters: [
+          "Cell – its Structure and Functions · కణ నిర్మాణం – విధులు",
+          "Plant Tissues · వృక్ష కణజాలం",
+          "Animal Tissues · జంతు కణజాలం",
+          "Movement of Materials Across the Cell Membrane · ప్లాస్మా పొర గుండా పదార్థాల కదలిక",
+          "Diversity in Living Organisms · జీవులలో వైవిధ్యం",
+          "Sense Organs · జ్ఞానేంద్రియాలు",
+          "Animal Behaviour · జంతువులలో ప్రవర్తన",
+          "Challenges in Improving Agricultural Products · వ్యవసాయోత్పత్తుల పెంపుదల – మన ముందున్న సవాళ్లు",
+          "Adaptations in Different Ecosystems · వివిధ ఆవరణ వ్యవస్థలలో అనుకూలనాలు",
+          "Soil Pollution · నేల కాలుష్యం",
+          "Bio-Geo-Chemical Cycles · జీవ భౌగోళిక రసాయనిక వలయాలు",
+        ],
+      },
+    ],
+    "Social Studies": [
+      {
+        book: "AP · Geography – Contemporary India I",
+        chapters: [
+          "India – Size and Location · భారతదేశం – పరిమాణం మరియు ఉనికి",
+          "Physical Features of India · భారతదేశ భౌగోళిక స్వరూపాలు",
+          "Drainage · నీటిపారుదల",
+          "Climate · శీతోష్ణస్థితి",
+          "Natural Vegetation and Wildlife · సహజ వృక్ష సంపద మరియు వన్యప్రాణులు",
+          "Population · జనాభా",
+        ],
+      },
+      {
+        book: "AP · History – India and the Contemporary World I",
+        chapters: [
+          "The French Revolution · ఫ్రెంచి విప్లవం",
+          "Socialism in Europe and the Russian Revolution · ఐరోపాలో సామ్యవాదం, రష్యా విప్లవం",
+          "Nazism and the Rise of Hitler · నాజిజం – హిట్లర్ ఉన్నతి",
+          "Forest Society and Colonialism · అటవీ సమాజం, వలసవాదం",
+          "Pastoralists in the Modern World · ఆధునిక ప్రపంచంలో పశుపోషకులు",
+        ],
+      },
+      {
+        book: "AP · Political Science – Democratic Politics I",
+        chapters: [
+          "What is Democracy? Why Democracy? · ప్రజాస్వామ్యం అంటే ఏమిటి? ప్రజాస్వామ్యం ఎందుకు?",
+          "Constitutional Design · రాజ్యాంగ రూపకల్పన",
+          "Electoral Politics · ఎన్నికల రాజకీయాలు",
+          "Working of Institutions · సంస్థల పనితీరు",
+          "Democratic Rights · ప్రజాస్వామ్య హక్కులు",
+        ],
+      },
+      {
+        book: "AP · Economics",
+        chapters: [
+          "The Story of Village Palampur · పాలంపూర్ గ్రామ కథ",
+          "People as Resource · వనరుగా ప్రజలు",
+          "Poverty as a Challenge · ఒక సవాలుగా పేదరికం",
+          "Food Security in India · భారత దేశంలో ఆహార భద్రత",
+        ],
+      },
+      {
+        book: "TS · Social Studies",
+        chapters: [
+          "Our Earth · భూమి – మనం",
+          "The Natural Realms of the Earth – Lithosphere · భూమి – ఆవరణములు",
+          "Hydrosphere · జలావరణం",
+          "Atmosphere · వాతావరణం",
+          "Biosphere · జీవావరణం",
+          "Agriculture in India · భారతదేశంలో వ్యవసాయం",
+          "Industries in India · భారతదేశంలో పరిశ్రమలు",
+          "Service Activities in India · భారతదేశంలో సేవా కార్యకలాపాలు",
+          "Credit in the Financial System · ద్రవ్య వ్యవస్థ – ఋణం",
+          "Prices and Cost of Living · ధరలు – జీవనవ్యయం",
+          "The Government Budget and Taxation · ప్రభుత్వ బడ్జెట్ – పన్నులు",
+          "Democratic and Nationalist Revolutions",
+          "Industrialisation and Social Change · పారిశ్రామికీకరణ, సామాజిక మార్పు",
+          "Social Protest Movements · సామాజిక నిరసనోద్యమాలు",
+          "Colonialism in Latin America, Asia and Africa · లాటిన్ అమెరికా, ఆసియా, ఆఫ్రికాలలో వలసవాదం",
+          "Impact of Colonialism in India · భారతదేశంపై వలసవాద ప్రభావం",
+          "Expansion of Democracy · విస్తరిస్తున్న ప్రజాస్వామ్యం",
+          "Democracy: An Evolving Idea · ప్రజాస్వామ్యం – రూపుదిద్దుకుంటున్న భావన",
+          "Human Rights and Fundamental Rights · మానవహక్కులు, ప్రాథమిక హక్కులు",
+          "Women Protection Acts · మహిళా రక్షణ చట్టాలు",
+          "Disaster Management · విపత్తుల నిర్వహణ",
+          "Traffic Education · రోడ్డు భద్రతా విద్య",
         ],
       },
     ],

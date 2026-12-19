@@ -744,7 +744,7 @@ export default function NewVideoPage() {
                       const opts = g.chapters.map((c, i) => {
                         const value = chapterValue(c, i, !g.book);
                         return (
-                          <option key={value} value={value}>
+                          <option key={`${gi}-${value}`} value={value}>
                             {g.book ? c : `${i + 1}. ${c}`}
                           </option>
                         );
