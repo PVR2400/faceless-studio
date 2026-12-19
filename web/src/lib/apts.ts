@@ -559,6 +559,201 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
   },
 };
 
+// Classes 6–8. AP uses the NCERT books there (added in lessonChapters from
+// the CBSE lists); these are the TS state books. One "Science" book in
+// Classes 6–7 is offered under both Physical Science and Biology.
+const TS_SCIENCE_6: ChapterGroup = {
+  book: "TS · Science",
+  numbered: true,
+  chapters: [
+    "Our Food",
+    "Playing with Magnets",
+    "Rain: Where Does it Come From?",
+    "What Do Animals Eat?",
+    "Materials and Things",
+    "Habitat",
+    "Separation of Substances",
+    "Fibre to Fabric",
+    "Plants: Parts and Functions",
+    "Changes Around Us",
+    "Water in Our Life",
+    "Simple Electric Circuits",
+    "Learning How to Measure",
+    "Movements in Animals",
+    "Light, Shadows and Images",
+    "Living and Non Living",
+  ],
+};
+const TS_SCIENCE_7: ChapterGroup = {
+  book: "TS · Science",
+  numbered: true,
+  chapters: [
+    "Food Components",
+    "Acids and Bases",
+    "Silk – Wool",
+    "Motion and Time",
+    "Heat – Measurement",
+    "Weather and Climate",
+    "Electricity: Current and its Effects",
+    "Air, Winds and Cyclones",
+    "Reflection of Light",
+    "Nutrition in Plants",
+    "Respiration in Organisms",
+    "Reproduction in Plants",
+    "Seed Dispersal",
+    "Water: Too Little to Waste",
+    "Soil: Our Life",
+    "Forest: Our Life",
+    "Changes Around Us",
+  ],
+};
+
+A["Class 6"] = {
+  Mathematics: [
+    {
+      book: "TS · Mathematics",
+      numbered: true,
+      chapters: [
+        "Knowing Our Numbers",
+        "Whole Numbers",
+        "Playing with Numbers",
+        "Basic Geometrical Ideas",
+        "Measures of Lines and Angles",
+        "Integers",
+        "Fractions and Decimals",
+        "Data Handling",
+        "Introduction to Algebra",
+        "Perimeter and Area",
+        "Ratio and Proportion",
+        "Symmetry",
+        "Practical Geometry",
+        "Understanding 3D and 2D Shapes",
+      ],
+    },
+  ],
+  "Physical Science": [TS_SCIENCE_6],
+  Biology: [TS_SCIENCE_6],
+};
+
+A["Class 7"] = {
+  "Physical Science": [TS_SCIENCE_7],
+  Biology: [TS_SCIENCE_7],
+  "Social Studies": [
+    {
+      book: "TS · Social Studies",
+      numbered: true,
+      chapters: [
+        "Reading Maps of Different Kinds",
+        "Rain and Rivers",
+        "Tanks and Ground Water",
+        "Oceans and Fishing",
+        "Europe",
+        "Africa",
+        "Handicrafts and Handlooms",
+        "Industrial Revolution",
+        "Production in a Factory: A Paper Mill",
+        "Importance of Transport System",
+        "New Kings and Kingdoms",
+        "The Kakatiyas: Emergence of a Regional Kingdom",
+        "The Kings of Vijayanagara",
+        "Mughal Empire",
+        "Establishment of British Empire in India",
+        "Making of Laws in the State Assembly",
+        "Implementation of Laws in the District",
+        "Caste Discrimination and the Struggle for Equalities",
+        "Livelihood and Struggles of Urban Workers",
+        "Folk Religion",
+        "Devotional Paths to the Divine",
+        "Rulers and Buildings",
+      ],
+    },
+  ],
+};
+
+A["Class 8"] = {
+  "Physical Science": [
+    {
+      book: "TS · Physical Science",
+      numbered: true,
+      chapters: [
+        "Force",
+        "Friction",
+        "Matter Around Us",
+        "Synthetic Fibres and Plastics",
+        "Metals and Non-Metals",
+        "Reflection of Light at Plane Surfaces",
+        "Coal and Petroleum",
+        "Combustion, Fuels and Flame",
+        "Electrical Conductivity of Liquids",
+        "Some Natural Phenomena",
+        "Stars and the Solar System",
+        "Graphs of Motion",
+      ],
+    },
+  ],
+  Biology: [
+    {
+      book: "TS · Biology",
+      numbered: true,
+      chapters: [
+        "What is Science?",
+        "Cell: The Basic Unit of Life",
+        "The World of Microorganisms",
+        "Reproduction in Animals",
+        "The Age of Adolescence",
+        "Biodiversity and its Conservation",
+        "Different Ecosystems",
+        "Production of Food from Plants",
+        "Production of Food from Animals",
+        "Not for Breathing, Not for Drinking",
+        "Why Do We Fall Ill?",
+      ],
+    },
+  ],
+  "Social Studies": [
+    {
+      book: "TS · Social Studies",
+      numbered: true,
+      chapters: [
+        "Reading and Analysis of Maps",
+        "Energy from the Sun",
+        "Earth Movements and Seasons",
+        "The Polar Regions",
+        "Forests: Using and Protecting",
+        "Minerals and Mining",
+        "Money and Banking",
+        "Impact of Technology on Livelihoods",
+        "Public Health and the Government",
+        "Landlords and Tenants under the British and the Nizam",
+        "National Movement: The Early Phase 1885–1919 and The Last Phase 1919–1947",
+        "Freedom Movement in Hyderabad State",
+        "The Indian Constitution",
+        "Parliament and Central Government",
+        "Law and Justice: A Case Study",
+        "Abolition of Zamindari System",
+        "Understanding Poverty",
+        "Rights Approach to Development",
+        "Social and Religious Reform Movements",
+        "Understanding Secularism",
+        "Performing Arts and Artistes in Modern Times",
+        "Film and Print Media",
+        "Sports: Nationalism and Commerce",
+        "Disaster Management",
+      ],
+    },
+  ],
+};
+
+/** AP/TS subject key -> CBSE subject name (for AP's NCERT books in Classes 6–8). */
+const NCERT_SUBJECT: Record<string, string> = {
+  Mathematics: "Mathematics",
+  "Physical Science": "Science",
+  Biology: "Science",
+  "Social Studies": "Social Science",
+  English: "English",
+  Hindi: "Hindi",
+};
+
 /** Telugu / AP-TS subject name -> the key used by the chapter lists and idea chips. */
 export function subjectKey(subject: string): string {
   const m: Record<string, string> = {
@@ -584,7 +779,13 @@ export function classKey(className: string): string {
 /** Chapter groups for the chosen language + syllabus + class + subject ([] = free text). */
 export function lessonChapters(lang: string, syllabus: string, className: string, subject: string): ChapterGroup[] {
   if (lang === "en-IN" && syllabus === "cbse") return cbseChapters(className, subject);
-  return A[classKey(className)]?.[subjectKey(subject)] ?? [];
+  const cls = classKey(className);
+  const key = subjectKey(subject);
+  const ts = A[cls]?.[key] ?? [];
+  if (["Class 6", "Class 7", "Class 8"].includes(cls) && NCERT_SUBJECT[key]) {
+    return [...apBooks(cls, NCERT_SUBJECT[key]), ...ts];
+  }
+  return ts;
 }
 
 /** Option value sent to Claude: "Chapter 3: Polynomials (బహుపదులు)". */

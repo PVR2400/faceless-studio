@@ -344,6 +344,318 @@ C["Class 9"].Hindi = [
   },
 ];
 
+// Classes 6–8: the new NCERT books (NCF 2023). Class 6 typed from memory;
+// Classes 7–8 checked against public chapter indexes (Dec 2026). Part 2 books
+// are listed where they exist.
+C["Class 6"] = {
+  Mathematics: [
+    {
+      book: "Ganita Prakash",
+      numbered: true,
+      chapters: [
+        "Patterns in Mathematics",
+        "Lines and Angles",
+        "Number Play",
+        "Data Handling and Presentation",
+        "Prime Time",
+        "Perimeter and Area",
+        "Fractions",
+        "Playing with Constructions",
+        "Symmetry",
+        "The Other Side of Zero",
+      ],
+    },
+  ],
+  Science: [
+    {
+      book: "Curiosity",
+      numbered: true,
+      chapters: [
+        "The Wonderful World of Science",
+        "Diversity in the Living World",
+        "Mindful Eating: A Path to a Healthy Body",
+        "Exploring Magnets",
+        "Measurement of Length and Motion",
+        "Materials Around Us",
+        "Temperature and its Measurement",
+        "A Journey through States of Water",
+        "Methods of Separation in Everyday Life",
+        "Living Creatures: Exploring their Characteristics",
+        "Nature's Treasures",
+        "Beyond Earth",
+      ],
+    },
+  ],
+  "Social Science": [
+    {
+      book: "Exploring Society: India and Beyond",
+      numbered: true,
+      chapters: [
+        "Locating Places on the Earth",
+        "Oceans and Continents",
+        "Landforms and Life",
+        "Timeline and Sources of History",
+        "India, That Is Bharat",
+        "The Beginnings of Indian Civilisation",
+        "India's Cultural Roots",
+        "Unity in Diversity, or 'Many in the One'",
+        "Family and Community",
+        "Grassroots Democracy – Part 1: Governance",
+        "Grassroots Democracy – Part 2: Local Government in Rural Areas",
+        "Grassroots Democracy – Part 3: Local Government in Urban Areas",
+        "The Value of Work",
+        "Economic Activities Around Us",
+      ],
+    },
+  ],
+  English: [
+    {
+      book: "Poorvi",
+      chapters: [
+        "Unit 1: Fables and Folk Tales",
+        "Unit 2: Friendship",
+        "Unit 3: Nurturing Nature",
+        "Unit 4: Sports and Wellness",
+        "Unit 5: Culture and Tradition",
+      ],
+    },
+  ],
+  Hindi: [
+    {
+      book: "मल्हार (Malhar)",
+      numbered: true,
+      chapters: [
+        "मातृभूमि",
+        "गोल",
+        "पहली बूँद",
+        "हार की जीत",
+        "रहीम के दोहे",
+        "मेरी माँ",
+        "जलाते चलो",
+        "सत्रिया और बिहू नृत्य",
+        "मैया मैं नहिं माखन खायो",
+        "परीक्षा",
+        "चेतक की वीरता",
+        "हिंद महासागर में छोटा-सा हिंदुस्तान",
+        "पेड़ की बात",
+      ],
+    },
+  ],
+};
+
+C["Class 7"] = {
+  Mathematics: [
+    {
+      book: "Ganita Prakash – Part 1",
+      numbered: true,
+      chapters: [
+        "Large Numbers Around Us",
+        "Arithmetic Expressions",
+        "A Peek Beyond the Point",
+        "Expressions using Letter-Numbers",
+        "Parallel and Intersecting Lines",
+        "Number Play",
+        "A Tale of Three Intersecting Lines",
+        "Working with Fractions",
+      ],
+    },
+    {
+      book: "Ganita Prakash – Part 2",
+      numbered: true,
+      chapters: [
+        "Geometric Twins",
+        "Operations with Integers",
+        "Finding Common Ground",
+        "Another Peek Beyond the Point",
+        "Connecting the Dots…",
+        "Constructions and Tilings",
+        "Finding the Unknown",
+      ],
+    },
+  ],
+  Science: [
+    {
+      book: "Curiosity",
+      numbered: true,
+      chapters: [
+        "The Ever-Evolving World of Science",
+        "Exploring Substances: Acidic, Basic, and Neutral",
+        "Electricity: Circuits and their Components",
+        "The World of Metals and Non-metals",
+        "Changes Around Us: Physical and Chemical",
+        "Adolescence: A Stage of Growth and Change",
+        "Heat Transfer in Nature",
+        "Measurement of Time and Motion",
+        "Life Processes in Animals",
+        "Life Processes in Plants",
+        "Light: Shadows and Reflections",
+        "Earth, Moon, and the Sun",
+      ],
+    },
+  ],
+  "Social Science": [
+    {
+      book: "Exploring Society – Part 1",
+      numbered: true,
+      chapters: [
+        "Geographical Diversity of India",
+        "Understanding the Weather",
+        "Climates of India",
+        "New Beginnings: Cities and States",
+        "The Rise of Empires",
+        "The Age of Reorganisation",
+        "The Gupta Era: An Age of Tireless Creativity",
+        "How the Land Becomes Sacred",
+        "From the Rulers to the Ruled: Types of Governments",
+        "The Constitution of India — An Introduction",
+        "From Barter to Money",
+        "Understanding Markets",
+      ],
+    },
+    {
+      book: "Exploring Society – Part 2",
+      numbered: true,
+      chapters: [
+        "The Story of Indian Farming",
+        "India and Her Neighbours",
+        "Empires and Kingdoms: 6th to 10th Centuries",
+        "Turning Tides: 11th and 12th Centuries",
+        "India, a Home to Many",
+        "The State, the Government, and You",
+        "Infrastructure: Engine of India's Development",
+        "Banks and the Magic of Finance",
+      ],
+    },
+  ],
+  English: [
+    {
+      book: "Poorvi",
+      chapters: [
+        "Unit 1: Learning Together",
+        "Unit 2: Wit and Humour",
+        "Unit 3: Dreams and Discoveries",
+        "Unit 4: Travel and Adventure",
+        "Unit 5: Bravehearts",
+      ],
+    },
+  ],
+  Hindi: [
+    {
+      book: "मल्हार (Malhar)",
+      numbered: true,
+      chapters: [
+        "माँ, कह एक कहानी",
+        "तीन बुद्धिमान",
+        "फूल और काँटा",
+        "पानी रे पानी",
+        "नहीं होना बीमार",
+        "गिरिधर कविराय की कुंडलियाँ",
+        "वर्षा-बहार",
+        "बिरजू महाराज से साक्षात्कार",
+        "चिड़िया",
+        "मीरा के पद",
+      ],
+    },
+  ],
+};
+
+C["Class 8"] = {
+  Mathematics: [
+    {
+      book: "Ganita Prakash – Part 1",
+      numbered: true,
+      chapters: [
+        "A Square and A Cube",
+        "Power Play",
+        "A Story of Numbers",
+        "Quadrilaterals",
+        "Number Play",
+        "We Distribute, Yet Things Multiply",
+        "Proportional Reasoning – 1",
+      ],
+    },
+    {
+      book: "Ganita Prakash – Part 2",
+      numbered: true,
+      chapters: [
+        "Fractions in Disguise",
+        "The Baudhayana-Pythagoras Theorem",
+        "Proportional Reasoning – 2",
+        "Exploring Some Geometric Themes",
+        "Tales by Dots and Lines",
+        "Algebra Play",
+        "Area",
+      ],
+    },
+  ],
+  Science: [
+    {
+      book: "Curiosity",
+      numbered: true,
+      chapters: [
+        "Exploring the Investigative World of Science",
+        "The Invisible Living World: Beyond Our Naked Eye",
+        "Health: The Ultimate Treasure",
+        "Electricity: Magnetic and Heating Effects",
+        "Exploring Forces",
+        "Pressure, Winds, Storms, and Cyclones",
+        "Particulate Nature of Matter",
+        "Nature of Matter: Elements, Compounds, and Mixtures",
+        "The Amazing World of Solutes, Solvents, and Solutions",
+        "Light: Mirrors and Lenses",
+        "Keeping Time with the Skies",
+        "How Nature Works in Harmony",
+        "Our Home: Earth, a Unique Life Sustaining Planet",
+      ],
+    },
+  ],
+  "Social Science": [
+    {
+      book: "Exploring Society – Part 1",
+      numbered: true,
+      chapters: [
+        "Natural Resources and Their Use",
+        "Reshaping India's Political Map",
+        "The Rise of the Marathas",
+        "The Colonial Era in India",
+        "Universal Franchise and India's Electoral System",
+        "The Parliamentary System: Legislature and Executive",
+        "Factors of Production",
+      ],
+    },
+  ],
+  English: [
+    {
+      book: "Poorvi",
+      chapters: [
+        "Unit 1: Wit and Wisdom",
+        "Unit 2: Values and Dispositions",
+        "Unit 3: Mystery and Magic",
+        "Unit 4: Environment",
+        "Unit 5: Science and Curiosity",
+      ],
+    },
+  ],
+  Hindi: [
+    {
+      book: "मल्हार (Malhar)",
+      numbered: true,
+      chapters: [
+        "स्वदेश",
+        "दो गौरैया",
+        "एक आशीर्वाद",
+        "हरिद्वार",
+        "कबीर के दोहे",
+        "एक टोकरी भर मिट्टी",
+        "मत बाँधो",
+        "नए मेहमान",
+        "आदमी का अनुपात",
+        "तरुण के स्वप्न",
+      ],
+    },
+  ],
+};
+
 /** Chapter groups for a CBSE class + subject, or [] when we have no list. */
 export function cbseChapters(className: string, subject: string): ChapterGroup[] {
   return C[className]?.[subject] ?? [];
