@@ -647,14 +647,17 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     from app.services.lesson_slides import normalize_lesson as _nl
                     from app.services.lesson_thumb import lesson_thumbnail_for
 
+                    _tl = _nl(video.lesson)
                     _lesson_thumb = lesson_thumbnail_for(
-                        _nl(video.lesson), video.topic or "", video.title or "", channel.name if channel else ""
+                        _tl, video.topic or "", video.title or "", channel.name if channel else "",
+                        channel=channel, storage=storage, seed=video.id or 0,
                     )
                     if _lesson_thumb:
                         video.thumbnail_url = storage.put_bytes(
                             f"videos/{video.id}/thumbnail.jpg", _lesson_thumb, "image/jpeg"
                         )
-                        await _log(session, job, "Lesson thumbnail generated (exam style)")
+                        await _log(session, job, "Facts thumbnail generated (your face + #1 fact picture)"
+                                   if _tl.get("format") == "facts" else "Lesson thumbnail generated (exam style)")
                 except Exception as _te:
                     await _log(session, job, f"Lesson thumbnail failed (non-fatal): {str(_te)[:200]}")
             if not video.thumbnail_url:

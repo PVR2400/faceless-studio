@@ -99,6 +99,7 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_voice?: LessonVoice | null;
   lesson_syllabus?: string | null;
   lesson_thumb?: { title: string; tag: string } | null;
+  lesson_format?: "chapter" | "facts" | null;
   lesson_pause?: string | null;
   lesson_visuals?: Record<string, { kind: "anim" | "picture"; label: string; ready: boolean; url?: string | null }> | null;
   lesson_chapters?: { t: string; title: string }[] | null;
@@ -335,8 +336,15 @@ export default function VideoEditorPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          data?.video?.kind === "lesson" && data?.lesson_language === "en-IN"
-            ? { thumb_title: thumbTitle, thumb_tag: thumbTag }
+          data?.video?.kind === "lesson" && (data?.lesson_language === "en-IN" || data?.lesson_format === "facts")
+            ? {
+                thumb_title: thumbTitle,
+                thumb_tag: thumbTag,
+                // Facts: a new seed picks another of the creator's photos on regenerate.
+                ...(data?.lesson_format === "facts" && data?.video?.thumbnail_url
+                  ? { seed: Math.floor(Math.random() * 1e6) }
+                  : {}),
+              }
             : { prompt: thumbPrompt || undefined }
         ),
       });
@@ -1601,7 +1609,8 @@ export default function VideoEditorPage() {
 
   // Thumbnail preview + generator, shown inside the Publish card right above the
   // publish button (and on its own when publishing isn't available yet).
-  const lessonThumb = isLessonVideo && data.lesson_language === "en-IN";
+  const factsThumb = isLessonVideo && data.lesson_format === "facts";
+  const lessonThumb = isLessonVideo && (data.lesson_language === "en-IN" || factsThumb);
   const thumbTools = (
     <div className="flex flex-wrap items-start gap-2.5">
       {video.thumbnail_url && (
@@ -1622,17 +1631,17 @@ export default function VideoEditorPage() {
             <>
               <input
                 className="min-w-32 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm"
-                placeholder="Big title (chapter)"
+                placeholder={factsThumb ? "Big words (2-3)" : "Big title (chapter)"}
                 value={thumbTitle}
                 onChange={(e) => setThumbTitle(e.target.value)}
-                title="Big text — the chapter name, e.g. Real Numbers"
+                title={factsThumb ? "Huge words beside your face, e.g. BODY SHOCK or మన Body రహస్యాలు" : "Big text — the chapter name, e.g. Real Numbers"}
               />
               <input
                 className="min-w-28 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm"
-                placeholder="Tag (sub-topic)"
+                placeholder={factsThumb ? "Red tag (teaser)" : "Tag (sub-topic)"}
                 value={thumbTag}
                 onChange={(e) => setThumbTag(e.target.value)}
-                title="Yellow tag — this video's sub-topic in 2-4 words, e.g. HCF and LCM"
+                title={factsThumb ? "Red tilted tag that teases without telling, e.g. #1 Is Unbelievable" : "Yellow tag — this video's sub-topic in 2-4 words, e.g. HCF and LCM"}
               />
             </>
           ) : (
@@ -1652,7 +1661,9 @@ export default function VideoEditorPage() {
           </button>
         </div>
         <p className="text-[11px] text-gray-400">
-          {lessonThumb
+          {factsThumb
+            ? "Your face (from Channel → thumbnail photos; shocked ones first) + the #1 fact's picture + big words + red teaser — free, 1280×720, auto-made after render. Regenerate to try another of your photos."
+            : lessonThumb
             ? "Exam-style: class · syllabus · subject, big chapter title, yellow sub-topic tag, the teacher and a formula — free, 1280×720, auto-made after render."
             : "Title text over the base image, 1280×720 — auto-made after render if none exists."}
         </p>

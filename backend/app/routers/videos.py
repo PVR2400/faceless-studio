@@ -267,6 +267,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         "lesson_teacher": lesson_teacher,
         "lesson_check": lesson_check if v.kind == "lesson" else None,
         "lesson_language": lesson_language,
+        "lesson_format": (_ld.get("format") or "chapter") if v.kind == "lesson" else None,
         "lesson_notes": lesson_notes,
         "lesson_qbank": lesson_qbank,
         "scenes": [SceneOut.model_validate(s) for s in v.scenes],
@@ -747,7 +748,8 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
             v.lesson = json.dumps(data, ensure_ascii=False)
         ch = await db.get(Channel, v.channel_id)
         try:
-            thumb = lesson_thumbnail_for(lesson, v.topic or "", v.title or "", ch.name if ch else "")
+            thumb = lesson_thumbnail_for(lesson, v.topic or "", v.title or "", ch.name if ch else "",
+                                         channel=ch, storage=get_storage(), seed=int(payload.get("seed") or v.id))
         except Exception as e:
             raise HTTPException(status_code=502, detail=str(e)[:300])
         if thumb:

@@ -416,6 +416,8 @@ FACTS_LANG = {
         "number_rule": 'Write ALL numbers as spoken English words, never digits (e.g. "two hundred and six bones").',
         "title_rule": 'English, curiosity-driven, with the number and one emoji, under 70 characters, e.g. "7 Human Body Facts That Sound Fake 😱 | Amazing Facts".',
         "hook_example": '"Your body has a bone that is NOT connected to any other bone. Which one? Stay till number one…"',
+        "thumb_example": "",
+        "tag_example": "",
     },
     "te": {
         "language": "Telugu-English mix",
@@ -435,6 +437,8 @@ FACTS_LANG = {
             '"| Telugu Facts", e.g. "మన Body గురించి 7 Shocking Facts 😱 | Telugu Facts".'
         ),
         "hook_example": '"మన body లో ఒక bone ఉంది, అది ఏ bone తో కూడా connect అవ్వదు! అది ఏదో తెలుసా? చివరి వరకు చూడండి…"',
+        "thumb_example": ', or Telugu-English like "మన Body రహస్యాలు"',
+        "tag_example": ', or "#1 చూస్తే షాక్!"',
     },
 }
 
@@ -474,7 +478,7 @@ Accuracy rules (very important — the channel's trust depends on it): only well
 
 Limits: max 6 items per slide. LENGTH: total spoken words (all say fields) must be AT LEAST {target_words}.
 Write ORIGINAL storytelling — do not copy other videos.
-Metadata: title = {title_rule} description = 2 lines about the video (same language style), then the numbered list of the fact headlines, then 3-5 hashtags. tags = 10-15 search phrases (mix English and Telugu-English where the video is Telugu). thumb_title = 2-4 big words for the thumbnail (e.g. "Body Facts"); thumb_tag = 2-4 words teaser (e.g. "#1 Is Shocking")."""
+Metadata: title = {title_rule} description = 2 lines about the video (same language style), then the numbered list of the fact headlines, then 3-5 hashtags. tags = 10-15 search phrases (mix English and Telugu-English where the video is Telugu). thumb_title = 2-3 BIG punchy words for the thumbnail, shown next to the host's shocked face (e.g. "BODY SHOCK", "SPACE SECRETS"{thumb_example}); thumb_tag = 2-4 words teaser that creates curiosity without giving the answer (e.g. "#1 Is Unbelievable"{tag_example})."""
 
 
 def facts_word_budget(target_words: int, n_facts: int) -> dict:

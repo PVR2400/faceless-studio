@@ -488,3 +488,68 @@ async def host_clip_delete(channel_id: int, clip_id: str, db: AsyncSession = Dep
     ch.host_clips = dump_clips(left)
     await db.commit()
     return {"clips": left}
+
+
+# ---------------------------------------------------------------- host faces
+# The creator's photos for facts-video thumbnails. See services/facts_thumb.py.
+
+
+@router.get("/{channel_id}/faces")
+async def list_host_faces(channel_id: int, db: AsyncSession = Depends(get_db)):
+    from ..services.facts_thumb import load_faces
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    return {"faces": load_faces(ch.host_faces)}
+
+
+@router.post("/{channel_id}/faces")
+async def host_face_upload(
+    channel_id: int,
+    mood: str = Form("shocked"),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a thumbnail photo. A PNG with a transparent background (cut-out)
+    looks best; a normal photo is shown in a ring."""
+    from ..services.facts_thumb import FACE_EXT, MAX_FACE_BYTES, MOODS, dump_faces, load_faces, prepare_face
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    if mood not in MOODS:
+        raise HTTPException(status_code=400, detail=f"mood must be one of {list(MOODS)}")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in FACE_EXT:
+        raise HTTPException(status_code=400, detail=f"Unsupported photo type: {ext or '(none)'} — use PNG or JPG")
+    data = await file.read()
+    if len(data) > MAX_FACE_BYTES:
+        raise HTTPException(status_code=400, detail="Photo is too big (max 15 MB)")
+    try:
+        png, cutout = await asyncio.to_thread(prepare_face, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    key = f"channels/{ch.id}/faces/{uuid.uuid4().hex[:12]}.png"
+    url = get_storage().put_bytes(key, png, "image/png")
+    faces = load_faces(ch.host_faces)
+    faces.append({"id": uuid.uuid4().hex[:10], "mood": mood, "key": key, "url": url, "cutout": cutout, "label": ""})
+    ch.host_faces = dump_faces(faces)
+    await db.commit()
+    return {"faces": faces}
+
+
+@router.delete("/{channel_id}/faces/{face_id}")
+async def host_face_delete(channel_id: int, face_id: str, db: AsyncSession = Depends(get_db)):
+    from ..services.facts_thumb import dump_faces, load_faces
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    faces = load_faces(ch.host_faces)
+    left = [f for f in faces if f["id"] != face_id]
+    if len(left) == len(faces):
+        raise HTTPException(status_code=404, detail="Photo not found")
+    ch.host_faces = dump_faces(left)
+    await db.commit()
+    return {"faces": left}

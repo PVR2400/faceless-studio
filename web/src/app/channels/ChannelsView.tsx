@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button, Input, SaveButton } from "../../components/ui";
 import MusicPicker from "../../components/MusicPicker";
 import HostClips from "./HostClips";
+import HostFaces from "./HostFaces";
 import OverlayPlaylistEditor, {
   legacyToItems,
   type OverlayItem,
@@ -783,6 +784,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                     <section className={CARD}>
                       <h4 className={CARD_H}>🎥 My recorded clips · Facts videos</h4>
                       <HostClips channelId={ch.id} channelLanguage={ch.language} />
+                    </section>
+
+                    {/* The creator's photos for Facts thumbnails */}
+                    <section className={CARD}>
+                      <h4 className={CARD_H}>📸 Thumbnail photos · Facts videos</h4>
+                      <HostFaces channelId={ch.id} />
                     </section>
 
                     {/* Watermark */}

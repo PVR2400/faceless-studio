@@ -225,13 +225,23 @@ def build_lesson_thumbnail(lesson: dict, big: str, tag: str, channel_name: str =
 
 def thumb_text(lesson: dict, topic: str, title: str = "") -> dict:
     """Saved thumbnail text (Claude's suggestion or the user's edit), else derived."""
+    if lesson.get("format") == "facts":
+        from app.services.facts_thumb import facts_thumb_text
+
+        return facts_thumb_text(lesson, title)
     t = lesson.get("thumb") if isinstance(lesson.get("thumb"), dict) else {}
     d = default_thumb_text(lesson, topic, title)
     return {"title": (t.get("title") or d["title"]).strip()[:60], "tag": (t.get("tag") if "tag" in t else d["tag"]).strip()[:48]}
 
 
-def lesson_thumbnail_for(lesson: dict, topic: str, title: str, channel_name: str = "") -> bytes | None:
-    """Thumbnail for an English lesson; None when the text isn't Latin (Telugu)."""
+def lesson_thumbnail_for(lesson: dict, topic: str, title: str, channel_name: str = "",
+                         channel=None, storage=None, seed: int = 0) -> bytes | None:
+    """Thumbnail for an English lesson; None when the text isn't Latin (Telugu).
+    Facts videos get the creator's-face thumbnail (any language)."""
+    if lesson.get("format") == "facts" and storage is not None:
+        from app.services.facts_thumb import facts_thumbnail_for
+
+        return facts_thumbnail_for(lesson, title, channel, storage, seed)
     t = thumb_text(lesson, topic, title)
     if not is_latin(t["title"] + t["tag"]):
         return None
