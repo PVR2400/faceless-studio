@@ -277,3 +277,130 @@ def test_editor_preview_plays_elevenlabs(monkeypatch):
                                               "language": "te-IN", "text": "Hello there"}))
     assert seen == {"text": "Hello there", "vid": "AbC123", "language": "te-IN", "model": "elevenlabs:eleven_v3"}
     assert out["content_type"] == "audio/wav"
+
+
+def test_talking_clip_sends_negative_prompt_when_model_has_one(monkeypatch):
+    import copy
+
+    monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "tok")
+    monkeypatch.setattr(rc, "POLL_SECONDS", 0)
+    rc._schema_cache.clear()
+    schema = copy.deepcopy(AVATAR_SCHEMA)
+    schema["components"]["schemas"]["Input"]["properties"]["negative_prompt"] = {"type": "string", "default": ""}
+    calls, transport = _replicate_mock(schema, "https://replicate.delivery/out.mp4")
+    monkeypatch.setattr(rc, "_TRANSPORT", transport)
+    asyncio.run(rc.talking_clip("https://r2/shot.jpg", "https://r2/line.wav", "speaks"))
+    sent = next(c for c in calls if c[0] == "POST")[2]["input"]
+    assert sent["negative_prompt"] == rc.NEGATIVE_TALK and "subtitles" in sent["negative_prompt"]
+    rc._schema_cache.clear()
+
+
+class _FakeSession:
+    def __init__(self, series):
+        self.series = series
+
+    async def get(self, *_):
+        return self.series
+
+    async def commit(self):
+        pass
+
+    async def refresh(self, _):
+        pass
+
+
+class _FakeStorage:
+    def __init__(self):
+        self.saved = {}
+
+    def put_bytes(self, key, data, ctype=None):
+        self.saved[key] = data
+        return f"/files/{key}"
+
+    def presign_get(self, key, expires=3600):
+        return f"https://signed/{key}"
+
+    def read_bytes(self, key):
+        raise FileNotFoundError(key)
+
+
+def _talking_setup():
+    from types import SimpleNamespace
+
+    bible = {"talking": True, "genres": [],
+             "characters": [{"id": "ravi", "name": "Ravi", "portraits": {"calm": "/files/p/ravi.png"}, "seed": 3}]}
+    lesson = {"slides": [{"type": "scene", "title": "Office", "bg_url": "/files/bg.png",
+                          "items": [{"char": "ravi", "emotion": "angry", "say": "Get out!"}]}]}
+    series = SimpleNamespace(bible=json.dumps(bible), language="en-IN", id=1)
+    video = SimpleNamespace(id=9, series_id=1, lesson=json.dumps(lesson))
+    scene = SimpleNamespace(id=1, order=1, slide=json.dumps({"slide": 0, "reveal": 1}), audio_url="/files/a.wav",
+                            audio_duration=2.0, visual_url=None, motion=None, visual_type=None, sub_visuals=None)
+    job = SimpleNamespace(status="running", progress=0, log="")
+    return series, video, lesson, scene, job
+
+
+def test_talking_on_without_worker_token_fails_loudly(monkeypatch):
+    from app.workers import slide_job
+
+    monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "")
+    series, video, lesson, scene, job = _talking_setup()
+    with pytest.raises(ValueError, match="WORKER has no REPLICATE_API_TOKEN"):
+        asyncio.run(slide_job._story_scenes(_FakeSession(series), job, video, lesson, [scene], _FakeStorage()))
+
+
+def test_talking_with_zero_clips_fails_with_reason(monkeypatch):
+    from app.workers import slide_job
+
+    monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "tok")
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "r2")
+
+    async def bad_shot(*a, **k):
+        raise RuntimeError("Replicate run 422: input_image could not be downloaded")
+
+    monkeypatch.setattr(rc, "character_shot", bad_shot)
+    monkeypatch.setattr(S, "story_overlay_png", lambda *a, **k: _png())
+    series, video, lesson, scene, job = _talking_setup()
+    with pytest.raises(RuntimeError, match="0 of 1 spoken lines.*could not be downloaded"):
+        asyncio.run(slide_job._story_scenes(_FakeSession(series), job, video, lesson, [scene], _FakeStorage()))
+    assert "Visuals: 🗣 real talking video" in job.log and "Shot skipped" in job.log
+
+
+def test_talking_clip_made_is_video_scene(monkeypatch):
+    from app.workers import slide_job
+
+    monkeypatch.setattr(settings, "REPLICATE_API_TOKEN", "tok")
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "r2")
+
+    async def shot(*a, **k):
+        return b"\xff\xd8JPEG"
+
+    async def clip(*a, **k):
+        return b"MP4DATA"
+
+    monkeypatch.setattr(rc, "character_shot", shot)
+    monkeypatch.setattr(rc, "talking_clip", clip)
+    monkeypatch.setattr(S, "story_overlay_png", lambda *a, **k: _png())
+    series, video, lesson, scene, job = _talking_setup()
+    store = _FakeStorage()
+    asyncio.run(slide_job._story_scenes(_FakeSession(series), job, video, lesson, [scene], store))
+    assert scene.visual_type == "video" and scene.visual_url.endswith(".mp4")
+    assert json.loads(scene.slide)["overlay"]
+    assert "1/1 clip(s) made" in job.log
+
+
+def test_series_episode_row_reports_clips_and_notes():
+    from types import SimpleNamespace
+
+    from app.routers.series import _video_row
+
+    v = SimpleNamespace(id=5, episode_no=2, title="Ep 2", topic="", status="rendered", final_url="/f", thumbnail_url=None,
+                        kind="lesson")
+    sj = SimpleNamespace(log="[1] Slide job started\n[2] Visuals: picture drama cards (🗣 Real talking video is OFF)\n[3] x")
+    row = _video_row(v, {}, {5: 0}, {5: sj})
+    assert row["talk_clips"] == 0 and row["visual_notes"] == ["[2] Visuals: picture drama cards (🗣 Real talking video is OFF)"]
+
+
+def _png():
+    buf = io.BytesIO()
+    Image.new("RGBA", (16, 9), (0, 0, 0, 0)).save(buf, "PNG")
+    return buf.getvalue()

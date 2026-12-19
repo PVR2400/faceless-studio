@@ -26,6 +26,8 @@ TERMINAL = {"succeeded", "failed", "canceled"}
 _schema_cache: dict[str, dict] = {}
 _TRANSPORT: httpx.AsyncBaseTransport | None = None  # tests plug a mock transport in here
 POLL_SECONDS = 4.0
+NEGATIVE_TALK = ("subtitles, captions, text, watermark, logo, titles, frames, scene change, camera cut, "
+                 "extra people, distorted face, blurry, low quality")
 
 
 class ReplicateError(RuntimeError):
@@ -190,6 +192,9 @@ async def talking_clip(image_url: str, audio_url: str, motion_prompt: str) -> by
         mp = pick_field(fields, "video_prompt", "motion", "prompt", exclude=(img, aud))
         if mp and (fields[mp].get("type") in (None, "string")):
             inputs[mp] = motion_prompt
+        if "negative_prompt" in fields and fields["negative_prompt"].get("type") in (None, "string"):
+            # our own subtitles/name go on top — the clip must stay clean and in one place
+            inputs["negative_prompt"] = NEGATIVE_TALK
         res = pick_field(fields, "resolution")
         if res and pick_enum(fields[res], "720"):
             inputs[res] = pick_enum(fields[res], "720")

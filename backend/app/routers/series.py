@@ -38,12 +38,25 @@ async def _episodes(db: AsyncSession, series_id: int) -> list[Video]:
     )).scalars().all()
 
 
-def _video_row(v: Video, jobs: dict[int, Job]) -> dict:
+_VISUAL_NOTE_MARKS = ("Visuals:", "Talking video", "clip failed", "Shot skipped")
+
+
+def _visual_notes(job: Job | None) -> list[str]:
+    """The slides-job log lines that explain how the episode's visuals were made."""
+    lines = [ln for ln in (job.log or "").splitlines() if any(m in ln for m in _VISUAL_NOTE_MARKS)] if job else []
+    return [ln[:300] for ln in lines[-4:]]
+
+
+def _video_row(v: Video, jobs: dict[int, Job], clips: dict[int, int] | None = None,
+               slides: dict[int, Job] | None = None) -> dict:
     j = jobs.get(v.id)
+    sj = (slides or {}).get(v.id)
     return {
         "id": v.id, "episode_no": v.episode_no, "title": v.title or v.topic, "status": v.status,
         "final_url": v.final_url, "thumbnail_url": v.thumbnail_url, "kind": v.kind,
         "job": {"type": j.type, "status": j.status, "progress": j.progress, "error": j.error} if j else None,
+        "talk_clips": (clips or {}).get(v.id, 0),
+        "visual_notes": _visual_notes(sj),
     }
 
 
@@ -103,14 +116,27 @@ async def get_series(series_id: int, db: AsyncSession = Depends(get_db)):
     if ids:
         for j in (await db.execute(select(Job).where(Job.video_id.in_(ids)).order_by(Job.created_at))).scalars():
             jobs[j.video_id] = j  # latest per video
+    clips: dict[int, int] = {}
+    slides: dict[int, Job] = {}
+    if ids:
+        from sqlalchemy import func
+
+        from ..models import Scene
+
+        clips = dict((await db.execute(
+            select(Scene.video_id, func.count()).where(Scene.video_id.in_(ids), Scene.visual_type == "video")
+            .group_by(Scene.video_id))).all())
+        for j in (await db.execute(select(Job).where(Job.video_id.in_(ids), Job.type == "slides")
+                                   .order_by(Job.created_at))).scalars():
+            slides[j.video_id] = j  # latest slides job per video
     setup = await db.get(Job, s.job_id) if s.job_id else None
     eps = [v for v in vids if v.episode_no]
     next_no = max([v.episode_no for v in eps] or [0]) + 1
     plan = episode_plan(b, next_no)
     return {
         **series_payload(s, b),
-        "episodes": [_video_row(v, jobs) for v in eps],
-        "movies": [_video_row(v, jobs) for v in vids if not v.episode_no],
+        "episodes": [_video_row(v, jobs, clips, slides) for v in eps],
+        "movies": [_video_row(v, jobs, clips, slides) for v in vids if not v.episode_no],
         "setup_job": {"status": setup.status, "progress": setup.progress, "error": setup.error,
                       "log": (setup.log or "")[-1500:]} if setup else None,
         "next_episode": next_no, "next_plan": plan,

@@ -171,8 +171,16 @@ async def _story_scenes(session, job, video, lesson: dict, targets, storage) -> 
 
     from app.config import settings as _settings
 
-    if bible.get("talking") and _settings.REPLICATE_API_TOKEN:
+    if bible.get("talking"):
+        # Never fall back to pictures silently: the user asked for video.
+        if not _settings.REPLICATE_API_TOKEN:
+            raise ValueError("🗣 Real talking video is ON, but the WORKER has no REPLICATE_API_TOKEN — add it to the "
+                             "worker service (balanced-sparkle) variables too, or untick Real talking video")
+        if _settings.STORAGE_BACKEND.lower() != "r2":
+            raise ValueError("🗣 Real talking video needs R2 storage (Replicate must download the pictures and audio)")
+        await _log(session, job, "Visuals: 🗣 real talking video (Replicate)")
         return await _story_talking(session, job, video, lesson, targets, storage, bible, language)
+    await _log(session, job, "Visuals: picture drama cards (🗣 Real talking video is OFF for this series)")
 
     # 2 · Portraits needed by these lines.
     portraits: dict[str, bytes] = {}
@@ -274,6 +282,8 @@ async def _story_talking(session, job, video, lesson: dict, targets, storage, bi
         async with sem:
             return await coro
 
+    first_error: str | None = None  # reported if nothing at all could be made
+
     # 1 · Character shots (one per scene per speaking character; reused by every line).
     need = []
     for s in targets:
@@ -306,6 +316,7 @@ async def _story_talking(session, job, video, lesson: dict, targets, storage, bi
                     t.cancel()
                 raise
             except Exception as e:
+                first_error = first_error or f"character shot: {str(e)[:300]}"
                 await _log(session, job, f"Shot skipped ({str(e)[:200]})")
             done_n += 1
             job.progress = int(done_n / len(need) * 30)
@@ -397,6 +408,7 @@ async def _story_talking(session, job, video, lesson: dict, targets, storage, bi
             await session.commit()
             return None
         if isinstance(res, Exception):
+            first_error = first_error or f"talking clip: {str(res)[:300]}"
             if isinstance(res, rc.ReplicateError) and billing_error is None:
                 billing_error = res
                 for t in tasks:
@@ -423,6 +435,10 @@ async def _story_talking(session, job, video, lesson: dict, targets, storage, bi
     await _log(session, job, f"Talking video: {len(ok_ids)}/{len(clip_jobs)} clip(s) made")
     if billing_error is not None:
         raise billing_error
+    speaking = sum(1 for s in targets if line_of(s)[2])
+    if speaking and not ok_ids:  # asked for video, got only pictures: fail with the reason
+        why = first_error or ("no character shots" if not clip_jobs else "unknown")
+        raise RuntimeError(f"Talking video: 0 of {speaking} spoken lines became clips — {why}")
     return len(targets)
 
 

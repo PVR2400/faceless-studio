@@ -32,6 +32,8 @@ type Ep = {
   thumbnail_url: string | null;
   kind: string;
   job: JobLite;
+  talk_clips?: number; // scenes that are lip-synced clips (0 = pictures only)
+  visual_notes?: string[]; // slides-job log lines about how the visuals were made
 };
 type Detail = {
   id: number;
@@ -477,6 +479,26 @@ export default function SeriesDetail() {
                       </Link>
                       {d.summaries[String(n)] && (
                         <div className="truncate text-xs text-slate-500">{d.summaries[String(n)]}</div>
+                      )}
+                      {(e.final_url || (e.visual_notes?.length ?? 0) > 0) && (
+                        <div className="mt-0.5 text-[11px] font-semibold">
+                          {(e.talk_clips ?? 0) > 0 ? (
+                            <span className="text-emerald-700">🗣 {e.talk_clips} talking clip(s)</span>
+                          ) : (
+                            <span className="text-slate-500">🖼 Pictures only</span>
+                          )}
+                        </div>
+                      )}
+                      {e.job?.status === "failed" && e.job.error && (
+                        <div className="mt-0.5 break-words text-[11px] font-semibold text-rose-600">⚠ {e.job.error}</div>
+                      )}
+                      {(e.visual_notes?.length ?? 0) > 0 && (
+                        <details className="mt-0.5 text-[11px] text-slate-500">
+                          <summary className="cursor-pointer">How the visuals were made</summary>
+                          {e.visual_notes!.map((ln, i) => (
+                            <div key={i} className="break-words">{ln}</div>
+                          ))}
+                        </details>
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs">
