@@ -43,6 +43,11 @@ def _lesson_create_extras(payload: VideoCreate) -> dict:
         extra["voice"] = voice
     if payload.target_minutes:
         extra["target_minutes"] = max(1.0, min(30.0, float(payload.target_minutes)))
+    if payload.lesson_format == "facts":
+        # Facts video: a countdown of N surprising facts, explained by the
+        # teacher with the classroom student (same board/voice/render pipeline).
+        extra["format"] = "facts"
+        extra["facts_count"] = max(5, min(15, int(payload.facts_count or 10)))
     return extra
 
 

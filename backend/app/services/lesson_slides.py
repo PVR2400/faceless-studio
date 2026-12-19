@@ -111,6 +111,8 @@ def _clean(s) -> str:
 
 
 LESSON_LANGUAGES = ("en-IN", "te-IN")
+# "chapter" = syllabus lesson (default); "facts" = countdown facts video.
+LESSON_FORMATS = ("chapter", "facts")
 DEFAULT_LESSON_LANGUAGE = "en-IN"
 
 
@@ -367,6 +369,10 @@ def normalize_lesson(raw) -> dict:
         extra["voice"] = clean_voice(data["voice"])  # teacher voice for every scene
     if data.get("student") in STUDENTS:
         extra["student"] = data["student"]
+    if data.get("format") in LESSON_FORMATS:
+        extra["format"] = data["format"]
+    if isinstance(data.get("facts_count"), int) and 5 <= data["facts_count"] <= 15:
+        extra["facts_count"] = data["facts_count"]
     return {
         **extra,
         "language": language,

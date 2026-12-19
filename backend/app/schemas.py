@@ -55,6 +55,8 @@ class VideoCreate(BaseModel):
     syllabus: Optional[str] = None  # lesson only: cbse | ap_ts (default: cbse for English, ap_ts for Telugu)
     voice_model: Optional[str] = None  # lesson only: teacher voice (Sarvam model) for every scene
     voice_id: Optional[str] = None  # lesson only: teacher voice speaker id; empty = channel default
+    lesson_format: Optional[str] = None  # lesson only: "chapter" (default) | "facts" (countdown facts video)
+    facts_count: Optional[int] = None  # facts only: number of facts (5–15, default 10)
 
 
 class ManualVideoCreate(BaseModel):

@@ -7,6 +7,7 @@ import { Input } from "../../../components/ui";
 import { CBSE_CLASSES, CBSE_SUBJECTS } from "../../../lib/cbse";
 import { chapterValue, lessonChapters, subjectKey } from "../../../lib/apts";
 import { interSubjects, interYear } from "../../../lib/inter";
+import FactsFields, { factsMinutes } from "./FactsFields";
 import {
   DEFAULT_TEACHER_VOICE,
   LESSON_PACES,
@@ -210,7 +211,10 @@ export default function NewVideoPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [channelId, setChannelId] = useState("");
-  const [mode, setMode] = useState<"auto" | "manual" | "lesson">("auto");
+  const [mode, setMode] = useState<"auto" | "manual" | "lesson" | "facts">("auto");
+  // Facts video (countdown of N facts, teacher + student, English).
+  const [fCount, setFCount] = useState(10);
+  const [fMinutes, setFMinutes] = useState(11);
   // Lesson fields (board-slide educational video)
   // Lessons are made in English by default (Telugu still available).
   const [lLang, setLLang] = useState<"en-IN" | "te-IN">("en-IN");
@@ -367,7 +371,34 @@ export default function NewVideoPage() {
     setSaving(true);
     setError(null);
     try {
-      if (mode === "lesson") {
+      if (mode === "facts") {
+        if (!topic.trim()) throw new Error("Enter the facts topic (e.g. Human body facts that sound fake).");
+        const voice = parseVoiceKey(lVoice);
+        const mins = Number(fMinutes) || 11;
+        const res = await fetch(`${API}/videos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel_id: Number(channelId),
+            topic: topic.trim(),
+            kind: "lesson",
+            lesson_format: "facts",
+            facts_count: fCount,
+            language: "en-IN",
+            voice_model: voice?.model ?? null,
+            voice_id: voice?.id ?? null,
+            voice_pace: voice ? lPace : null,
+            target_minutes: mins,
+            subject: "Amazing Facts",
+            theme: lTheme,
+            teacher: lTeacher,
+            target_words: lessonWords(mins, "en-IN", voice ? lPace : 1),
+          }),
+        });
+        if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
+        const v = await res.json();
+        router.push(`/videos/${v.id}`);
+      } else if (mode === "lesson") {
         if (!topic.trim() && !lChapter) throw new Error("Pick a chapter or enter the topic to teach.");
         const voice = parseVoiceKey(lVoice);
         const fullTopic = lChapter
@@ -520,12 +551,38 @@ export default function NewVideoPage() {
                 >
                   📐 Lesson
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("facts");
+                    setLLang("en-IN");
+                  }}
+                  className={segBtn(mode === "facts")}
+                  title="Countdown facts video: the teacher explains 10 amazing facts, the student reacts and jokes (English)"
+                >
+                  💡 Facts
+                </button>
               </div>
             </div>
           </div>
 
-          {mode === "lesson" ? (
+          {mode === "lesson" || mode === "facts" ? (
             <div className={`${card} space-y-3`}>
+              {mode === "facts" && (
+                <FactsFields
+                  topic={topic}
+                  setTopic={setTopic}
+                  count={fCount}
+                  setCount={(n) => {
+                    setFCount(n);
+                    setFMinutes(factsMinutes(n));
+                  }}
+                  minutes={fMinutes}
+                  setMinutes={setFMinutes}
+                  words={lessonWords(Number(fMinutes) || 11, "en-IN", lVoice ? lPace : 1)}
+                />
+              )}
+              {mode === "lesson" && (<>
               <p className="text-xs text-gray-500">
                 Claude writes a board lesson (concept → worked examples step by step → common mistakes → practice →
                 summary). Each point appears on the board exactly when the voice says it. Slides are free — no AI images.
@@ -636,6 +693,7 @@ export default function NewVideoPage() {
                   </select>
                 </div>
               </div>
+              </>)}
               <div>
                 <label className={lbl}>Board style</label>
                 <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
@@ -745,6 +803,7 @@ export default function NewVideoPage() {
                   </button>
                 </div>
               </div>
+              {mode === "lesson" && (<>
               {lessonChapters(lLang, lSyllabus, lClass, lSubject).length > 0 && (
                 <div>
                   <label className={lbl}>
@@ -866,6 +925,7 @@ export default function NewVideoPage() {
                   </span>
                 </div>
               </div>
+              </>)}
             </div>
           ) : mode === "auto" ? (
             <div className={`${card} space-y-3`}>

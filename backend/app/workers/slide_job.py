@@ -26,6 +26,7 @@ from app.services.lesson_slides import (
 )
 
 MAX_PICTURES = 12  # free cartoon pictures per lesson
+MAX_PICTURES_FACTS = 18  # facts videos: a picture for nearly every fact
 
 
 def _key(url: str) -> str:
@@ -41,7 +42,8 @@ async def _make_pictures(session, job, video, lesson: dict, storage) -> bool:
             if it.get("picture") and not it.get("picture_url")]
     have = sum(1 for s in lesson["slides"] for it in s["items"] if it.get("picture_url"))
     changed = False
-    for si, ii, it in todo[: max(0, MAX_PICTURES - have)]:
+    cap = MAX_PICTURES_FACTS if lesson.get("format") == "facts" else MAX_PICTURES
+    for si, ii, it in todo[: max(0, cap - have)]:
         try:
             data, provider = await generate_image_any(PICTURE_STYLE + it["picture"])
             key = f"videos/{video.id}/pics/s{si:02d}_i{ii:02d}_{uuid.uuid4().hex[:6]}.png"

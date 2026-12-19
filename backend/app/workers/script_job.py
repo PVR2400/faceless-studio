@@ -250,19 +250,32 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     same_lang = language == (channel.language or "")
     class_name = meta.get("class_name") or ("Class 10" if english else "10వ తరగతి")
     subject = meta.get("subject") or ("Mathematics" if english else "గణితం")
-    await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
-                             f"model={settings.CLAUDE_MODEL})")
+    facts = meta.get("format") == "facts"
+    if facts:
+        # Facts video: countdown of N facts, teacher + student, same pipeline.
+        from app.services.claude_client import generate_facts
 
-    result = await generate_lesson(
-        topic=video.topic,
-        language=language,
-        target_words=video.target_words or 1300,
-        class_name=class_name,
-        subject=subject,
-        syllabus=meta.get("syllabus") or "",
-        # The channel's style notes are written for its own language/videos.
-        style_prompt=(channel.style_prompt or "") if same_lang else "",
-    )
+        n_facts = int(meta.get("facts_count") or 10)
+        class_name, subject = meta.get("class_name") or "", meta.get("subject") or "Amazing Facts"
+        await _log(session, job, f"Writing facts video: {video.topic!r} ({n_facts} facts, {language}, "
+                                 f"model={settings.CLAUDE_MODEL})")
+        result = await generate_facts(
+            topic=video.topic, n_facts=n_facts, target_words=video.target_words or 1500, language=language,
+        )
+    else:
+        await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
+                                 f"model={settings.CLAUDE_MODEL})")
+
+        result = await generate_lesson(
+            topic=video.topic,
+            language=language,
+            target_words=video.target_words or 1300,
+            class_name=class_name,
+            subject=subject,
+            syllabus=meta.get("syllabus") or "",
+            # The channel's style notes are written for its own language/videos.
+            style_prompt=(channel.style_prompt or "") if same_lang else "",
+        )
     lesson = normalize_lesson({
         "syllabus": meta.get("syllabus"),
         "voice": meta.get("voice"),
@@ -274,15 +287,17 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "theme": meta.get("theme"),
         "teacher": meta.get("teacher"),
         "student": meta.get("student"),
+        "format": meta.get("format"),
+        "facts_count": meta.get("facts_count"),
         "title": result.lesson_title or result.title,
-        "subject": result.subject or subject,
-        "class_name": result.class_name or class_name,
+        "subject": subject if facts else (result.subject or subject),
+        "class_name": class_name if facts else (result.class_name or class_name),
         "slides": [s.model_dump() for s in result.slides],
     })
     # Make the lesson at least as long as asked: Claude often writes short,
     # so add extra worked examples (up to two rounds) until the words fit.
     target = video.target_words or 1300
-    for _round in range(2):
+    for _round in range(0 if facts else 2):  # facts: no 'more worked examples'
         words = spoken_words(lesson)
         if words >= int(target * 0.92):
             break
@@ -302,7 +317,8 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     bad = sanitize_math(lesson)
     if bad:
         await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
-    lesson = await _verify_lesson_math(session, job, lesson, language, class_name, subject)
+    if not facts:
+        lesson = await _verify_lesson_math(session, job, lesson, language, class_name, subject)
     if same_lang or not english:
         intro, mid, end = channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text
     else:
@@ -311,7 +327,9 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         name = channel.name or "our channel"
         intro = f"Hello students, welcome to {name}."
         mid = None
-        end = (f"That's all for this lesson. If it helped you, like and share this video, "
+        end = (f"That's all for today's facts! Which one surprised you most? Tell me in the comments, "
+               f"and subscribe to {name} for new facts every week.") if facts else (
+               f"That's all for this lesson. If it helped you, like and share this video, "
                f"and subscribe to {name} for more lessons.")
         await _log(session, job, "Channel intro/subscribe lines are not in English — using built-in English lines")
     lesson = add_channel_cta(lesson, intro, mid, end, channel.name or "")

@@ -397,6 +397,78 @@ Limits: max 7 items per slide. LENGTH: total spoken words (all say fields) must 
 Write ORIGINAL explanations — do not copy textbook text.
 Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English). thumb_title = the chapter name for the thumbnail (max 4 words, e.g. "Real Numbers"); thumb_tag = this video's sub-topic in 2-4 words (e.g. "HCF and LCM"), in English.{english_note}"""
 
+# Facts videos: same item format, speech, visual-aid and classroom rules as
+# lessons (sliced from LESSON_SYSTEM), with a countdown structure instead.
+_SHARED_RULES = LESSON_SYSTEM[LESSON_SYSTEM.index("Speech rules (say):"):LESSON_SYSTEM.index("Lesson structure (in this order):")]
+_SHARED_RULES = _SHARED_RULES.replace(
+    " In the middle of the lesson (once), a natural one-line nudge to subscribe for the rest of the chapter."
+    " In the summary, mention that the full notes / important questions PDF is linked in the description.",
+    " Once, around the middle of the video, a natural one-line nudge to subscribe for a new facts video every week.",
+)
+
+FACTS_SYSTEM = """You are a fun, brilliant teacher making a "{n_facts} amazing facts" YouTube video for curious students (about 11-17 years old) on the topic given. The teacher explains each fact at a board, with a classmate (the student) reacting, guessing and joking. The video shows a slide (the board); each item appears exactly when its line starts being spoken.
+
+Output: slides, each with items. Every item has:
+- show: what is WRITTEN on the board — short (max ~12 words), in {language}. For a key number or formula use kind "math" only if it is a real equation; otherwise kind "text".
+- kind: "math" when show is an equation/expression (LaTeX for matplotlib mathtext, no $), else "text".
+- note: an optional short side note, or "".
+- say: EXACTLY what is SPOKEN while that item appears — 1 to 3 natural sentences in {language}.
+
+""" + _SHARED_RULES + """Facts video structure (in this order):
+1. type "title": title = the video title shown big (e.g. "{n_facts} Human Body Facts That Sound Fake"), say = a 2-3 sentence hook in the first 15 seconds: tease the most mind-blowing fact without revealing it, and say "stay till number one". items = [].
+2. {n_facts} fact slides, counting DOWN from #{n_facts} to #1 (#1 = the most surprising). Each is type "points" with title "#N · <fact headline in max 6 words>". Items in order:
+   a. the hook — a question or "guess what…" (often the student guesses wrong, or the teacher asks the viewer to guess in the comments);
+   b. the surprising fact itself — show = the fact in max 12 words, usually with its number;
+   c. 1-2 items explaining WHY in simple words, with a picture (or a built-in anim when it shows a process) on one of them — nearly every fact should have a visual;
+   d. a "so what?" — where we see it in daily life / why it matters, or a funny reaction.
+   Vary the length: punchy facts ~{short_words} spoken words, deeper ones ~{long_words}; on average about {per_fact_words} words per fact.
+3. type "summary": title "Quick recap", 3-5 items: the top 3 facts in a few words each, then "Which fact surprised you most? Comment its number!" as the last item.
+
+Accuracy rules (very important — the channel's trust depends on it): only well-established, verifiable facts from science, the human body, space, animals, nature, history, geography and technology. No myths presented as facts (you MAY include a popular myth only if you clearly bust it, e.g. "#4 · The 'we use 10% of our brain' myth"). Use "about"/"nearly" for approximate numbers and give the commonly accepted value. Nothing scary, gory, political or unsafe to try at home.
+
+Limits: max 6 items per slide. LENGTH: total spoken words (all say fields) must be AT LEAST {target_words}.
+Write ORIGINAL explanations.
+Metadata: title = a curiosity-driven YouTube title with the number, under 70 characters (e.g. "{n_facts} Space Facts That Will Blow Your Mind 🚀"). description = 2 lines about the video, then the numbered list of the fact headlines, then 3-5 hashtags. tags = 10-15 search phrases. thumb_title = 2-4 big words for the thumbnail (e.g. "Body Facts"); thumb_tag = 2-4 words teaser (e.g. "#1 Is Unbelievable").{english_note}"""
+
+
+def facts_word_budget(target_words: int, n_facts: int) -> dict:
+    """Per-fact spoken-word guide for the facts prompt (title + recap take ~10%)."""
+    per = max(60, int(target_words * 0.9 / max(1, n_facts)))
+    return {"per_fact_words": per, "short_words": max(50, int(per * 0.65)), "long_words": int(per * 1.4)}
+
+
+async def generate_facts(
+    topic: str,
+    n_facts: int = 10,
+    target_words: int = 1500,
+    language: str = "en-IN",
+) -> "LessonResult":
+    """Call Claude to write a countdown facts video (lesson-shaped slides)."""
+    language_name = LANGUAGE_NAMES.get(language, language)
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=64000,
+        system=FACTS_SYSTEM.format(
+            language=language_name, n_facts=n_facts, target_words=target_words, anim_library=_anim_lib(),
+            **facts_word_budget(target_words, n_facts),
+            **_LESSON_LANG["en" if language.startswith("en") else "te"],
+        ),
+        messages=[{
+            "role": "user",
+            "content": f"Facts video topic: {topic}\nNumber of facts: {n_facts}\n\nWrite the complete facts video now.",
+        }],
+        output_format=LessonResult,
+    ) as stream:
+        response = await stream.get_final_message()
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude output was truncated (max_tokens). Try fewer facts or a shorter video.")
+    result = _parsed(response, LessonResult)
+    if not result.slides:
+        raise ValueError("Claude returned no slides")
+    return result
+
+
 _LESSON_LANG = {
     "te": {
         "say_example": "ఎక్స్ స్క్వేర్ మైనస్ ఐదు ఎక్స్ ప్లస్ ఆరు సమానం సున్నా",
