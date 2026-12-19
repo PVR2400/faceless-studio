@@ -706,6 +706,217 @@ async def write_fact_shorts(digest: list[dict], language: str, video_title: str,
     return result
 
 
+# ------------------------------------------------------------------ web series
+
+class StoryCharacterSpec(BaseModel):
+    id: str            # short lowercase id, e.g. "ravi"
+    name: str          # display name in the story's language/script
+    role: str          # hero | heroine | villain | comic | friend | parent | elder | kid | support
+    gender: str        # male | female
+    age: int
+    look: str          # English description for the portrait painter: face, hair, clothes, era
+    personality: str
+    speech_style: str  # how they talk: slang, catchphrase, rhythm
+
+
+class EpisodePlanSpec(BaseModel):
+    episode: int
+    title: str
+    plot: str          # 3-5 sentences
+    cliffhanger: str
+
+
+class SeriesBibleSpec(BaseModel):
+    title: str
+    tagline: str
+    logline: str
+    setting: str
+    tone: str
+    poster_prompt: str  # English art prompt for the key art (no text)
+    characters: list[StoryCharacterSpec]
+    season_arc: str
+    episodes: list[EpisodePlanSpec]
+
+
+class WeekPlanSpec(BaseModel):
+    episodes: list[EpisodePlanSpec]
+
+
+class StoryLineSpec(BaseModel):
+    char: str     # character id, or "narrator"
+    emotion: str  # one of the allowed emotions
+    say: str      # the spoken line
+
+
+class StorySceneSpec(BaseModel):
+    place: str         # short location name (reuse known names exactly)
+    place_prompt: str  # English art prompt for the background (no people, no text)
+    lines: list[StoryLineSpec]
+
+
+class EpisodeScriptSpec(BaseModel):
+    title: str          # episode title
+    youtube_title: str
+    description: str
+    tags: list[str]
+    thumb_text: str     # 2-4 punchy words for the thumbnail
+    cold_open: str      # narrator: "previously on…" recap (or the story's opening for episode 1)
+    scenes: list[StorySceneSpec]
+    summary: str        # what happened, for the next episodes' continuity
+
+
+STORY_LANG = {
+    "te": {
+        "language": "Telugu",
+        "nativity": (
+            "Telugu nativity: Telugu names, families and relationships (amma, nanna, bava, maradalu, babai…), real "
+            "Telugu places (Hyderabad colonies, Vizag beach, Godavari villages, Vijayawada, Tirupati, Warangal…), "
+            "festivals, food, college and office life, village politics, Telugu cinema-style punch dialogues, mass "
+            "hero moments and a comedy track — but original characters, never real people."
+        ),
+        "speech": (
+            "Dialogue in natural spoken Telugu written in Telugu script, the way people really talk in Telugu web "
+            "series — with the English words Telugu people actually use (sorry, please, phone, office, boss, love, "
+            "tension, super…) in English letters. Each character keeps their own dialect and slang (Hyderabadi, "
+            "Godavari, Rayalaseema…). Numbers as spoken words."
+        ),
+    },
+    "en": {
+        "language": "English",
+        "nativity": (
+            "US/UK nativity: American or British characters, names, towns and cities, schools, offices, "
+            "neighbourhoods, holidays, food and pop culture, in the style of popular US/UK web series — original "
+            "characters, never real people."
+        ),
+        "speech": ("Natural spoken American or British English (pick per character), contractions, slang that fits "
+                   "each character's age and background. Numbers as spoken words."),
+    },
+}
+
+SERIES_SYSTEM = """You are the head writer of a {language} web series for YouTube (genres: {genres}). Each episode is about {minutes} minutes; six episodes come out Monday to Saturday and on Sunday they are joined into one movie — so every WEEK (6 episodes) must work as a complete movie-like story arc with a satisfying end, while the season keeps bigger threads and characters going.
+
+{nativity}
+
+Create the series bible:
+- title (catchy, in {language}{title_note}), tagline, logline (2-3 sentences), setting (place and time), tone.
+- 4 to 7 characters: always a clear hero/heroine (or lead), a villain or antagonist (or a strong source of conflict for comedy/love), a comic or friend character, plus supporting family/elders as the genre needs. id = short lowercase latin id; name in the story's script; look = an English description a portrait painter can draw the same way every time (face shape, hair, skin tone, age, clothes, one signature detail); speech_style = how they talk.
+- season_arc: the long story (4-6 sentences).
+- episodes: the plan for week 1 — 6 episodes, each with title, plot (3-5 sentences) and a strong cliffhanger; episode 6 ends the week's arc but opens a new question for next week.
+- poster_prompt: English art prompt for the series key art (mood, place, colours; no text).
+Keep it YouTube-safe: romance is warm and tasteful (no explicit content), horror is atmospheric and suspenseful (no gore), villains can be rude and threatening but no slurs, no caste/religion attacks, nothing about real people."""
+
+EPISODE_SYSTEM = """You write one episode of a {language} web series for YouTube, as a voiced audio drama: each line is spoken by one character's own AI voice while their portrait shows on screen over a background of the place.
+
+{nativity}
+
+{speech}
+
+Write it like a binge-worthy TV serial:
+- cold_open: the narrator's opening (2-4 sentences): for episode 1 set the scene and hook the viewer; later episodes give a fast, gripping "previously" recap.
+- scenes: 10 to 18 scenes. place = a short location name (reuse the KNOWN PLACES names exactly when the scene happens there, so the same background returns); place_prompt = English art prompt for that background (no people, no text).
+- lines: dialogue-driven. char = the character id, or "narrator" only for short scene-setting/action lines (sparingly). Each line = 1-2 sentences, max ~25 words, in that character's own voice and slang.
+- emotion = one of: {emotions}. Write the emotion INTO the words so the voice can act it (exclamations, "Haha!", "Ayyo!", "Oh my God", stammering "I… I didn't…", pauses with "…"). Mix emotions within a scene; give the villain menace, the comic real jokes, the lovers chemistry.
+- Follow the episode plan, keep continuity with earlier episodes, and end on the plan's cliffhanger (do not add a "next episode" line — the app adds it).
+- LENGTH: the spoken words of all lines together must be AT LEAST {words} (about {minutes} minutes). Count.
+- title = the episode title; youtube_title = "<series title> | Episode N | <hook>" style, under 90 characters; description = 2-3 lines teasing the episode (no spoilers of the cliffhanger) + 5 hashtags; tags = 10-15 search phrases; thumb_text = 2-4 punchy words; summary = 4-6 sentences of what happened (for continuity).
+Keep it YouTube-safe (tasteful romance, no gore, no slurs, nothing about real people)."""
+
+
+def series_system(language: str, genres: list[str], minutes: int) -> str:
+    lk = "en" if (language or "").startswith("en") else "te"
+    L = STORY_LANG[lk]
+    return SERIES_SYSTEM.format(language=L["language"], genres=", ".join(genres) or "drama", minutes=minutes,
+                                nativity=L["nativity"],
+                                title_note="" if lk == "en" else " — Telugu script, may mix one English word")
+
+
+def episode_system(language: str, minutes: int, words: int) -> str:
+    from app.services.series import EMOTIONS
+
+    lk = "en" if (language or "").startswith("en") else "te"
+    L = STORY_LANG[lk]
+    return EPISODE_SYSTEM.format(language=L["language"], nativity=L["nativity"], speech=L["speech"],
+                                 emotions=", ".join(EMOTIONS), words=words, minutes=minutes)
+
+
+def bible_digest(bible: dict) -> str:
+    chars = "\n".join(
+        f"- {c['id']}: {c['name']} ({c['role']}, {c['gender']}, {c['age']}) — {c.get('personality', '')} "
+        f"Talks: {c.get('speech_style', '')}" for c in bible.get("characters") or [])
+    return (f"SERIES: {bible.get('title')} — {bible.get('logline')}\nSetting: {bible.get('setting')}\n"
+            f"Tone: {bible.get('tone')}\nSeason arc: {bible.get('season_arc')}\nCHARACTERS (use these ids):\n{chars}")
+
+
+async def generate_series_bible(language: str, genres: list[str], idea: str, minutes: int) -> SeriesBibleSpec:
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=16000,
+        system=series_system(language, genres, minutes),
+        messages=[{"role": "user", "content": (
+            f"Story idea from the creator: {idea.strip()}" if idea.strip()
+            else "Invent a fresh, original story idea that will hook viewers from episode 1.")
+            + "\n\nWrite the series bible now."}],
+        output_format=SeriesBibleSpec,
+    ) as stream:
+        response = await stream.get_final_message()
+    result = _parsed(response, SeriesBibleSpec)
+    if not result.characters:
+        raise ValueError("Claude returned no characters")
+    return result
+
+
+async def plan_next_week(bible: dict, language: str, minutes: int, first_episode: int) -> WeekPlanSpec:
+    client = _make_client()
+    done = "\n".join(f"Episode {k}: {v}" for k, v in sorted((bible.get("summaries") or {}).items(),
+                                                             key=lambda kv: int(kv[0])))
+    genres = bible.get("genres") or []
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=8000,
+        system=series_system(language, genres, minutes),
+        messages=[{"role": "user", "content": (
+            f"{bible_digest(bible)}\n\nWHAT HAPPENED SO FAR:\n{done or '(nothing yet)'}\n\n"
+            f"Plan the NEXT week: episodes {first_episode} to {first_episode + 5} (6 episodes), a complete weekly "
+            f"arc that continues the season. Return only the episodes.")}],
+        output_format=WeekPlanSpec,
+    ) as stream:
+        response = await stream.get_final_message()
+    result = _parsed(response, WeekPlanSpec)
+    if not result.episodes:
+        raise ValueError("Claude returned no episode plans")
+    return result
+
+
+async def write_episode(bible: dict, language: str, minutes: int, words: int, episode: int) -> EpisodeScriptSpec:
+    from app.services.series import episode_plan
+
+    plan = episode_plan(bible, episode) or {}
+    week = next((w for w in bible.get("weeks") or [] if any(p.get("episode") == episode for p in w)), [])
+    done = "\n".join(f"Episode {k}: {v}" for k, v in sorted((bible.get("summaries") or {}).items(),
+                                                             key=lambda kv: int(kv[0])) if int(k) < episode)
+    places = ", ".join((bible.get("places") or {}).keys()) or "(none yet)"
+    week_txt = "\n".join(f"Ep {p['episode']}: {p['title']} — {p['plot']}" for p in week)
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=64000,
+        system=episode_system(language, minutes, words),
+        messages=[{"role": "user", "content": (
+            f"{bible_digest(bible)}\n\nTHIS WEEK'S PLAN:\n{week_txt}\n\nSTORY SO FAR:\n{done or '(this is the first episode)'}"
+            f"\n\nKNOWN PLACES: {places}\n\nWRITE EPISODE {episode}: {plan.get('title', '')}\nPlot: {plan.get('plot', '')}"
+            f"\nEnd on this cliffhanger: {plan.get('cliffhanger', '')}")}],
+        output_format=EpisodeScriptSpec,
+    ) as stream:
+        response = await stream.get_final_message()
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude output was truncated — try a shorter episode length")
+    result = _parsed(response, EpisodeScriptSpec)
+    if not result.scenes:
+        raise ValueError("Claude returned no scenes")
+    return result
+
+
 class FactIdea(BaseModel):
     label: str  # 1-3 word chip label
     topic: str  # the full topic line to give the facts writer

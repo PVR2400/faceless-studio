@@ -56,12 +56,17 @@ def _ext_from_content(data: bytes, content_type: str) -> str:
 
 
 async def generate_image(
-    prompt: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None
+    prompt: str, api_key: str = "", *, _transport: httpx.AsyncBaseTransport | None = None,
+    seed: int | None = None, width: int = 1920, height: int = 1080, enhance: bool = True,
 ) -> tuple[bytes, str]:
-    """Generate one landscape image via Pollinations; returns (bytes, ext)."""
+    """Generate one image via Pollinations (landscape by default); returns (bytes, ext).
+    A fixed seed keeps a character's portraits alike across moods."""
     await _respect_pace()
     url = f"https://image.pollinations.ai/prompt/{quote(prompt)}"
-    params = {"width": 1920, "height": 1080, "model": "flux", "nologo": "true", "enhance": "true"}
+    params = {"width": width, "height": height, "model": "flux", "nologo": "true",
+              "enhance": "true" if enhance else "false"}
+    if seed is not None:
+        params["seed"] = int(seed)
     async with httpx.AsyncClient(timeout=300, transport=_transport, follow_redirects=True) as client:
         for attempt in range(MAX_RETRIES + 1):
             resp = await client.get(url, params=params)

@@ -99,6 +99,8 @@ class VideoOut(BaseModel):
     clean_master_ready: Optional[bool] = None
     social_shots: Optional[str] = None
     kind: Optional[str] = None
+    series_id: Optional[int] = None
+    episode_no: Optional[int] = None
     youtube_url: Optional[str] = None  # latest done YouTube publication URL, if any
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

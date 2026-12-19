@@ -31,6 +31,8 @@ const tomorrow = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+const fileUrl = (api: string, u: string) => (u.startsWith("http") || u.startsWith("blob:") ? u : `${api}${u}`);
+
 async function errText(res: Response, fallback: string) {
   const b = await res.json().catch(() => ({}));
   return String(b.detail || fallback);
@@ -222,7 +224,7 @@ export function FactShortsCard({
                   )}
                 </div>
                 {s.url && s.status === "ready" ? (
-                  <video src={s.url} controls preload="metadata" className="mx-auto aspect-[9/16] max-h-80 rounded-md bg-black" />
+                  <video src={fileUrl(api, s.url)} controls preload="metadata" className="mx-auto aspect-[9/16] max-h-80 rounded-md bg-black" />
                 ) : (
                   <div className="flex aspect-[9/16] max-h-80 items-center justify-center rounded-md bg-slate-100 text-center text-xs text-slate-500">
                     {s.status === "failed" ? `Failed: ${s.error || "see Jobs"}` : making ? "Making…" : "Script ready — not made yet"}
@@ -285,7 +287,7 @@ export function FactShortsCard({
                     </>
                   )}
                   {s.url && (
-                    <a href={s.url} download className="text-xs font-bold text-slate-500 underline">
+                    <a href={fileUrl(api, s.url)} download className="text-xs font-bold text-slate-500 underline">
                       ⬇ MP4
                     </a>
                   )}

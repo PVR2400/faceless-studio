@@ -243,6 +243,9 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         meta = json.loads(video.lesson or "{}")
     except Exception:
         meta = {}
+    if meta.get("format") == "story":
+        await _run_story(session, job, video, channel, meta)
+        return
     # Lessons carry their own language (new ones are English); older lessons
     # have none and follow the channel.
     language = meta.get("language") or channel.language or "te-IN"
@@ -438,3 +441,81 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     job.finished_at = datetime.now(timezone.utc)
     await _log(session, job, f"Done — title: {result.title!r}, {len(units)} scenes")
     await session.commit()
+
+
+async def _run_story(session, job: Job, video: Video, channel: Channel, meta: dict) -> None:
+    """Web series episode: plan the week if needed → Claude writes the episode
+    → one scene per spoken line, voiced in that character's voice."""
+    from app.models import Series
+    from app.services.claude_client import plan_next_week, write_episode
+    from app.services.lesson_slides import normalize_lesson
+    from app.services.series import (EPISODES_PER_WEEK, _plan, dump_bible, episode_plan, load_bible, story_lesson,
+                                     story_units, unit_voice)
+
+    series = await session.get(Series, video.series_id or meta.get("series_id") or 0)
+    if series is None:
+        raise ValueError("This episode's series no longer exists")
+    bible = load_bible(series.bible)
+    if not bible.get("characters"):
+        raise ValueError("Set up the series first (characters are not ready)")
+    n = int(video.episode_no or meta.get("episode") or 1)
+    language = series.language
+    if episode_plan(bible, n) is None:
+        first = ((n - 1) // EPISODES_PER_WEEK) * EPISODES_PER_WEEK + 1
+        await _log(session, job, f"Planning the next week (episodes {first}-{first + 5}) with Claude…")
+        week = await plan_next_week(bible, language, series.episode_minutes, first)
+        bible["weeks"].append([_plan(p.model_dump(), first + i) for i, p in enumerate(week.episodes)][:EPISODES_PER_WEEK])
+        await session.refresh(series)
+        cur = load_bible(series.bible)
+        cur["weeks"] = bible["weeks"]
+        series.bible = dump_bible(cur)
+        await session.commit()
+        bible = cur
+    words = video.target_words or 2000
+    plan = episode_plan(bible, n) or {}
+    await _log(session, job, f"Writing episode {n}: {plan.get('title', '')!r} ({series.episode_minutes} min, "
+                             f"≥{words} words, {language}, model={settings.CLAUDE_MODEL})")
+    result = await write_episode(bible, language, series.episode_minutes, words, n)
+    lesson = normalize_lesson({**story_lesson(bible, result.model_dump(), n, language, series.id),
+                               "auto_make": meta.get("auto_make") is True,
+                               "pause": meta.get("pause") or "short"})
+    units = story_units(lesson)
+    spoken = sum(len(u["narration"].split()) for u in units)
+    await _log(session, job, f"Episode {n}: {len(lesson['slides']) - 1} scenes, {len(units)} lines, {spoken} words")
+
+    # Remember what happened (continuity for the next episodes).
+    await session.refresh(series)
+    cur = load_bible(series.bible)
+    cur.setdefault("summaries", {})[str(n)] = result.summary[:1500]
+    series.bible = dump_bible(cur)
+
+    await session.execute(delete(Scene).where(Scene.video_id == video.id))
+    video.title = result.youtube_title[:500]
+    video.description = result.description
+    video.tags = result.tags
+    video.lesson = json.dumps(lesson, ensure_ascii=False)
+    video.script = "\n".join(u["narration"] for u in units)
+    from app.services.series import find_char
+
+    for i, u in enumerate(units):
+        v = unit_voice(cur, u, language)
+        who = find_char(cur, u["char"])
+        session.add(Scene(
+            video_id=video.id,
+            order=i + 1,
+            narration=u["narration"],
+            visual_prompt=(f"{who['name'] if who else 'Narrator'} · {u['emotion']} · {u['show']}")[:900],
+            motion="static",
+            slide=json.dumps({"slide": u["slide"], "reveal": u["reveal"]}),
+            voice_id=v.get("id"),
+            tts_model=v.get("model"),
+            tts_pace=v.get("pace"),
+        ))
+    video.status = "scripted"
+    job.status = "done"
+    job.finished_at = datetime.now(timezone.utc)
+    await _log(session, job, f"Done — {video.title!r}, {len(units)} scenes")
+    await session.commit()
+    from app.workers.autochain import chain_next
+
+    await chain_next(video, "script", lambda m: _log(session, job, m))

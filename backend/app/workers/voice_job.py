@@ -170,6 +170,10 @@ async def _run_voice_job(job_id: int, scene_id: int | None = None) -> None:
             job.finished_at = datetime.now(timezone.utc)
             await _log(session, job, f"Done — {len(targets)} scene(s) voiced")
             await session.commit()
+            if scene_id is None:
+                from app.workers.autochain import chain_next
+
+                await chain_next(video, "voice", lambda m: _log(session, job, m))
         except NotImplementedError as e:
             await _fail(session, job, video, str(e), retryable=False)
         except Exception as e:

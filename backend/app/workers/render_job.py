@@ -697,16 +697,23 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                     from app.services.lesson_thumb import lesson_thumbnail_for
 
                     _tl = _nl(video.lesson)
-                    _lesson_thumb = lesson_thumbnail_for(
-                        _tl, video.topic or "", video.title or "", channel.name if channel else "",
-                        channel=channel, storage=storage, seed=video.id or 0,
-                    )
+                    if _tl.get("format") == "story":
+                        from app.services.series import story_thumbnail
+
+                        _lesson_thumb = await story_thumbnail(session, video, storage)
+                        _tmsg = "Episode thumbnail generated (series poster + characters)"
+                    else:
+                        _lesson_thumb = lesson_thumbnail_for(
+                            _tl, video.topic or "", video.title or "", channel.name if channel else "",
+                            channel=channel, storage=storage, seed=video.id or 0,
+                        )
+                        _tmsg = ("Facts thumbnail generated (your face + #1 fact picture)"
+                                 if _tl.get("format") == "facts" else "Lesson thumbnail generated (exam style)")
                     if _lesson_thumb:
                         video.thumbnail_url = storage.put_bytes(
                             f"videos/{video.id}/thumbnail.jpg", _lesson_thumb, "image/jpeg"
                         )
-                        await _log(session, job, "Facts thumbnail generated (your face + #1 fact picture)"
-                                   if _tl.get("format") == "facts" else "Lesson thumbnail generated (exam style)")
+                        await _log(session, job, _tmsg)
                 except Exception as _te:
                     await _log(session, job, f"Lesson thumbnail failed (non-fatal): {str(_te)[:200]}")
             if not video.thumbnail_url:

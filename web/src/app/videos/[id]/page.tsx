@@ -100,7 +100,7 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_voice?: LessonVoice | null;
   lesson_syllabus?: string | null;
   lesson_thumb?: { title: string; tag: string } | null;
-  lesson_format?: "chapter" | "facts" | null;
+  lesson_format?: "chapter" | "facts" | "story" | null;
   lesson_pause?: string | null;
   lesson_visuals?: Record<string, { kind: "anim" | "picture"; label: string; ready: boolean; url?: string | null }> | null;
   lesson_chapters?: { t: string; title: string }[] | null;
@@ -820,7 +820,7 @@ export default function VideoEditorPage() {
       thumbChosenRef.current = false;
       setPThumb(data.video.thumbnail_url ? "generated" : "firstscene");
       // Lessons are Education on YouTube.
-      setPCategory(data.video.kind === "lesson" ? "27" : "24");
+      setPCategory(data.video.kind === "lesson" && data.lesson_format !== "story" ? "27" : "24");
     }
     if (data && !pubEditedRef.current) {
       setPTitle(data.video.title || "");
@@ -931,6 +931,8 @@ export default function VideoEditorPage() {
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [socialShots, setSocialShots] = useState(true);
   const isLessonVideo = data?.video?.kind === "lesson";
+  // Web series episodes are lesson-shaped but have no board, teacher, maths or notes.
+  const isBoardLesson = isLessonVideo && data?.lesson_format !== "story";
   // Scenes whose newly revealed line was flagged by the maths check.
   const mathIssueKeys = new Set((data?.lesson_check?.issues || []).map((i) => `${i.slide}:${i.item + 1}`));
   const slideKey = (raw: string | null | undefined) => {
@@ -2480,7 +2482,7 @@ export default function VideoEditorPage() {
                           <option value="notkids">Not made for kids</option>
                           <option value="kids">Made for kids</option>
                         </select>
-                        {isLessonVideo && (
+                        {isBoardLesson && (
                           <span className="mt-0.5 block text-[11px] leading-snug text-gray-400">
                             Class 6–10 lessons: <b>Not made for kids</b> (keeps comments, notifications and playlists on)
                           </span>
@@ -2859,7 +2861,7 @@ export default function VideoEditorPage() {
 
                 <div className="divide-y divide-gray-100">
                   {/* Lesson board style — one line */}
-                  {isLessonVideo && (
+                  {isBoardLesson && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
                         className="w-28 shrink-0 text-base font-extrabold text-slate-800"
@@ -2896,7 +2898,7 @@ export default function VideoEditorPage() {
                     </section>
                   )}
                   {/* Lesson visual aids — animations / pictures beside the board */}
-                  {isLessonVideo && (() => {
+                  {isBoardLesson && (() => {
                     const vis = Object.values(data.lesson_visuals || {});
                     const nAnim = vis.filter((v) => v.kind === "anim").length;
                     const nPic = vis.filter((v) => v.kind === "picture").length;
@@ -2927,7 +2929,7 @@ export default function VideoEditorPage() {
                     );
                   })()}
                   {/* Lesson maths check (SymPy) + review of flagged steps */}
-                  {isLessonVideo && (
+                  {isBoardLesson && (
                     <MathCheckPanel
                       api={API}
                       videoId={videoId}
@@ -2938,7 +2940,7 @@ export default function VideoEditorPage() {
                     />
                   )}
                   {/* Lesson PDF study notes — one line */}
-                  {isLessonVideo && (
+                  {isBoardLesson && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
                         className="w-28 shrink-0 text-base font-extrabold text-slate-800"
@@ -2997,7 +2999,7 @@ export default function VideoEditorPage() {
                     </section>
                   )}
                   {/* Lesson paid question bank */}
-                  {isLessonVideo && (
+                  {isBoardLesson && (
                     <QuestionBankRow
                       api={API}
                       videoId={videoId}
@@ -3010,7 +3012,7 @@ export default function VideoEditorPage() {
                     />
                   )}
                   {/* Lesson animated teacher — one line */}
-                  {isLessonVideo && (
+                  {isBoardLesson && (
                     <section className="flex flex-wrap items-center gap-2 px-3 py-2">
                       <h4
                         className="w-28 shrink-0 text-base font-extrabold text-slate-800"

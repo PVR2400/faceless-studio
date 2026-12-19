@@ -833,8 +833,13 @@ async def generate_thumbnail(video_id: int, payload: dict, db: AsyncSession = De
             v.lesson = json.dumps(data, ensure_ascii=False)
         ch = await db.get(Channel, v.channel_id)
         try:
-            thumb = lesson_thumbnail_for(lesson, v.topic or "", v.title or "", ch.name if ch else "",
-                                         channel=ch, storage=get_storage(), seed=int(payload.get("seed") or v.id))
+            if lesson.get("format") == "story":
+                from ..services.series import story_thumbnail
+
+                thumb = await story_thumbnail(db, v, get_storage())
+            else:
+                thumb = lesson_thumbnail_for(lesson, v.topic or "", v.title or "", ch.name if ch else "",
+                                             channel=ch, storage=get_storage(), seed=int(payload.get("seed") or v.id))
         except Exception as e:
             raise HTTPException(status_code=502, detail=str(e)[:300])
         if thumb:

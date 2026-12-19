@@ -115,7 +115,7 @@ def _clean(s) -> str:
 
 LESSON_LANGUAGES = ("en-IN", "te-IN")
 # "chapter" = syllabus lesson (default); "facts" = countdown facts video.
-LESSON_FORMATS = ("chapter", "facts")
+LESSON_FORMATS = ("chapter", "facts", "story")
 DEFAULT_LESSON_LANGUAGE = "en-IN"
 
 
@@ -359,6 +359,11 @@ def normalize_lesson(raw) -> dict:
                 item["picture"] = _clean(it["picture"])[:300]
                 if isinstance(it.get("picture_url"), str) and it["picture_url"]:
                     item["picture_url"] = it["picture_url"]
+            if isinstance(it.get("char"), str) and it["char"].strip():
+                # Web series line: who speaks it and how (services/series.py).
+                item["char"] = it["char"].strip()[:40]
+                if isinstance(it.get("emotion"), str) and it["emotion"].strip():
+                    item["emotion"] = it["emotion"].strip().lower()[:20]
             if it.get("quiz"):
                 from app.services.quiz import parse_quiz
 
@@ -366,7 +371,11 @@ def normalize_lesson(raw) -> dict:
                 if _q:
                     item["quiz"] = _q  # facts "guess first" moment (services/quiz.py)
             items.append(item)
-        slides.append({"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items})
+        slide = {"type": typ, "title": _clean(s.get("title")), "say": _clean(s.get("say")), "items": items}
+        for k in ("bg", "bg_url"):  # web series scene background (prompt, picture)
+            if isinstance(s.get(k), str) and s[k].strip():
+                slide[k] = s[k].strip()[:500]
+        slides.append(slide)
     theme = data.get("theme") if data.get("theme") in THEMES else DEFAULT_THEME
     teacher = data.get("teacher") if data.get("teacher") in TEACHERS else None
     language = data.get("language") if data.get("language") in LESSON_LANGUAGES else None
@@ -402,6 +411,13 @@ def normalize_lesson(raw) -> dict:
         extra["recent"] = True
     if isinstance(data.get("quiz"), bool):
         extra["quiz"] = data["quiz"]
+    if data.get("auto_make") is True:
+        extra["auto_make"] = True  # web series: script -> voice -> slides -> render by itself
+    for k in ("series_id", "episode"):  # web series episode
+        if isinstance(data.get(k), int) and data[k] > 0:
+            extra[k] = data[k]
+    if isinstance(data.get("episode_title"), str) and data["episode_title"]:
+        extra["episode_title"] = data["episode_title"][:120]
     if isinstance(data.get("shorts"), list):
         extra["shorts"] = [s for s in data["shorts"] if isinstance(s, dict)][:20]  # fact Shorts (fact_shorts.py)
     return {

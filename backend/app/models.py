@@ -75,12 +75,33 @@ class Video(Base):
     social_shots: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON manifest of vertical Part-01..N shorts
     kind: Mapped[str | None] = mapped_column(String(20), nullable=True)  # null/story = documentary | lesson = board-slide lesson
     lesson: Mapped[str | None] = mapped_column(Text, nullable=True)  # lesson JSON (slides/items) for kind=lesson
+    series_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("series.id"), nullable=True)  # web series episode / movie
+    episode_no: Mapped[int | None] = mapped_column(Integer, nullable=True)  # episode number (movies: null)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
     channel: Mapped["Channel"] = relationship("Channel", back_populates="videos")
     scenes: Mapped[list["Scene"]] = relationship("Scene", back_populates="video", order_by="Scene.order")
     jobs: Mapped[list["Job"]] = relationship("Job", back_populates="video")
+
+
+class Series(Base):
+    """A web series: story bible (characters, voices, portraits, places, week
+    plans) in `bible` JSON; episodes are Videos (kind=lesson, format=story)."""
+    __tablename__ = "series"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel_id: Mapped[int] = mapped_column(Integer, ForeignKey("channels.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False, default="New series")
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="te-IN")
+    genres: Mapped[str] = mapped_column(String(300), nullable=False, default="")  # comma-separated
+    idea: Mapped[str | None] = mapped_column(Text, nullable=True)
+    episode_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=18)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="planning")  # planning|ready|failed
+    bible: Mapped[str | None] = mapped_column(Text, nullable=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the setup / portrait job
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
 
 class Scene(Base):
