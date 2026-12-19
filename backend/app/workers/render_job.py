@@ -460,7 +460,7 @@ async def _run_render_job(job_id: int, arg: str | None = None) -> None:
                 else:
                     _files.append(tmpdir / _entry["visual"])
                 _params = {
-                    "v": 1,
+                    "v": 2,  # 2: bitrate-capped encodes (assemble.VCAP)
                     "motion": _entry.get("motion"),
                     "strip": strip_pct,
                     "crf": 21,

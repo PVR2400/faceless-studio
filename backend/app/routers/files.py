@@ -42,12 +42,24 @@ def _parse_range(header: str | None, total: int) -> tuple[int, int]:
     return start, min(end, total - 1)
 
 
+def _download_name(request: Request, key: str) -> str:
+    """Safe ASCII file name for Content-Disposition (keeps the key's extension)."""
+    ext = ("." + key.rsplit(".", 1)[-1]) if "." in key.rsplit("/", 1)[-1] else ""
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", request.query_params.get("name") or "").strip("-.")[:80]
+    if not base:
+        base = re.sub(r"[^A-Za-z0-9._-]+", "-", key.rsplit("/", 1)[-1]).strip("-.") or "download"
+    return base if base.lower().endswith(ext.lower()) else base + ext
+
+
 @router.get("/files/{path:path}")
 async def serve_file(path: str, request: Request):
     storage = get_storage()
     key = path.lstrip("/")
     content_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
     headers_base = {"Cache-Control": "no-cache", "Accept-Ranges": "bytes"}
+    if request.query_params.get("download"):
+        # ?download=1[&name=...] -> save as a file instead of playing in the tab
+        headers_base["Content-Disposition"] = f'attachment; filename="{_download_name(request, key)}"'
 
     if isinstance(storage, LocalStorage):
         base = storage.base.resolve()

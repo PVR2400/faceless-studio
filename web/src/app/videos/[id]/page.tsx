@@ -2082,8 +2082,13 @@ export default function VideoEditorPage() {
                     >
                       🔍 Large view
                     </button>
-                    <a href={absUrl(video.final_url)} download className={outBtn}>
-                      ⬇ final.mp4
+                    <a
+                      href={`${absUrl(video.final_url)}?download=1&name=video-${video.id}.mp4`}
+                      download
+                      className={outBtn}
+                      title="Save the final video to your computer"
+                    >
+                      ⬇ Download video
                     </a>
                     {video.subtitles_url && (
                       <a

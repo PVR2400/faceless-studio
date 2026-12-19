@@ -67,6 +67,11 @@ from app.render.teacher import student_position
 
 W, H, FPS = 1920, 1080, 30
 TAIL = 0.35  # seconds of breathing room after each scene's narration
+# Bitrate ceiling for every x264 encode. ultrafast + CRF alone is tiny for still
+# pictures but ~15 Mbps for real motion (web-series talking clips: a 3.5-min
+# episode came out at 406 MB and would not stream). Capped CRF keeps stills
+# small and motion at ~5 Mbps (YouTube re-encodes uploads anyway).
+VCAP = ["-maxrate", "5M", "-bufsize", "10M"]
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".gif"}
 MOTIONS = ["zoom_in", "pan_right", "zoom_out", "pan_left"]
 
@@ -150,7 +155,7 @@ def _render_visual_clip(visual: Path, seconds: float, motion: str, out: Path, cr
     ultrafast here — several times faster on throttled CPUs.
     """
     frames = max(1, int(round(seconds * FPS)))
-    enc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS)]
+    enc = ["-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(crf), "-r", str(FPS)]
     if visual.suffix.lower() in VIDEO_EXT:
         p = max(0.0, min(float(crop_bottom_pct or 0.0), 0.4))
         strip = f",crop=iw:ih*{1.0 - p:.3f}:0:0" if p > 0 else ""
@@ -261,7 +266,7 @@ def render_host_clip(clip: Path, idx: int, tmp: Path, crf: int):
     out = tmp / f"scene_{idx:03d}.mp4"
     run(["ffmpeg", "-y", "-i", str(clip), "-filter_complex", host_clip_filter(),
          "-map", "[vout]", "-map", "[aout]", "-t", f"{dur:.3f}",
-         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS),
+         "-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(crf), "-r", str(FPS),
          "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(out)])
     return out, dur
 
@@ -280,7 +285,7 @@ def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bo
     out = tmp / f"scene_{idx:03d}.mp4"
     # Scene files are intermediates (finish() re-encodes the final at veryfast),
     # so ultrafast here is a large speed win on throttled CPUs.
-    enc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS),
+    enc = ["-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(crf), "-r", str(FPS),
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
     afilter = ["-af", f"apad=pad_dur={TAIL}"]
 
@@ -465,7 +470,7 @@ def apply_quiz(proj: Path, fx: dict, scene_file: Path, dur: float, idx: int, tmp
             n_in += 1
         fc.append(f"[{last}]null[vout]")
     run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "0:a:0",
-         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS), "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(crf), "-r", str(FPS), "-pix_fmt", "yuv420p",
          "-c:a", "copy", "-t", f"{dur:.3f}", str(out)])
     return out
 
@@ -795,7 +800,7 @@ def finish(joined: Path, proj: Path, outdir: Path, args, on_phase=None) -> tuple
     # full-video passes took >30min (observed). ultrafast at crf-3 keeps
     # comparable quality (final crf 18) at several times the speed; YouTube
     # re-encodes on upload regardless.
-    reenc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", str(max(16, int(args.crf) - 3))]
+    reenc = ["-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(max(16, int(args.crf) - 3))]
 
     watermark_text = (getattr(args, "watermark_text", "") or "").strip()
     base_chain = []
@@ -943,7 +948,7 @@ def make_short(final: Path, outdir: Path, seconds: float, crf: int, out_name: st
     out = outdir / out_name
     run(["ffmpeg", "-y", "-i", str(final), "-t", str(seconds),
          "-vf", "crop=ih*9/16:ih,scale=1080:1920,format=yuv420p",
-         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(max(16, int(crf) - 3)),
+         "-c:v", "libx264", "-preset", "ultrafast", *VCAP, "-crf", str(max(16, int(crf) - 3)),
          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)])
     return out
 

@@ -40,3 +40,26 @@ def test_parse_range_header():
     for bad in ("bytes=1000-", "items=0-9", "bytes=-0", "bytes=abc"):
         with _pytest.raises(ValueError):
             _parse_range(bad, 1000)
+
+
+def test_download_name_is_safe_ascii_with_extension():
+    from types import SimpleNamespace
+
+    from app.routers.files import _download_name
+
+    req = lambda name=None: SimpleNamespace(query_params={"name": name} if name else {})  # noqa: E731
+    assert _download_name(req("video-12.mp4"), "videos/12/final.mp4") == "video-12.mp4"
+    assert _download_name(req("బావా ep 1"), "videos/12/final.mp4") == "ep-1.mp4"
+    assert _download_name(req('x"; evil'), "videos/12/final.mp4") == "x-evil.mp4"
+    assert _download_name(req(), "videos/12/final.mp4") == "final.mp4"
+
+
+def test_every_x264_encode_is_bitrate_capped():
+    """Talking clips encoded with uncapped ultrafast came out ~15 Mbps (406 MB / 3.7 min)."""
+    import inspect
+
+    from app.render import assemble as A
+
+    src = inspect.getsource(A)
+    assert A.VCAP[:2] == ["-maxrate", "5M"]
+    assert src.count('"-preset", "ultrafast"') == src.count('"-preset", "ultrafast", *VCAP')
