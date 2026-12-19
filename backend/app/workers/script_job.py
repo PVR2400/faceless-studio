@@ -256,12 +256,27 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         # each) over pictures; the creator's recorded clips go around it.
         from app.services.claude_client import generate_facts
 
+        from app.services.facts_library import channel_facts, covered_headlines
+        from app.services.host_clips import clip_lang as _clang
+
         n_facts = int(meta.get("facts_count") or 7)
+        fact_seconds = int(meta.get("fact_seconds") or 105)
         class_name, subject = meta.get("class_name") or "", meta.get("subject") or "Amazing Facts"
-        await _log(session, job, f"Writing facts video: {video.topic!r} ({n_facts} facts, {language}, "
-                                 f"model={settings.CLAUDE_MODEL})")
+        covered = covered_headlines(await channel_facts(session, channel.id), _clang(language), exclude_id=video.id)
+        part = meta.get("part") if isinstance(meta.get("part"), int) else None
+        await _log(session, job, f"Writing facts video: {video.topic!r} ({n_facts} facts × ~{fact_seconds}s, "
+                                 f"{language}{f', Part {part}' if part else ''}, model={settings.CLAUDE_MODEL})"
+                                 + (f" — skipping {len(covered)} facts already used on this channel" if covered else ""))
+        research = ""
+        if meta.get("recent"):
+            from app.services.claude_client import research_recent_facts
+
+            await _log(session, job, "Recent events mode: searching the web for this month's events…")
+            research = await research_recent_facts(video.topic, n_facts)
+            await _log(session, job, f"Found {research.count('EVENT')} recent events with sources")
         result = await generate_facts(
             topic=video.topic, n_facts=n_facts, target_words=video.target_words or 1500, language=language,
+            fact_seconds=fact_seconds, covered=covered, part=part, research=research,
         )
     else:
         await _log(session, job, f"Writing lesson: {video.topic!r} ({class_name} · {subject}, {language}, "
@@ -290,6 +305,10 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         "student": meta.get("student"),
         "format": meta.get("format"),
         "facts_count": meta.get("facts_count"),
+        "fact_seconds": meta.get("fact_seconds"),
+        "series": meta.get("series"),
+        "part": meta.get("part"),
+        "recent": meta.get("recent"),
         "title": result.lesson_title or result.title,
         "subject": subject if facts else (result.subject or subject),
         "class_name": class_name if facts else (result.class_name or class_name),

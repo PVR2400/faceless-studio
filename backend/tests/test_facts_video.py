@@ -9,7 +9,7 @@ def test_facts_prompt_formats_for_both_languages():
     for lang in ("en-IN", "te-IN"):
         text = facts_system(lang, 7, 1900)
         assert "counting DOWN from #7 to #1" in text
-        assert "90-120 seconds" in text
+        assert "about 105 seconds" in text
         assert 'speaker = "student"' not in text     # no classroom characters in facts
         assert "do NOT ask to like/share/subscribe" in text  # the creator's clips do that
         assert "{" not in text.replace("{{", "")     # every placeholder filled

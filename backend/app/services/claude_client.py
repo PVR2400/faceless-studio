@@ -463,7 +463,7 @@ Visual aids (per item, never both on one item; nearly EVERY fact needs at least 
 
 Structure (in this order):
 1. type "title": title = the video title shown big, say = the HOOK in the first 15 seconds (2-3 sentences): tease the most shocking fact without revealing it, e.g. {hook_example}. items = [].
-2. {n_facts} fact slides, counting DOWN from #{n_facts} to #1 (#1 = the most shocking). Each is type "points", title "#N · <headline in max 6 words>". Each fact is a mini-story of about {per_fact_words} spoken words (90-120 seconds) — never under {min_fact_words}. Items in order (4-6 items):
+2. {n_facts} fact slides, counting DOWN from #{n_facts} to #1 (#1 = the most shocking). Each is type "points", title "#N · <headline in max 6 words>". Each fact is a mini-story of about {per_fact_words} spoken words (about {fact_seconds} seconds) — never under {min_fact_words}. Items in order (4-6 items):
    a. HOOK — a question, a "what if", or a strange situation that makes the viewer want the answer;
    b. SETUP — the background, the scene, the people or the animal involved;
    c. REVEAL — the surprising fact itself (show = the fact in max 10 words, with its number if any);
@@ -487,19 +487,42 @@ def facts_word_budget(target_words: int, n_facts: int) -> dict:
     return {"per_fact_words": per, "min_fact_words": int(per * 0.8)}
 
 
-def facts_system(language: str, n_facts: int, target_words: int) -> str:
+def facts_system(language: str, n_facts: int, target_words: int, fact_seconds: int = 105) -> str:
     return FACTS_SYSTEM.format(
-        n_facts=n_facts, target_words=target_words, anim_library=_anim_lib(),
+        n_facts=n_facts, target_words=target_words, anim_library=_anim_lib(), fact_seconds=int(fact_seconds),
         **facts_word_budget(target_words, n_facts),
         **FACTS_LANG["en" if (language or "").startswith("en") else "te"],
     )
 
 
+def facts_request(topic: str, n_facts: int, covered: list[str] | None = None, part: int | None = None,
+                  research: str = "") -> str:
+    """The user message for a facts video: topic, series Part, facts to avoid, research."""
+    parts = [f"Facts video topic: {topic}", f"Number of facts: {n_facts}"]
+    if part:
+        parts.append(f"This is Part {part} of the channel's series on this topic: end the YouTube title with "
+                     f"\"| Part {part}\" and mention \"Part {part}\" nowhere else.")
+    if covered:
+        parts.append("Already covered in earlier videos of this channel — do NOT repeat any of these facts or close "
+                     "variants of them (pick different facts):\n- " + "\n- ".join(covered))
+    if research.strip():
+        parts.append(
+            "RECENT EVENTS MODE. Base every fact ONLY on these researched recent events (they are newer than your "
+            "training). Say when each happened (e.g. \"last week\", \"on 12 December\"). Keep the numbers exactly as "
+            "given. End the description with a \"Sources:\" list of the source links used.\n\n" + research.strip())
+    parts.append("Write the complete facts video now.")
+    return "\n\n".join(parts)
+
+
 async def generate_facts(
     topic: str,
-    n_facts: int = 10,
+    n_facts: int = 7,
     target_words: int = 1500,
     language: str = "en-IN",
+    fact_seconds: int = 105,
+    covered: list[str] | None = None,
+    part: int | None = None,
+    research: str = "",
 ) -> "LessonResult":
     """Call Claude to write a countdown facts video (lesson-shaped slides):
     English, or Telugu-English mix for te-IN."""
@@ -507,11 +530,8 @@ async def generate_facts(
     async with client.messages.stream(
         model=settings.CLAUDE_MODEL,
         max_tokens=64000,
-        system=facts_system(language, n_facts, target_words),
-        messages=[{
-            "role": "user",
-            "content": f"Facts video topic: {topic}\nNumber of facts: {n_facts}\n\nWrite the complete facts video now.",
-        }],
+        system=facts_system(language, n_facts, target_words, fact_seconds),
+        messages=[{"role": "user", "content": facts_request(topic, n_facts, covered, part, research)}],
         output_format=LessonResult,
     ) as stream:
         response = await stream.get_final_message()
@@ -521,6 +541,77 @@ async def generate_facts(
     if not result.slides:
         raise ValueError("Claude returned no slides")
     return result
+
+
+RECENT_SYSTEM = """You research RECENT real events for a family-friendly "amazing facts" YouTube video. Today is {today}.
+Use web search to find {n} surprising, positive or awe-inspiring events from the last 30-45 days that match the topic: science discoveries, space missions, new technology, world records, nature and animal discoveries, health research, sports achievements, engineering marvels, inventions. Prefer events Indian viewers care about, plus big world news.
+Strictly avoid: crimes, accidents or disasters with victims, terrorism, war, elections and politics, religion, celebrity gossip, rumours, and anything about private people. Only events reported by reliable sources (major news outlets, space agencies, journals, official sites); confirm each with at least one source.
+Output plain text, no preamble — for each event:
+EVENT n: <one-line headline>
+DATE: <date it happened or was announced>
+FACTS: <3-5 sentences with the exact key numbers, names and why it is surprising>
+SOURCE: <url>"""
+
+
+async def research_recent_facts(topic: str, n_facts: int) -> str:
+    """Web-search recent events for a 'recent & trending' facts video.
+    Returns a plain-text research brief (events with dates, facts, source links)."""
+    from datetime import date
+
+    client = _make_client()
+    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": min(12, n_facts + 4)}]
+    messages: list = [{"role": "user", "content": f"Topic: {topic}\nFind {n_facts + 2} events."}]
+    system = RECENT_SYSTEM.format(today=date.today().isoformat(), n=n_facts + 2)
+    container = None
+    response = None
+    for _ in range(4):  # pause_turn: the server-side search loop hit its limit — continue it
+        kwargs = {"container": container} if container else {}
+        async with client.messages.stream(
+            model=settings.CLAUDE_MODEL, max_tokens=16000, system=system, tools=tools, messages=messages, **kwargs,
+        ) as stream:
+            response = await stream.get_final_message()
+        if getattr(response, "container", None) is not None:
+            container = response.container.id
+        if response.stop_reason != "pause_turn":
+            break
+        messages.append({"role": "assistant", "content": response.content})
+    if response is None or response.stop_reason == "refusal":
+        raise ValueError("Recent-events research was declined — try a different topic")
+    text = "\n".join(b.text for b in response.content if getattr(b, "type", "") == "text").strip()
+    if text.count("EVENT") < max(3, n_facts // 2):
+        raise ValueError("Not enough recent events found for this topic — try a broader topic "
+                         "(e.g. 'amazing science and space news this month')")
+    return text
+
+
+class FactIdea(BaseModel):
+    label: str  # 1-3 word chip label
+    topic: str  # the full topic line to give the facts writer
+    why: str  # one short line: why viewers will click
+
+
+class FactIdeas(BaseModel):
+    ideas: list[FactIdea]
+
+
+async def suggest_fact_topics(language: str, done_topics: list[str], n: int = 8) -> list[FactIdea]:
+    """Fresh facts-video topic ideas the channel hasn't made yet."""
+    client = _make_client()
+    lang = "English" if (language or "").startswith("en") else "Telugu-English (Telugu viewers)"
+    done = "\n- ".join(done_topics[:80]) or "(none yet)"
+    response = await client.messages.parse(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=4000,
+        system=("You plan topics for a family-friendly Indian YouTube 'amazing facts' channel (countdown of facts, "
+                "each told as a short story). Suggest topics with high curiosity and search demand: the human body, "
+                "space, animals, oceans, history, inventions, countries, food science, technology, India. No crime, "
+                "politics, religion-controversy or gore. Labels are 1-3 words in English; topics are one clear line "
+                "in English."),
+        messages=[{"role": "user", "content": (
+            f"Viewers: {lang}. Suggest {n} NEW topics, different from what the channel already made:\n- {done}")}],
+        output_format=FactIdeas,
+    )
+    return list(_parsed(response, FactIdeas).ideas)[:n]
 
 
 _LESSON_LANG = {

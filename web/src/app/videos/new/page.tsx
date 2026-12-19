@@ -7,7 +7,7 @@ import { Input } from "../../../components/ui";
 import { CBSE_CLASSES, CBSE_SUBJECTS } from "../../../lib/cbse";
 import { chapterValue, lessonChapters, subjectKey } from "../../../lib/apts";
 import { interSubjects, interYear } from "../../../lib/inter";
-import FactsFields, { factsMinutes } from "./FactsFields";
+import FactsFields, { DEFAULT_FACT_SECONDS, factsVoiceMinutes as voiceMins } from "./FactsFields";
 import { fetchHostClips, type HostClip } from "../../channels/HostClips";
 import {
   DEFAULT_TEACHER_VOICE,
@@ -213,10 +213,11 @@ export default function NewVideoPage() {
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [channelId, setChannelId] = useState("");
   const [mode, setMode] = useState<"auto" | "manual" | "lesson" | "facts">("auto");
-  // Facts video: countdown of N facts (90-120 s stories) in the narrator's
-  // voice, with the creator's recorded clips; Telugu-English or English.
+  // Facts video: countdown of N facts (stories of ~fSeconds each) in the
+  // narrator's voice, with the creator's recorded clips; Telugu-English or English.
   const [fCount, setFCount] = useState(7);
-  const [fMinutes, setFMinutes] = useState(factsMinutes(7));
+  const [fSeconds, setFSeconds] = useState(DEFAULT_FACT_SECONDS);
+  const [fRecent, setFRecent] = useState(false);
   const [fLang, setFLang] = useState<"te-IN" | "en-IN">("te-IN");
   const [hostClips, setHostClips] = useState<HostClip[]>([]);
   // Lesson fields (board-slide educational video)
@@ -278,8 +279,9 @@ export default function NewVideoPage() {
       live = false;
     };
   }, [mode, channelId]);
-  // Narration minutes = video minutes minus the creator's clips that will play.
-  const factsVoiceMinutes = (() => {
+  // Narration = facts × seconds + hook/recap; the creator's clips play on top.
+  const factsVoiceMinutes = voiceMins(fCount, fSeconds);
+  const factsClipSeconds = (() => {
     const mine = hostClips.filter((c) => c.lang === (fLang === "en-IN" ? "en" : "te"));
     const one = (slot: HostClip["slot"]) => {
       const l = mine.filter((c) => c.slot === slot);
@@ -288,9 +290,65 @@ export default function NewVideoPage() {
     // Same plan as the server (services/host_clips.engage_after): after fact 2, then every 3rd.
     const nEngage = mine.filter((c) => c.slot === "engage").length;
     const engage = Math.min(Math.ceil(Math.max(0, fCount - 2) / 3), nEngage * 2);
-    const clipSecs = one("intro") + one("outro") + engage * one("engage");
-    return Math.max(4, (Number(fMinutes) || 14) - clipSecs / 60);
+    return one("intro") + one("outro") + engage * one("engage");
   })();
+
+  // Saved New Video settings (per channel): loaded when the channel changes.
+  const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!channelId) return;
+    let live = true;
+    fetch(`${API}/channels/${channelId}/video-defaults`)
+      .then((r) => (r.ok ? r.json() : { defaults: {} }))
+      .then(({ defaults: d }) => {
+        if (!live || !d || typeof d !== "object") return;
+        if (["auto", "manual", "lesson", "facts"].includes(d.mode)) setMode(d.mode);
+        const f = d.facts || {};
+        if (f.lang === "te-IN" || f.lang === "en-IN") setFLang(f.lang);
+        if (typeof f.count === "number") setFCount(f.count);
+        if (typeof f.seconds === "number") setFSeconds(f.seconds);
+        if (typeof f.recent === "boolean") setFRecent(f.recent);
+        const l = d.lesson || {};
+        if (l.lang === "te-IN" || l.lang === "en-IN") setLLang(l.lang);
+        if (l.syllabus) setLSyllabus(l.syllabus);
+        if (l.class) setLClass(l.class);
+        if (l.subject) setLSubject(l.subject);
+        if (typeof l.minutes === "number") setLMinutes(l.minutes);
+        if (l.teacher) setLTeacher(l.teacher);
+        const v = d.voice || {};
+        if (["colour", "whiteboard", "board"].includes(v.theme)) setLTheme(v.theme);
+        if (typeof v.voice === "string") setLVoice(v.voice);
+        if (typeof v.pace === "number") setLPace(v.pace);
+        if (typeof d.auto_minutes === "number") setTargetMinutes(d.auto_minutes);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [channelId]);
+
+  const saveSettings = async () => {
+    setSettingsMsg(null);
+    const defaults = {
+      mode,
+      facts: { lang: fLang, count: fCount, seconds: fSeconds, recent: fRecent },
+      lesson: { lang: lLang, syllabus: lSyllabus, class: lClass, subject: lSubject, minutes: lMinutes, teacher: lTeacher },
+      voice: { theme: lTheme, voice: lVoice, pace: lPace },
+      auto_minutes: targetMinutes,
+    };
+    try {
+      const r = await fetch(`${API}/channels/${channelId}/video-defaults`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ defaults }),
+      });
+      if (!r.ok) throw new Error(await errText(r, `Save failed (${r.status})`));
+      setSettingsMsg("✓ Saved — this channel opens with these settings");
+    } catch (e) {
+      setSettingsMsg(e instanceof Error ? e.message : "Save failed");
+    }
+    setTimeout(() => setSettingsMsg(null), 4000);
+  };
 
   const selectedChannel = channels.find((c) => String(c.id) === channelId);
   const languageName = LANGUAGE_NAMES[selectedChannel?.language || ""] || selectedChannel?.language || "English";
@@ -404,7 +462,6 @@ export default function NewVideoPage() {
       if (mode === "facts") {
         if (!topic.trim()) throw new Error("Enter the facts topic (e.g. Human body facts that sound fake).");
         const voice = parseVoiceKey(lVoice);
-        const mins = Number(fMinutes) || 14;
         const res = await fetch(`${API}/videos`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -414,6 +471,8 @@ export default function NewVideoPage() {
             kind: "lesson",
             lesson_format: "facts",
             facts_count: fCount,
+            fact_seconds: fSeconds,
+            recent: fRecent,
             language: fLang,
             voice_model: voice?.model ?? null,
             voice_id: voice?.id ?? null,
@@ -602,13 +661,13 @@ export default function NewVideoPage() {
                   lang={fLang}
                   setLang={setFLang}
                   count={fCount}
-                  setCount={(n) => {
-                    setFCount(n);
-                    setFMinutes(factsMinutes(n));
-                  }}
-                  minutes={fMinutes}
-                  setMinutes={setFMinutes}
+                  setCount={setFCount}
+                  seconds={fSeconds}
+                  setSeconds={setFSeconds}
+                  recent={fRecent}
+                  setRecent={setFRecent}
                   words={lessonWords(factsVoiceMinutes, fLang, lVoice ? lPace : 1)}
+                  clipSeconds={factsClipSeconds}
                   clips={hostClips}
                   channelId={channelId}
                 />
@@ -1136,6 +1195,16 @@ export default function NewVideoPage() {
           {/* Submit bar */}
           <div className="flex flex-wrap items-center justify-end gap-3">
             {error && <p className="mr-auto text-sm font-semibold text-red-600">{error}</p>}
+            {settingsMsg && <span className="text-xs font-semibold text-emerald-700">{settingsMsg}</span>}
+            <button
+              type="button"
+              onClick={saveSettings}
+              disabled={!channelId}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
+              title="Remember the mode, language, number of facts, seconds per fact, board style, voice and speed for this channel"
+            >
+              💾 Save settings
+            </button>
             <span className="text-xs text-gray-400">
               {mode === "manual" ? "Lands on the Scenes tab to generate voice + visuals." : "Opens the editor while the script is written."}
             </span>
@@ -1148,6 +1217,8 @@ export default function NewVideoPage() {
                 ? "Creating…"
                 : mode === "lesson"
                   ? "📐 Create & write lesson"
+                  : mode === "facts"
+                  ? "💡 Create & write facts"
                   : mode === "auto"
                     ? "🤖 Create & write script"
                     : "✍️ Create with my script"}

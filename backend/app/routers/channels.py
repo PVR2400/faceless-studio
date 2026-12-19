@@ -553,3 +553,70 @@ async def host_face_delete(channel_id: int, face_id: str, db: AsyncSession = Dep
     ch.host_faces = dump_faces(left)
     await db.commit()
     return {"faces": left}
+
+
+# ---------------------------------------------------------------- facts library / ideas / saved settings
+
+
+@router.get("/{channel_id}/facts-library")
+async def facts_library(channel_id: int, db: AsyncSession = Depends(get_db)):
+    """Facts videos already made on this channel, and per series: videos,
+    facts covered and the next Part number (both languages)."""
+    from ..services.facts_library import channel_facts, summarize
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    entries = await channel_facts(db, channel_id)
+    return {"videos": sorted(entries, key=lambda e: -e["id"]), "series": summarize(entries)}
+
+
+@router.post("/{channel_id}/facts-ideas")
+async def facts_ideas(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Fresh topic ideas from Claude that this channel hasn't made yet."""
+    from ..services.claude_client import suggest_fact_topics
+    from ..services.facts_library import channel_facts
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    language = str(payload.get("language") or "te-IN")
+    done = list(dict.fromkeys(e["topic"] for e in await channel_facts(db, channel_id)))
+    try:
+        ideas = await suggest_fact_topics(language, done)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not get ideas: {str(e)[:200]}")
+    return {"ideas": [i.model_dump() for i in ideas]}
+
+
+@router.get("/{channel_id}/video-defaults")
+async def get_video_defaults(channel_id: int, db: AsyncSession = Depends(get_db)):
+    import json
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    try:
+        data = json.loads(ch.video_defaults or "{}")
+    except Exception:
+        data = {}
+    return {"defaults": data if isinstance(data, dict) else {}}
+
+
+@router.put("/{channel_id}/video-defaults")
+async def put_video_defaults(channel_id: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Save the New Video settings (mode, facts and lesson options) for this channel."""
+    import json
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    data = payload.get("defaults")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="defaults must be an object")
+    raw = json.dumps(data, ensure_ascii=False)
+    if len(raw) > 8000:
+        raise HTTPException(status_code=400, detail="Settings are too large")
+    ch.video_defaults = raw
+    await db.commit()
+    return {"defaults": data}

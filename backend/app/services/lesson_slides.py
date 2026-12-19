@@ -373,6 +373,15 @@ def normalize_lesson(raw) -> dict:
         extra["format"] = data["format"]
     if isinstance(data.get("facts_count"), int) and 5 <= data["facts_count"] <= 15:
         extra["facts_count"] = data["facts_count"]
+    # Facts: seconds per fact, series + Part number, recent-events (web research) mode.
+    if isinstance(data.get("fact_seconds"), (int, float)) and 45 <= data["fact_seconds"] <= 240:
+        extra["fact_seconds"] = int(data["fact_seconds"])
+    if isinstance(data.get("series"), str) and data["series"]:
+        extra["series"] = data["series"][:200]
+    if isinstance(data.get("part"), int) and data["part"] > 0:
+        extra["part"] = data["part"]
+    if data.get("recent") is True:
+        extra["recent"] = True
     return {
         **extra,
         "language": language,

@@ -38,6 +38,7 @@ class Channel(Base):
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     host_clips: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of the creator's recorded clips (services/host_clips.py)
     host_faces: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of the creator's thumbnail photos (services/facts_thumb.py)
+    video_defaults: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON: saved New Video settings (facts / lesson)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
     videos: Mapped[list["Video"]] = relationship("Video", back_populates="channel")

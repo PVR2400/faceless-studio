@@ -48,6 +48,9 @@ def _lesson_create_extras(payload: VideoCreate) -> dict:
         # pictures; the creator's recorded clips are placed around it.
         extra["format"] = "facts"
         extra["facts_count"] = max(5, min(15, int(payload.facts_count or 7)))
+        extra["fact_seconds"] = max(45, min(240, int(payload.fact_seconds or 105)))
+        if payload.recent:
+            extra["recent"] = True
     return extra
 
 
@@ -64,6 +67,14 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
             payload.language or "en-IN",
             payload.voice_pace or 1.0,
         )
+    extras = _lesson_create_extras(payload) if is_lesson else {}
+    if extras.get("format") == "facts":
+        # Series + Part number: the topic is the series; Part = next in this language.
+        from ..services.facts_library import channel_facts, next_part, series_key
+
+        lang = "en" if (payload.language or "").startswith("en") else "te"
+        extras["series"] = series_key(payload.topic)
+        extras["part"] = next_part(await channel_facts(db, payload.channel_id), payload.topic, lang)
     v = Video(
         channel_id=payload.channel_id,
         topic=payload.topic,
@@ -71,7 +82,7 @@ async def create_video(payload: VideoCreate, db: AsyncSession = Depends(get_db))
         kind="lesson" if is_lesson else None,
         lesson=json.dumps(
             {
-                **_lesson_create_extras(payload),
+                **extras,
                 "language": payload.language if payload.language in ("en-IN", "te-IN") else "en-IN",
                 "class_name": (payload.class_name or "").strip(),
                 "subject": (payload.subject or "").strip(),

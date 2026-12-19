@@ -56,7 +56,9 @@ class VideoCreate(BaseModel):
     voice_model: Optional[str] = None  # lesson only: teacher voice (Sarvam model) for every scene
     voice_id: Optional[str] = None  # lesson only: teacher voice speaker id; empty = channel default
     lesson_format: Optional[str] = None  # lesson only: "chapter" (default) | "facts" (countdown facts video)
-    facts_count: Optional[int] = None  # facts only: number of facts (5–15, default 10)
+    facts_count: Optional[int] = None  # facts only: number of facts (5–15, default 7)
+    fact_seconds: Optional[int] = None  # facts only: seconds per fact (45–240, default 105)
+    recent: Optional[bool] = None  # facts only: recent real events, researched with web search
 
 
 class ManualVideoCreate(BaseModel):
