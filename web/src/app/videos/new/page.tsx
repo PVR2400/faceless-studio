@@ -8,6 +8,7 @@ import { CBSE_CLASSES, CBSE_SUBJECTS } from "../../../lib/cbse";
 import { chapterValue, lessonChapters, subjectKey } from "../../../lib/apts";
 import { interSubjects, interYear } from "../../../lib/inter";
 import FactsFields, { factsMinutes } from "./FactsFields";
+import { fetchHostClips, type HostClip } from "../../channels/HostClips";
 import {
   DEFAULT_TEACHER_VOICE,
   LESSON_PACES,
@@ -212,9 +213,12 @@ export default function NewVideoPage() {
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [channelId, setChannelId] = useState("");
   const [mode, setMode] = useState<"auto" | "manual" | "lesson" | "facts">("auto");
-  // Facts video (countdown of N facts, teacher + student, English).
-  const [fCount, setFCount] = useState(10);
-  const [fMinutes, setFMinutes] = useState(11);
+  // Facts video: countdown of N facts (90-120 s stories) in the narrator's
+  // voice, with the creator's recorded clips; Telugu-English or English.
+  const [fCount, setFCount] = useState(7);
+  const [fMinutes, setFMinutes] = useState(factsMinutes(7));
+  const [fLang, setFLang] = useState<"te-IN" | "en-IN">("te-IN");
+  const [hostClips, setHostClips] = useState<HostClip[]>([]);
   // Lesson fields (board-slide educational video)
   // Lessons are made in English by default (Telugu still available).
   const [lLang, setLLang] = useState<"en-IN" | "te-IN">("en-IN");
@@ -265,6 +269,28 @@ export default function NewVideoPage() {
   useEffect(() => {
     loadChannels();
   }, [loadChannels]);
+
+  useEffect(() => {
+    if (mode !== "facts" || !channelId) return;
+    let live = true;
+    fetchHostClips(channelId).then((c) => live && setHostClips(c));
+    return () => {
+      live = false;
+    };
+  }, [mode, channelId]);
+  // Narration minutes = video minutes minus the creator's clips that will play.
+  const factsVoiceMinutes = (() => {
+    const mine = hostClips.filter((c) => c.lang === (fLang === "en-IN" ? "en" : "te"));
+    const one = (slot: HostClip["slot"]) => {
+      const l = mine.filter((c) => c.slot === slot);
+      return l.length ? l.reduce((a, c) => a + c.duration, 0) / l.length : 0;
+    };
+    // Same plan as the server (services/host_clips.engage_after): after fact 2, then every 3rd.
+    const nEngage = mine.filter((c) => c.slot === "engage").length;
+    const engage = Math.min(Math.ceil(Math.max(0, fCount - 2) / 3), nEngage * 2);
+    const clipSecs = one("intro") + one("outro") + engage * one("engage");
+    return Math.max(4, (Number(fMinutes) || 14) - clipSecs / 60);
+  })();
 
   const selectedChannel = channels.find((c) => String(c.id) === channelId);
   const languageName = LANGUAGE_NAMES[selectedChannel?.language || ""] || selectedChannel?.language || "English";
@@ -324,9 +350,13 @@ export default function NewVideoPage() {
       voice_id: v ? v.id : ch?.voice_id || null,
       tts_model: v ? v.model : ch?.tts_model || null,
       tts_pace: v ? lPace : ch?.tts_pace || 1.0,
-      language: lLang,
+      language: mode === "facts" ? fLang : lLang,
       text:
-        lLang === "en-IN"
+        mode === "facts"
+          ? fLang === "en-IN"
+            ? "Did you know your body has a bone that is not connected to any other bone? Stay till number one!"
+            : "మన body లో ఒక bone ఉంది, అది ఏ bone తో కూడా connect అవ్వదు! అది ఏదో తెలుసా?"
+          : lLang === "en-IN"
           ? "Hello students! Today we will learn this chapter step by step. Watch the board carefully."
           : null,
     };
@@ -374,7 +404,7 @@ export default function NewVideoPage() {
       if (mode === "facts") {
         if (!topic.trim()) throw new Error("Enter the facts topic (e.g. Human body facts that sound fake).");
         const voice = parseVoiceKey(lVoice);
-        const mins = Number(fMinutes) || 11;
+        const mins = Number(fMinutes) || 14;
         const res = await fetch(`${API}/videos`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -384,15 +414,15 @@ export default function NewVideoPage() {
             kind: "lesson",
             lesson_format: "facts",
             facts_count: fCount,
-            language: "en-IN",
+            language: fLang,
             voice_model: voice?.model ?? null,
             voice_id: voice?.id ?? null,
             voice_pace: voice ? lPace : null,
-            target_minutes: mins,
+            target_minutes: factsVoiceMinutes,
             subject: "Amazing Facts",
             theme: lTheme,
-            teacher: lTeacher,
-            target_words: lessonWords(mins, "en-IN", voice ? lPace : 1),
+            teacher: "none",
+            target_words: lessonWords(factsVoiceMinutes, fLang, voice ? lPace : 1),
           }),
         });
         if (!res.ok) throw new Error(await errText(res, `Create failed (${res.status})`));
@@ -553,12 +583,9 @@ export default function NewVideoPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMode("facts");
-                    setLLang("en-IN");
-                  }}
+                  onClick={() => setMode("facts")}
                   className={segBtn(mode === "facts")}
-                  title="Countdown facts video: the teacher explains 10 amazing facts, the student reacts and jokes (English)"
+                  title="Countdown facts video: 90-120 s stories in your voice over pictures, with your recorded clips (Telugu-English or English)"
                 >
                   💡 Facts
                 </button>
@@ -572,6 +599,8 @@ export default function NewVideoPage() {
                 <FactsFields
                   topic={topic}
                   setTopic={setTopic}
+                  lang={fLang}
+                  setLang={setFLang}
                   count={fCount}
                   setCount={(n) => {
                     setFCount(n);
@@ -579,7 +608,9 @@ export default function NewVideoPage() {
                   }}
                   minutes={fMinutes}
                   setMinutes={setFMinutes}
-                  words={lessonWords(Number(fMinutes) || 11, "en-IN", lVoice ? lPace : 1)}
+                  words={lessonWords(factsVoiceMinutes, fLang, lVoice ? lPace : 1)}
+                  clips={hostClips}
+                  channelId={channelId}
                 />
               )}
               {mode === "lesson" && (<>
@@ -728,9 +759,10 @@ export default function NewVideoPage() {
                   className={lbl}
                   title="A cartoon teacher stands in the corner and talks along with the voice. Every scene is spoken in the chosen voice — Madam lists female voices, Sir male ones. Change both later in the editor's Teacher row."
                 >
-                  Animated teacher · voice
+                  {mode === "facts" ? "Narrator voice" : "Animated teacher · voice"}
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
+                  {mode === "lesson" && (
                   <div className="flex min-w-[18rem] flex-1 gap-1 rounded-xl bg-slate-100 p-1">
                     {(
                       [
@@ -755,6 +787,7 @@ export default function NewVideoPage() {
                       </button>
                     ))}
                   </div>
+                  )}
                   <select
                     className="w-48 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
                     value={lVoice}
@@ -765,7 +798,7 @@ export default function NewVideoPage() {
                     title="Teacher voice for every scene"
                   >
                     <option value="">🎙 Channel voice</option>
-                    {teacherVoiceGroups(lTeacher).map((g) => (
+                    {teacherVoiceGroups(mode === "facts" ? "none" : lTeacher).map((g) => (
                       <optgroup key={g.model} label={g.label}>
                         {g.voices.map((v) => (
                           <option key={v.id} value={`${g.model}|${v.id}`}>

@@ -243,7 +243,36 @@ def write_filter(boxes: list, dur: float, bg: str, pen: bool, teacher_in: int | 
     return ";".join(fc)
 
 
+def host_clip_filter() -> str:
+    """The creator's recorded clip at 16:9: fitted (never cropped — a phone
+    video keeps the face) over a blurred, zoomed copy of itself; its own
+    sound levelled, then held/padded for TAIL like a voiced scene."""
+    return (
+        f"[0:v]setsar=1,split[hb][hf];"
+        f"[hb]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.08[bg];"
+        f"[hf]scale={W}:{H}:force_original_aspect_ratio=decrease[fg];"
+        f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={FPS},tpad=stop_mode=clone:stop_duration={TAIL},format=yuv420p[vout];"
+        f"[0:a]aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,apad=pad_dur={TAIL}[aout]"
+    )
+
+
+def render_host_clip(clip: Path, idx: int, tmp: Path, crf: int):
+    dur = duration(clip) + TAIL
+    out = tmp / f"scene_{idx:03d}.mp4"
+    run(["ffmpeg", "-y", "-i", str(clip), "-filter_complex", host_clip_filter(),
+         "-map", "[vout]", "-map", "[aout]", "-t", f"{dur:.3f}",
+         "-c:v", "libx264", "-preset", "ultrafast", "-crf", str(crf), "-r", str(FPS),
+         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(out)])
+    return out, dur
+
+
 def render_scene(proj: Path, scene: dict, idx: int, tmp: Path, crf: int, crop_bottom_pct: float = 0.0):
+    if scene.get("motion") == "host":
+        # The creator's own recorded clip: its picture AND its sound.
+        clip = proj / scene["visual"]
+        if not clip.exists():
+            sys.exit(f"Missing clip for scene {scene.get('id', idx)}: {clip}")
+        return render_host_clip(clip, idx, tmp, crf)
     audio = proj / scene["audio"]
     if not audio.exists():
         sys.exit(f"Missing file for scene {scene.get('id', idx)}: {audio}")

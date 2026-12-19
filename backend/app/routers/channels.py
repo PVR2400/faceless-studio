@@ -6,7 +6,7 @@ import base64
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -362,3 +362,129 @@ async def voice_preview(payload: dict):
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e)[:400])
     return {"audio_base64": base64.b64encode(wav).decode(), "content_type": "audio/wav"}
+
+
+# ---------------------------------------------------------------- host clips
+# The creator's recorded clips (intro / engagement / subscribe outro), placed
+# into facts videos. See services/host_clips.py.
+
+
+def _clip_fields(slot, lang) -> tuple[str, str]:
+    from ..services.host_clips import LANGS, SLOTS
+
+    if slot not in SLOTS:
+        raise HTTPException(status_code=400, detail=f"slot must be one of {list(SLOTS)}")
+    if lang not in LANGS:
+        raise HTTPException(status_code=400, detail=f"lang must be one of {list(LANGS)}")
+    return slot, lang
+
+
+def _check_clip(path: Path) -> float:
+    """Probe a recorded clip: must be a video with sound, max 90 s. Returns its length."""
+    from ..services.host_clips import MAX_CLIP_SECONDS, probe_clip
+
+    try:
+        info = probe_clip(path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not info["has_audio"]:
+        raise HTTPException(status_code=400, detail="This clip has no sound — record it with your voice")
+    if info["duration"] > MAX_CLIP_SECONDS:
+        raise HTTPException(status_code=400, detail=f"Keep clips under {int(MAX_CLIP_SECONDS)} seconds "
+                                                    f"(this one is {info['duration']:.0f} s)")
+    return info["duration"]
+
+
+@router.get("/{channel_id}/clips")
+async def list_host_clips(channel_id: int, db: AsyncSession = Depends(get_db)):
+    from ..services.host_clips import load_clips
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    return {"clips": load_clips(ch.host_clips)}
+
+
+@router.post("/{channel_id}/clips")
+async def host_clip_upload(
+    channel_id: int,
+    slot: str = Form(...),
+    lang: str = Form(...),
+    text: str = Form(""),
+    label: str = Form(""),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload one recorded clip (MP4/MOV with sound, max 90 s) to the channel."""
+    from ..services.host_clips import VIDEO_EXT
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    slot, lang = _clip_fields(slot, lang)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in VIDEO_EXT:
+        raise HTTPException(status_code=400, detail=f"Unsupported video type: {ext or '(none)'} — use MP4 or MOV")
+    import shutil
+    import tempfile
+
+    from ..services.host_clips import dump_clips, load_clips
+
+    key = f"channels/{ch.id}/clips/{uuid.uuid4().hex[:12]}{ext}"
+    storage = get_storage()
+    with tempfile.TemporaryDirectory() as td:
+        local = Path(td) / f"clip{ext}"
+        with open(local, "wb") as fh:
+            await asyncio.to_thread(shutil.copyfileobj, file.file, fh)
+        dur = await asyncio.to_thread(_check_clip, local)
+        with open(local, "rb") as fh:
+            url = await asyncio.to_thread(storage.put_file, key, fh, file.content_type or "video/mp4")
+    clips = load_clips(ch.host_clips)
+    clips.append({
+        "id": uuid.uuid4().hex[:10], "slot": slot, "lang": lang, "key": key, "url": url,
+        "duration": round(dur, 3), "text": (text or "").strip()[:600], "label": (label or "").strip()[:80],
+    })
+    ch.host_clips = dump_clips(clips)
+    await db.commit()
+    return {"clips": clips}
+
+
+@router.patch("/{channel_id}/clips/{clip_id}")
+async def host_clip_update(channel_id: int, clip_id: str, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Change a clip's slot, language, label or 'what I say' text."""
+    from ..services.host_clips import dump_clips, load_clips
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    clips = load_clips(ch.host_clips)
+    clip = next((c for c in clips if c["id"] == clip_id), None)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    slot, lang = _clip_fields(payload.get("slot", clip["slot"]), payload.get("lang", clip["lang"]))
+    clip.update(slot=slot, lang=lang)
+    if "text" in payload:
+        clip["text"] = str(payload["text"] or "").strip()[:600]
+    if "label" in payload:
+        clip["label"] = str(payload["label"] or "").strip()[:80]
+    ch.host_clips = dump_clips(clips)
+    await db.commit()
+    return {"clips": clips}
+
+
+@router.delete("/{channel_id}/clips/{clip_id}")
+async def host_clip_delete(channel_id: int, clip_id: str, db: AsyncSession = Depends(get_db)):
+    """Remove a clip from the library. The file is kept: videos already made
+    with it still render."""
+    from ..services.host_clips import dump_clips, load_clips
+
+    ch = await db.get(Channel, channel_id)
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    clips = load_clips(ch.host_clips)
+    left = [c for c in clips if c["id"] != clip_id]
+    if len(left) == len(clips):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    ch.host_clips = dump_clips(left)
+    await db.commit()
+    return {"clips": left}

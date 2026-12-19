@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -44,10 +44,10 @@ def _lesson_create_extras(payload: VideoCreate) -> dict:
     if payload.target_minutes:
         extra["target_minutes"] = max(1.0, min(30.0, float(payload.target_minutes)))
     if payload.lesson_format == "facts":
-        # Facts video: a countdown of N surprising facts, explained by the
-        # teacher with the classroom student (same board/voice/render pipeline).
+        # Facts video: the host narrates a countdown of N facts as stories over
+        # pictures; the creator's recorded clips are placed around it.
         extra["format"] = "facts"
-        extra["facts_count"] = max(5, min(15, int(payload.facts_count or 10)))
+        extra["facts_count"] = max(5, min(15, int(payload.facts_count or 7)))
     return extra
 
 
@@ -512,7 +512,8 @@ async def patch_video(video_id: int, payload: dict, db: AsyncSession = Depends(g
             v.lesson = json.dumps(vdata, ensure_ascii=False)
             # Every scene speaks in the teacher's voice; old audio is in the old voice.
             await db.execute(
-                update(Scene).where(Scene.video_id == v.id)
+                update(Scene).where(Scene.video_id == v.id,
+                                    or_(Scene.motion.is_(None), Scene.motion != "host"))  # keep the creator's clips
                 .values(voice_id=new_voice["id"] if new_voice else None,
                         tts_model=new_voice["model"] if new_voice else None,
                         tts_pace=new_voice.get("pace") if new_voice else None,

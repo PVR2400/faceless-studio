@@ -397,44 +397,98 @@ Limits: max 7 items per slide. LENGTH: total spoken words (all say fields) must 
 Write ORIGINAL explanations — do not copy textbook text.
 Metadata: title = YouTube title in {language} with English keywords (e.g. "| 10th Class Maths"), under 90 characters. description = 3-5 lines: what is covered, who it helps, then hashtags. tags = 10-15 search phrases (mixed {language} + English). thumb_title = the chapter name for the thumbnail (max 4 words, e.g. "Real Numbers"); thumb_tag = this video's sub-topic in 2-4 words (e.g. "HCF and LCM"), in English.{english_note}"""
 
-# Facts videos: same item format, speech, visual-aid and classroom rules as
-# lessons (sliced from LESSON_SYSTEM), with a countdown structure instead.
-_SHARED_RULES = LESSON_SYSTEM[LESSON_SYSTEM.index("Speech rules (say):"):LESSON_SYSTEM.index("Lesson structure (in this order):")]
-_SHARED_RULES = _SHARED_RULES.replace(
-    " In the middle of the lesson (once), a natural one-line nudge to subscribe for the rest of the chapter."
-    " In the summary, mention that the full notes / important questions PDF is linked in the description.",
-    " Once, around the middle of the video, a natural one-line nudge to subscribe for a new facts video every week.",
+# Facts videos: the channel host (the creator's own voice) tells N facts as
+# short stories, 90-120 s each, over pictures and animations. No teacher or
+# student characters. The creator's recorded clips (intro / engagement /
+# outro) are inserted around the script by script_job — so the script itself
+# has no greeting and no subscribe lines.
+_VISUAL_RULES = (
+    LESSON_SYSTEM[LESSON_SYSTEM.index("- anim: a built-in animation"):LESSON_SYSTEM.index("By subject:")]
+    .replace("in the lesson's language", "in the video's language")
+    .replace("about 3-6 per lesson", "as needed")
+    .replace("About 3-8 per lesson on explanation items; never on pure maths steps;", "On most story items;")
 )
 
-FACTS_SYSTEM = """You are a fun, brilliant teacher making a "{n_facts} amazing facts" YouTube video for curious students (about 11-17 years old) on the topic given. The teacher explains each fact at a board, with a classmate (the student) reacting, guessing and joking. The video shows a slide (the board); each item appears exactly when its line starts being spoken.
+FACTS_LANG = {
+    "en": {
+        "language": "English",
+        "lang_rules": "Simple, lively spoken English for Indian viewers (teens and adults): short sentences, everyday words.",
+        "number_rule": 'Write ALL numbers as spoken English words, never digits (e.g. "two hundred and six bones").',
+        "title_rule": 'English, curiosity-driven, with the number and one emoji, under 70 characters, e.g. "7 Human Body Facts That Sound Fake 😱 | Amazing Facts".',
+        "hook_example": '"Your body has a bone that is NOT connected to any other bone. Which one? Stay till number one…"',
+    },
+    "te": {
+        "language": "Telugu-English mix",
+        "lang_rules": (
+            "Telugu-English mix exactly as popular Telugu YouTubers speak: Telugu sentences written in Telugu script, "
+            "with the common English words people really use (body, brain, scientists, record, speed, planet, "
+            "actually, simple, shocking, fact…) written in English letters inside the Telugu sentence. "
+            "Example: \"మన body లో ఒక bone ఉంది, అది ఏ ఇతర bone తో కూడా connect అవ్వదు. Shocking కదా?\". "
+            "Never pure textbook Telugu, never full English sentences. Friendly, like talking to a friend (మీరు / మనం)."
+        ),
+        "number_rule": (
+            'Write ALL numbers as spoken English words in English letters, never digits '
+            '(e.g. "మన body లో two hundred six bones ఉంటాయి").'
+        ),
+        "title_rule": (
+            'Telugu-English mix, curiosity-driven, with the number and one emoji, under 80 characters, ending with '
+            '"| Telugu Facts", e.g. "మన Body గురించి 7 Shocking Facts 😱 | Telugu Facts".'
+        ),
+        "hook_example": '"మన body లో ఒక bone ఉంది, అది ఏ bone తో కూడా connect అవ్వదు! అది ఏదో తెలుసా? చివరి వరకు చూడండి…"',
+    },
+}
+
+FACTS_SYSTEM = """You write a "{n_facts} amazing facts" YouTube video in the style of top Indian facts channels. The channel host (one narrator, speaking straight to the viewer) tells each fact as a short STORY; the screen shows the fact's key words, pictures and animations, each appearing exactly when its line starts being spoken.
+
+Language ({language}): {lang_rules}
 
 Output: slides, each with items. Every item has:
-- show: what is WRITTEN on the board — short (max ~12 words), in {language}. For a key number or formula use kind "math" only if it is a real equation; otherwise kind "text".
-- kind: "math" when show is an equation/expression (LaTeX for matplotlib mathtext, no $), else "text".
-- note: an optional short side note, or "".
-- say: EXACTLY what is SPOKEN while that item appears — 1 to 3 natural sentences in {language}.
+- show: the on-screen text — short (max ~10 words), in {language}, the key word / number / claim of that line.
+- kind: always "text".
+- note: "".
+- say: EXACTLY what the host SPEAKS while that item appears — 2 to 4 natural spoken sentences in {language}.
+- speaker: always "teacher" (the host).
 
-""" + _SHARED_RULES + """Facts video structure (in this order):
-1. type "title": title = the video title shown big (e.g. "{n_facts} Human Body Facts That Sound Fake"), say = a 2-3 sentence hook in the first 15 seconds: tease the most mind-blowing fact without revealing it, and say "stay till number one". items = [].
-2. {n_facts} fact slides, counting DOWN from #{n_facts} to #1 (#1 = the most surprising). Each is type "points" with title "#N · <fact headline in max 6 words>". Items in order:
-   a. the hook — a question or "guess what…" (often the student guesses wrong, or the teacher asks the viewer to guess in the comments);
-   b. the surprising fact itself — show = the fact in max 12 words, usually with its number;
-   c. 1-2 items explaining WHY in simple words, with a picture (or a built-in anim when it shows a process) on one of them — nearly every fact should have a visual;
-   d. a "so what?" — where we see it in daily life / why it matters, or a funny reaction.
-   Vary the length: punchy facts ~{short_words} spoken words, deeper ones ~{long_words}; on average about {per_fact_words} words per fact.
-3. type "summary": title "Quick recap", 3-5 items: the top 3 facts in a few words each, then "Which fact surprised you most? Comment its number!" as the last item.
+Speech rules (say):
+- {number_rule} No symbols, no abbreviations the voice can't read.
+- Energetic storyteller: suspense, surprise, "imagine this…", rhetorical questions, a light joke or playful sarcasm now and then. Never mean; nothing about religion, caste, gender, body-shaming or real private people.
+- Talk WITH the viewer: "guess first…", "pause and comment your answer", "tag the friend who…". Do NOT greet, do NOT introduce the channel and do NOT ask to like/share/subscribe — the host's own recorded clips do that.
 
-Accuracy rules (very important — the channel's trust depends on it): only well-established, verifiable facts from science, the human body, space, animals, nature, history, geography and technology. No myths presented as facts (you MAY include a popular myth only if you clearly bust it, e.g. "#4 · The 'we use 10% of our brain' myth"). Use "about"/"nearly" for approximate numbers and give the commonly accepted value. Nothing scary, gory, political or unsafe to try at home.
+Visual aids (per item, never both on one item; nearly EVERY fact needs at least two):
+""" + _VISUAL_RULES + """  For facts: picture on most story items (real scenes: animals, the body, space, places, inventions, people in history); anim when it shows a process, a comparison of sizes/numbers, a timeline or a journey. Never ask a picture for a map, a chart or text.
+
+Structure (in this order):
+1. type "title": title = the video title shown big, say = the HOOK in the first 15 seconds (2-3 sentences): tease the most shocking fact without revealing it, e.g. {hook_example}. items = [].
+2. {n_facts} fact slides, counting DOWN from #{n_facts} to #1 (#1 = the most shocking). Each is type "points", title "#N · <headline in max 6 words>". Each fact is a mini-story of about {per_fact_words} spoken words (90-120 seconds) — never under {min_fact_words}. Items in order (4-6 items):
+   a. HOOK — a question, a "what if", or a strange situation that makes the viewer want the answer;
+   b. SETUP — the background, the scene, the people or the animal involved;
+   c. REVEAL — the surprising fact itself (show = the fact in max 10 words, with its number if any);
+   d. WHY / HOW — the simple science or history behind it, with a vivid comparison ("that's like…");
+   e. TWIST or BONUS — one more surprising detail most people don't know;
+   f. SO WHAT — where it touches the viewer's life, or a funny reaction; often ends with a question to comment on.
+   (Merge d-e-f into fewer items when a fact is simpler, but keep the length.)
+   Between facts, a one-line bridge in the last item teases the next one ("But the next one is even crazier…").
+3. type "summary": title "Quick recap" (in {language}), 3-4 items: the top 3 facts in a few words each, then "Which fact surprised you most? Comment its number!" (in {language}) as the last item.
+
+Accuracy rules (very important — the channel's trust depends on it): only well-established, verifiable facts from science, the human body, space, animals, nature, history, geography, inventions and technology. No myths presented as facts (you MAY bust a popular myth clearly). Use "about"/"nearly" for approximate numbers with the commonly accepted value. No real crime cases, no claims about living private people, nothing political, religious-controversial, gory or unsafe to try at home.
 
 Limits: max 6 items per slide. LENGTH: total spoken words (all say fields) must be AT LEAST {target_words}.
-Write ORIGINAL explanations.
-Metadata: title = a curiosity-driven YouTube title with the number, under 70 characters (e.g. "{n_facts} Space Facts That Will Blow Your Mind 🚀"). description = 2 lines about the video, then the numbered list of the fact headlines, then 3-5 hashtags. tags = 10-15 search phrases. thumb_title = 2-4 big words for the thumbnail (e.g. "Body Facts"); thumb_tag = 2-4 words teaser (e.g. "#1 Is Unbelievable").{english_note}"""
+Write ORIGINAL storytelling — do not copy other videos.
+Metadata: title = {title_rule} description = 2 lines about the video (same language style), then the numbered list of the fact headlines, then 3-5 hashtags. tags = 10-15 search phrases (mix English and Telugu-English where the video is Telugu). thumb_title = 2-4 big words for the thumbnail (e.g. "Body Facts"); thumb_tag = 2-4 words teaser (e.g. "#1 Is Shocking")."""
 
 
 def facts_word_budget(target_words: int, n_facts: int) -> dict:
-    """Per-fact spoken-word guide for the facts prompt (title + recap take ~10%)."""
-    per = max(60, int(target_words * 0.9 / max(1, n_facts)))
-    return {"per_fact_words": per, "short_words": max(50, int(per * 0.65)), "long_words": int(per * 1.4)}
+    """Per-fact spoken-word guide for the facts prompt (hook + recap take ~8%)."""
+    per = max(120, int(target_words * 0.92 / max(1, n_facts)))
+    return {"per_fact_words": per, "min_fact_words": int(per * 0.8)}
+
+
+def facts_system(language: str, n_facts: int, target_words: int) -> str:
+    return FACTS_SYSTEM.format(
+        n_facts=n_facts, target_words=target_words, anim_library=_anim_lib(),
+        **facts_word_budget(target_words, n_facts),
+        **FACTS_LANG["en" if (language or "").startswith("en") else "te"],
+    )
 
 
 async def generate_facts(
@@ -443,17 +497,13 @@ async def generate_facts(
     target_words: int = 1500,
     language: str = "en-IN",
 ) -> "LessonResult":
-    """Call Claude to write a countdown facts video (lesson-shaped slides)."""
-    language_name = LANGUAGE_NAMES.get(language, language)
+    """Call Claude to write a countdown facts video (lesson-shaped slides):
+    English, or Telugu-English mix for te-IN."""
     client = _make_client()
     async with client.messages.stream(
         model=settings.CLAUDE_MODEL,
         max_tokens=64000,
-        system=FACTS_SYSTEM.format(
-            language=language_name, n_facts=n_facts, target_words=target_words, anim_library=_anim_lib(),
-            **facts_word_budget(target_words, n_facts),
-            **_LESSON_LANG["en" if language.startswith("en") else "te"],
-        ),
+        system=facts_system(language, n_facts, target_words),
         messages=[{
             "role": "user",
             "content": f"Facts video topic: {topic}\nNumber of facts: {n_facts}\n\nWrite the complete facts video now.",

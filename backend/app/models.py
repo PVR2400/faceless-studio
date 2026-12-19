@@ -36,6 +36,7 @@ class Channel(Base):
     visual_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)  # consistency lock appended to every AI image prompt
     visual_segment_seconds: Mapped[float | None] = mapped_column(nullable=True)  # new visual every ~N seconds within a scene (default 5)
     style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    host_clips: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list of the creator's recorded clips (services/host_clips.py)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
     videos: Mapped[list["Video"]] = relationship("Video", back_populates="channel")

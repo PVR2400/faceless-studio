@@ -1,7 +1,11 @@
 "use client";
 
-// Facts video fields on New Video: topic (+ trending ideas), number of facts
-// and duration. Board style, teacher and voice come from the shared lesson card.
+// Facts video fields on New Video: language, topic (+ trending ideas), number
+// of facts, duration and which of the creator's recorded clips will be used.
+// Board style and narrator voice come from the shared lesson card.
+
+import Link from "next/link";
+import type { HostClip } from "../../channels/HostClips";
 
 const lbl = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
 const field =
@@ -25,31 +29,62 @@ export const FACT_IDEAS: { label: string; text: string; hot?: boolean }[] = [
   { label: "Earth & weather", text: "Earth and weather facts that seem impossible" },
   { label: "Food science", text: "Food science facts that will change how you eat" },
   { label: "Tech & internet", text: "Technology and internet facts you never knew" },
+  { label: "Countries", text: "Strange rules and facts about countries around the world", hot: true },
+  { label: "Ancient India", text: "Real discoveries of ancient India in maths, medicine and astronomy" },
 ];
 
-/** ~65 s per fact + intro/recap. 10 facts -> 11 min. */
+/** ~105 s per fact (90-120 s stories) + hook/recap + your clips. 7 facts -> 14 min. */
 export function factsMinutes(n: number): number {
-  return Math.max(5, Math.round((n * 65) / 60 + 0.6));
+  return Math.max(6, Math.round((n * 105 + 75) / 60));
 }
+
+const LANGS = [
+  ["te-IN", "తెలుగు Telugu-English", "Telugu sentences with everyday English words — like top Telugu facts channels"],
+  ["en-IN", "🇬🇧 English", "Simple spoken English for Indian viewers"],
+] as const;
 
 export default function FactsFields(props: {
   topic: string;
   setTopic: (t: string) => void;
+  lang: "te-IN" | "en-IN";
+  setLang: (l: "te-IN" | "en-IN") => void;
   count: number;
   setCount: (n: number) => void;
   minutes: number;
   setMinutes: (m: number) => void;
   words: number;
+  clips: HostClip[];
+  channelId: string;
 }) {
-  const { topic, setTopic, count, setCount, minutes, setMinutes, words } = props;
-  const perFact = Math.round(((Number(minutes) || 11) * 60 * 0.9) / Math.max(1, count));
+  const { topic, setTopic, lang, setLang, count, setCount, minutes, setMinutes, words, clips, channelId } = props;
+  const perFact = Math.round(((Number(minutes) || 14) * 60 * 0.9) / Math.max(1, count));
+  const mine = clips.filter((c) => c.lang === (lang === "en-IN" ? "en" : "te"));
+  const has = (s: HostClip["slot"]) => mine.filter((c) => c.slot === s).length;
   return (
     <>
       <p className="text-xs text-gray-500">
-        Claude writes a countdown of amazing facts (#{count} → #1, the best one last). For each fact the teacher asks a
-        hook question, reveals the fact, explains why with a picture or animation, and the student guesses, reacts and
-        jokes. English, voice-synced board — each fact becomes a YouTube chapter.
+        Claude writes a countdown of facts (#{count} → #1, the most shocking last). Each fact is a 90–120 s story —
+        hook, setup, reveal, why, twist — told in your voice over pictures and animations. Your recorded clips play at
+        the start, between facts and at the end. Each fact becomes a YouTube chapter.
       </p>
+      <div>
+        <label className={lbl}>Language</label>
+        <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+          {LANGS.map(([lv, label, title]) => (
+            <button
+              key={lv}
+              type="button"
+              title={title}
+              onClick={() => setLang(lv)}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                lang === lv ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div>
         <label className={lbl}>Facts topic</label>
         <textarea
@@ -80,10 +115,10 @@ export default function FactsFields(props: {
         <div>
           <label className={lbl}>Number of facts</label>
           <div className="flex flex-wrap gap-1.5">
-            {[8, 10, 12, 15].map((n) => (
+            {[5, 6, 7, 8, 10].map((n) => (
               <button key={n} type="button" onClick={() => setCount(n)} className={chip(count === n)}>
                 {n}
-                {n === 10 ? " ★" : ""}
+                {n === 7 ? " ★" : ""}
               </button>
             ))}
           </div>
@@ -93,7 +128,7 @@ export default function FactsFields(props: {
           <div className="flex items-center gap-1.5">
             <input
               type="number"
-              min={5}
+              min={6}
               max={25}
               step={1}
               value={minutes}
@@ -104,15 +139,32 @@ export default function FactsFields(props: {
           </div>
         </div>
       </div>
-      <p className={`text-sm ${perFact < 45 ? "text-amber-700" : perFact > 100 ? "text-amber-700" : "text-emerald-700"}`}>
-        {perFact < 45
-          ? "⚠ Under 45 s per fact feels rushed — add minutes or use fewer facts."
-          : perFact > 100
-          ? "⚠ Over 100 s per fact drags — viewers skip. Use more facts or fewer minutes."
-          : count === 15
-          ? "💡 15 facts is a long deep-dive — great for evergreen topics like the human body; keep it occasional."
-          : "✅ Sweet spot: 10 facts ≈ 11 min — strong retention, and 8+ min allows mid-roll ads."}
+      <p className={`text-sm ${perFact < 80 || perFact > 135 ? "text-amber-700" : "text-emerald-700"}`}>
+        {perFact < 80
+          ? "⚠ Under 80 s per fact is too short for a story — add minutes or use fewer facts."
+          : perFact > 135
+          ? "⚠ Over 2 min per fact drags — viewers skip. Use more facts or fewer minutes."
+          : "✅ 90–120 s per fact: room for a full story, and 8+ min allows mid-roll ads."}
       </p>
+      <div className="rounded-lg bg-slate-50 px-2.5 py-2 text-sm">
+        <span className="font-semibold text-slate-700">🎥 Your clips ({lang === "en-IN" ? "English" : "Telugu"}): </span>
+        <span className={has("intro") ? "text-emerald-700" : "text-gray-400"}>Intro {has("intro") ? "✓" : "—"}</span>
+        {" · "}
+        <span className={has("engage") ? "text-emerald-700" : "text-gray-400"}>
+          Engagement {has("engage") ? `×${has("engage")}` : "—"}
+        </span>
+        {" · "}
+        <span className={has("outro") ? "text-emerald-700" : "text-gray-400"}>Outro {has("outro") ? "✓" : "—"}</span>
+        {(!has("intro") || !has("outro")) && (
+          <span className="text-gray-500">
+            {" "}
+            — missing ones use the voice instead.{" "}
+            <Link href={`/channels/${channelId}`} className="font-semibold text-indigo-600 hover:underline">
+              Add clips →
+            </Link>
+          </span>
+        )}
+      </div>
     </>
   );
 }

@@ -252,10 +252,11 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     subject = meta.get("subject") or ("Mathematics" if english else "గణితం")
     facts = meta.get("format") == "facts"
     if facts:
-        # Facts video: countdown of N facts, teacher + student, same pipeline.
+        # Facts video: the host narrates a countdown of N facts (90-120 s
+        # each) over pictures; the creator's recorded clips go around it.
         from app.services.claude_client import generate_facts
 
-        n_facts = int(meta.get("facts_count") or 10)
+        n_facts = int(meta.get("facts_count") or 7)
         class_name, subject = meta.get("class_name") or "", meta.get("subject") or "Amazing Facts"
         await _log(session, job, f"Writing facts video: {video.topic!r} ({n_facts} facts, {language}, "
                                  f"model={settings.CLAUDE_MODEL})")
@@ -319,7 +320,14 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
         await _log(session, job, f"{len(bad)} math line(s) shown as plain text (unsupported LaTeX): {bad[:3]}")
     if not facts:
         lesson = await _verify_lesson_math(session, job, lesson, language, class_name, subject)
-    if same_lang or not english:
+    if facts and not same_lang and not english:
+        # Telugu-English facts on a channel set up in another language.
+        name = channel.name or "మన channel"
+        intro = f"నమస్తే friends, {name} కి welcome!"
+        mid = None
+        end = (f"ఈ facts లో మీకు ఏది బాగా surprise చేసింది? Comment లో చెప్పండి, "
+               f"ఇలాంటి facts కోసం {name} ని subscribe చేయండి.")
+    elif same_lang or not english:
         intro, mid, end = channel.intro_text, channel.subscribe_mid_text, channel.subscribe_end_text
     else:
         # Channel intro/subscribe lines are in another language: use simple
@@ -332,10 +340,33 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
                f"That's all for this lesson. If it helped you, like and share this video, "
                f"and subscribe to {name} for more lessons.")
         await _log(session, job, "Channel intro/subscribe lines are not in English — using built-in English lines")
+    picked = None
+    if facts:
+        # The creator's recorded clips replace the spoken intro / mid / end lines.
+        from app.services.host_clips import clip_lang, load_clips, pick_clips
+
+        picked = pick_clips(load_clips(channel.host_clips), clip_lang(language), seed=video.id or 0)
+        if picked["intro"]:
+            intro = None
+        if picked["engage"]:
+            mid = None
+        if picked["outro"]:
+            end = None
+        n_clips = bool(picked["intro"]) + len(picked["engage"]) + bool(picked["outro"])
+        await _log(session, job, f"Your clips ({clip_lang(language)}): "
+                                 f"intro {'✓' if picked['intro'] else '—'}, {len(picked['engage'])} engagement, "
+                                 f"outro {'✓' if picked['outro'] else '—'}"
+                                 + ("" if n_clips else " — add clips in Channel settings to appear in your videos"))
     lesson = add_channel_cta(lesson, intro, mid, end, channel.name or "")
     units = expand_scenes(lesson)
     if not units:
         raise ValueError("Lesson has no spoken items")
+    if picked:
+        from app.services.host_clips import plan_host_scenes
+
+        fact_slides = [i for i, s in enumerate(lesson["slides"])
+                       if s["type"] == "points" and s["title"].lstrip().startswith("#")]
+        units = plan_host_scenes(units, fact_slides, picked)
     await _log(session, job, f"Claude returned {len(lesson['slides'])} slides -> {len(units)} scenes")
 
     await session.execute(delete(Scene).where(Scene.video_id == video.id))
@@ -343,8 +374,25 @@ async def _run_lesson(session, job: Job, video: Video, channel: Channel) -> None
     video.description = result.description
     video.tags = result.tags
     video.lesson = json.dumps(lesson, ensure_ascii=False)
-    video.script = "\n".join(u["narration"] for u in units)
+    video.script = "\n".join(u["host"]["text"] if "host" in u else u["narration"] for u in units)
     for i, u in enumerate(units):
+        if "host" in u:
+            # The creator's recorded clip: its own picture and sound (no TTS, no slide).
+            from app.services.host_clips import HOST_MOTION, SLOT_LABELS
+
+            c = u["host"]
+            session.add(Scene(
+                video_id=video.id,
+                order=i + 1,
+                narration=c["text"],
+                visual_prompt=f"🎬 Your clip · {SLOT_LABELS[u['slot']]}" + (f" · {c['label']}" if c["label"] else ""),
+                motion=HOST_MOTION,
+                visual_url=c["url"],
+                visual_type="video",
+                audio_url=c["url"],
+                audio_duration=c["duration"] or None,
+            ))
+            continue
         spec = {"slide": u["slide"], "reveal": u["reveal"]}
         # The teacher's voice (lesson setting) on every scene; None = channel
         # voice. A student's lines use the student voice.

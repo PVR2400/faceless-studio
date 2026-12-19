@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input, SaveButton } from "../../components/ui";
 import MusicPicker from "../../components/MusicPicker";
+import HostClips from "./HostClips";
 import OverlayPlaylistEditor, {
   legacyToItems,
   type OverlayItem,
@@ -776,6 +777,12 @@ export default function ChannelsView({ channelId }: { channelId?: number }) {
                           onGenerate={(mood, secs) => generateMusic(ch, mood, secs)}
                         />
                       )}
+                    </section>
+
+                    {/* The creator's recorded clips for Facts videos */}
+                    <section className={CARD}>
+                      <h4 className={CARD_H}>🎥 My recorded clips · Facts videos</h4>
+                      <HostClips channelId={ch.id} channelLanguage={ch.language} />
                     </section>
 
                     {/* Watermark */}

@@ -1,24 +1,27 @@
 """Facts videos: countdown of N facts on the lesson pipeline."""
 from app.routers.videos import _lesson_create_extras
 from app.schemas import VideoCreate
-from app.services.claude_client import FACTS_SYSTEM, _LESSON_LANG, _anim_lib, facts_word_budget
+from app.services.claude_client import facts_system, facts_word_budget
 from app.services.lesson_slides import lesson_chapters, normalize_lesson
 
 
-def test_facts_prompt_formats_and_keeps_classroom_rules():
-    text = FACTS_SYSTEM.format(language="English", n_facts=10, target_words=1500, anim_library=_anim_lib(),
-                               **facts_word_budget(1500, 10), **_LESSON_LANG["en"])
-    assert "counting DOWN from #10 to #1" in text
-    assert 'speaker = "student"' in text          # classroom student rules shared with lessons
-    assert "notes / important questions PDF" not in text  # lesson-only CTA removed
-    assert "subscribe for a new facts video" in text
-    assert "{" not in text.replace("{{", "")      # every placeholder filled
+def test_facts_prompt_formats_for_both_languages():
+    for lang in ("en-IN", "te-IN"):
+        text = facts_system(lang, 7, 1900)
+        assert "counting DOWN from #7 to #1" in text
+        assert "90-120 seconds" in text
+        assert 'speaker = "student"' not in text     # no classroom characters in facts
+        assert "do NOT ask to like/share/subscribe" in text  # the creator's clips do that
+        assert "{" not in text.replace("{{", "")     # every placeholder filled
+    assert "Telugu-English mix" in facts_system("te-IN", 7, 1900)
+    assert "| Telugu Facts" in facts_system("te-IN", 7, 1900)
+    assert "Telugu-English mix" not in facts_system("en-IN", 7, 1900)
 
 
-def test_word_budget_varies_per_fact():
-    b = facts_word_budget(1540, 10)
-    assert b["short_words"] < b["per_fact_words"] < b["long_words"]
-    assert 120 <= b["per_fact_words"] <= 150
+def test_word_budget_targets_90_to_120_seconds_per_fact():
+    b = facts_word_budget(1900, 7)
+    assert 230 <= b["per_fact_words"] <= 260
+    assert b["min_fact_words"] < b["per_fact_words"]
 
 
 def test_create_extras_and_normalize_keep_facts_format():
@@ -26,6 +29,8 @@ def test_create_extras_and_normalize_keep_facts_format():
                     language="en-IN")
     extra = _lesson_create_extras(p)
     assert extra["format"] == "facts" and extra["facts_count"] == 15
+    p7 = VideoCreate(channel_id=1, topic="Space facts", kind="lesson", lesson_format="facts", language="te-IN")
+    assert _lesson_create_extras(p7)["facts_count"] == 7
     lesson = normalize_lesson({**extra, "slides": []})
     assert lesson["format"] == "facts" and lesson["facts_count"] == 15
     assert "format" not in _lesson_create_extras(VideoCreate(channel_id=1, topic="x", kind="lesson"))

@@ -94,6 +94,8 @@ async def voice_scene(scene_id: int, db: AsyncSession = Depends(get_db)):
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
+    if s.motion == "host":
+        raise HTTPException(status_code=400, detail="This scene is your recorded clip — replace it in Channel settings")
     # Null this scene's audio so the voice job regenerates exactly it
     # (worker voices every scene missing audio).
     s.audio_url = None
@@ -109,6 +111,8 @@ async def fetch_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db)):
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
+    if s.motion == "host":
+        raise HTTPException(status_code=400, detail="This scene is your recorded clip — replace it in Channel settings")
     s.visual_url = None
     s.visual_type = None
     await db.commit()
@@ -122,6 +126,8 @@ async def generate_scene_visual(scene_id: int, db: AsyncSession = Depends(get_db
     s = await db.get(Scene, scene_id)
     if not s:
         raise HTTPException(status_code=404, detail="Scene not found")
+    if s.motion == "host":
+        raise HTTPException(status_code=400, detail="This scene is your recorded clip — replace it in Channel settings")
     s.visual_url = None
     s.visual_type = None
     await db.commit()
