@@ -1,8 +1,8 @@
 // Intermediate (11th / 12th, AP BIEAP + TS TSBIE) chapter lists for the lesson
 // chapter picker. AP has moved Inter to the NCERT books (one Mathematics and
 // one Biology subject); TS keeps the Telugu Academy books (Maths 1A/1B/2A/2B,
-// Botany, Zoology). Physics and Chemistry show both. Typed from memory —
-// please review against the current books.
+// Botany, Zoology). Physics and Chemistry show both. Science/maths typed from
+// memory — please review against the current books.
 
 import type { ChapterGroup } from "./cbse";
 
@@ -334,6 +334,69 @@ const I: Record<"Inter 1" | "Inter 2", Record<string, ChapterGroup[]>> = {
     ],
   },
 };
+
+// Languages (English, Telugu, Hindi): AP and TS use different readers. Taken
+// from public study-material indexes (Dec 2026) — check against the books.
+const g = (book: string, chapters: string[]): ChapterGroup => ({ book, chapters });
+Object.assign(I["Inter 1"], {
+  English: [
+    g("AP · Unit 1 – The Awakening", ["The Malady of Overthinking", "The Lamb and The Tyger (poem)", "The Blind Dog"]),
+    g("AP · Unit 2 – Metamorphosis", ["Chief Seattle's Letter", "Invictus (poem)", "A Retrieved Reformation"]),
+    g("AP · Unit 3 – Brave New World", ["You've Got to Find What You Love", "Refugees (poem)", "A Sound of Thunder"]),
+    g("TS · Poetry", ["Happiness", "A Red Red Rose", "The Beggar", "The Noble Nature", "Keep Going"]),
+    g("TS · Prose", ["Two Sides of Life", "Father, Dear Father", "The Green Champion – Thimmakka", "The First Four Minutes",
+      "Box and Cox (one-act play)"]),
+    g("TS · Short Stories", ["Playing the Game", "The Five Booms of Life", "The Short-sighted Brothers", "Sanghala Panthulu",
+      "The Dinner Party"]),
+  ],
+  Telugu: [
+    g("AP · పద్యభాగం", ["భీముని గర్వభంగం", "రుద్రపశుపతి కథ", "మంచి ముత్యాలు", "బాటసారి", "ఆంధ్రుడను"]),
+    g("AP · గద్యభాగం", ["మహాత్మా జ్యోతిబాఫూలే", "జాయసేనాపతి", "సి.పి.బ్రౌన్", "జానపద కళలు", "దొంగ ఎవడు? దొర ఎవడు?"]),
+    g("AP · ఉపవాచకం (కథాకదంబం)", ["గౌరవ స్థానం", "ఉరి", "గాలివాన (పాటకథ)", "వానకురిస్తే", "మహామనిషి రతన్ టాటా"]),
+    g("TS · పద్య భాగం", ["విద్యాలక్ష్యం", "మిత్రధర్మం", "శతక సుధ", "అచలం", "నాపేరు ప్రజాకోటి", "మహైక"]),
+    g("TS · గద్య భాగం", ["పాల్కురికి సోమనాథుడు", "తెలంగాణ తెలుగుపదాలు – ఉర్దూ మూలాలు", "ప్రాచీన సాహిత్యంలో మానవతావాదం",
+      "బతుకమ్మ పండుగ", "తెలంగాణ జాతీయాలు", "రాజాబహద్దుర్ వేంకట రామారెడ్డి సేవాతత్పరత"]),
+    g("TS · ఉపవాచకం (కథాలహరి)", ["గొల్ల రామవ్వ", "బిచ్చగాడు?", "స్నేహలతాదేవి లేఖ", "ఇన్సానియత్"]),
+  ],
+  Hindi: [
+    g("AP · पद्यभाग", ["कबीरदास के दोहे", "संत रैदास के दोहे", "मुरझाया फूल", "वह देश कौन सा है?", "समय"]),
+    g("AP · गद्यभाग", ["परीक्षा", "हार की जीत", "मित्रता", "काबुलीवाला", "इतिहास बदलता है"]),
+    g("AP · उपवाचक (एकांकी)", ["बहू की विदा", "सच्चा धर्म", "विष कन्या"]),
+    g("TS · पद्य भाग", ["कबीर के दोहे", "तुलसी के दोहे", "समता का संवाद", "बालिका का परिचय", "प्रथम रश्मि", "दान बल"]),
+    g("TS · गद्य भाग", ["शिष्टाचार", "समय पर मिलने वाले", "अधिकार का रक्षक", "अपराजिता", "गिल्लू", "बतुकम्मा"]),
+    g("TS · उपवाचक", ["शिक्षा", "हार की जीत (उपवाचक)", "धरती को बचायें", "पार नज़र के", "खेलो तो ऐसा खेलो",
+      "सफलता की कुंजी : टीम वर्क"]),
+  ],
+});
+Object.assign(I["Inter 2"], {
+  English: [
+    g("AP · Unit 1 – Roots", ["Kindly Adjust to Our English", "Once Upon a Time (poem)"]),
+    g("AP · Unit 2 – Confession", ["I Am Sorry: The Three Hardest Words to Say", "My Vocation (poem)"]),
+    g("AP · Unit 3 – War and Peace", ["I Have a Dream", "Hiroshima Child (poem)"]),
+    g("AP · Unit 4 – Non-detailed", ["The Hound of the Baskervilles"]),
+    g("TS · Poetry", ["Goodbye Party for Miss Pushpa T.S.", "On the Grasshopper and Cricket", "Hiroshima Child", "Awake", "Fear"]),
+    g("TS · Prose", ["How to Avoid Foolish Opinions", "The Awakening of Women", "Solution to Plastic Pollution",
+      "The Religion of the Forest", "Guilty"]),
+    g("TS · Short Stories", ["The Woman on Platform No. 8", "A Gift for Christmas", "The Doctor's Word", "Lost", "An Interview"]),
+  ],
+  Telugu: [
+    g("AP · పద్యభాగం", ["చారుచర్య", "కాళియమర్దనం", "పద్యరత్నాలు", "నాన్నకోసం", "మాతృభాష"]),
+    g("AP · గద్యభాగం", ["రంగాజమ్మ", "తెలుగులో అన్యదేశ్యాలు", "ఆదర్శ గురువు నాయుడుగారు", "రాయలవారి కల", "తెలుగుదనము"]),
+    g("AP · ఉపవాచకం", ["వ్యావహారిక భాషోద్యమ ప్రవక్త", "ఆంధ్రకేసరి టంగుటూరి ప్రకాశం", "వాఙ్మయ కిరీటి కొర్లపాటి"]),
+    g("TS · పద్య భాగం", ["శ్రీకృష్ణ రాయబారం", "భగీరథ ప్రయత్నం", "జ్ఞానబోధ", "దుందుభి", "కోకిలా! ఓ కోకిలా!!", "ఆడపిల్లలంటేనే"]),
+    g("TS · గద్య భాగం", ["మిత్రలాభం", "తెలంగాణ సాహితీ వికాసం", "నా సాహిత్య పరిశోధన", "గోల్కొండ మధుర స్మృతులు",
+      "మా భాగోతంలో మేము", "సృజనశీలత"]),
+    g("TS · ఉపవాచకం (యాత్రారచన)", ["నా ప్రథమ విదేశయాత్ర"]),
+  ],
+  Hindi: [
+    g("AP · पद्यभाग", ["तुलसीदास के पद", "मीराबाई की पदावली", "पंचवटी", "वह तोड़ती पत्थर", "यात्रा और यात्री"]),
+    g("AP · गद्यभाग", ["भेड़ें और भेड़िये", "सुखी राजकुमार", "युवाओं से", "पुरस्कार", "सहपाठी"]),
+    g("AP · उपवाचक (एकांकी पीयूष)", ["वीर अभिमन्यु", "रेशमी टाई", "जोंक"]),
+    g("TS · पद्य भाग", ["रहीम के दोहे", "बिहारी के दोहे", "गुलाबी चूड़ियाँ", "जो बीत गयी", "ये कौन चित्रकार है", "बच्चे काम पर जा रहे हैं"]),
+    g("TS · गद्य भाग", ["उपभोक्तावाद की संस्कृति", "पहाड़ से ऊँचा आदमी", "सयानी बुआ", "धरती", "बूढ़ी काकी", "तेलंगाना के दर्शनीय स्थल"]),
+    g("TS · उपवाचक (एकांकी सुधा)", ["अंधेर नगरी", "गाँव का ईश्वर", "अशोक का शस्त्र त्याग"]),
+  ],
+});
 
 /** "Inter 1st Year" / "ఇంటర్ 2వ సంవత్సరం" -> "Inter 1" | "Inter 2" | null. */
 export function interYear(className: string): "Inter 1" | "Inter 2" | null {
