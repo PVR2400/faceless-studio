@@ -104,7 +104,11 @@ type Detail = { video: Video; scenes: Scene[]; jobs: Job[]; lesson_theme?: strin
   lesson_pause?: string | null;
   lesson_visuals?: Record<string, { kind: "anim" | "picture"; label: string; ready: boolean; url?: string | null }> | null;
   lesson_chapters?: { t: string; title: string }[] | null;
+  // Series episode voiced by ElevenLabs: the model string + the series' cast.
+  el_voices?: { model: string; voices: { id: string; name: string; gender: string }[] } | null;
 };
+
+type VoiceChoice = { id: string; label: string; gender: string; recommended?: boolean };
 
 type ConnLite = {
   id: number;
@@ -449,6 +453,19 @@ export default function VideoEditorPage() {
 
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const [bulkKind, setBulkKind] = useState("image");
+
+  // Speakers for a model: Sarvam's fixed lists, or the series' ElevenLabs cast.
+  const voiceList = (model: string): VoiceChoice[] => {
+    const el = data?.el_voices;
+    if (el && model === el.model) {
+      return el.voices.map((v) => ({
+        id: v.id,
+        label: v.name,
+        gender: v.gender.toLowerCase() === "female" ? "Female" : "Male",
+      }));
+    }
+    return voicesForModel(model);
+  };
 
   const [bulkVoiceModel, setBulkVoiceModel] = useState("");
   const [bulkVoice, setBulkVoice] = useState("");
@@ -3228,6 +3245,9 @@ export default function VideoEditorPage() {
                       <option value="">Model · channel default</option>
                       <option value="bulbul:v3">Bulbul v3</option>
                       <option value="bulbul:v4-flash">Bulbul v4 Flash</option>
+                      {data.el_voices && (
+                        <option value={data.el_voices.model}>ElevenLabs · series cast</option>
+                      )}
                     </select>
                     <select
                       className={`${rowSelect} w-52`}
@@ -3240,7 +3260,7 @@ export default function VideoEditorPage() {
                         {bulkVoiceModel ? "Choose a speaker…" : "Speaker · channel default"}
                       </option>
                       {bulkVoiceModel &&
-                        voicesForModel(bulkVoiceModel).map((v) => (
+                        voiceList(bulkVoiceModel).map((v) => (
                           <option key={v.id} value={v.id}>
                             {v.gender === "Female" ? "♀" : "♂"} {v.label}
                             {v.recommended ? " ★" : ""}
@@ -3472,12 +3492,18 @@ export default function VideoEditorPage() {
                       title="Voice for this scene only (multi-speaker) — 🔊 to try it, ✓ Use to save"
                     >
                       <option value="">Channel voice</option>
-                      {["bulbul:v3", "bulbul:v4-flash"].map((model) => (
+                      {[...(data.el_voices ? [data.el_voices.model] : []), "bulbul:v3", "bulbul:v4-flash"].map((model) => (
                         <optgroup
                           key={model}
-                          label={model === "bulbul:v3" ? "Bulbul v3" : "Bulbul v4 Flash"}
+                          label={
+                            model === "bulbul:v3"
+                              ? "Bulbul v3"
+                              : model === "bulbul:v4-flash"
+                                ? "Bulbul v4 Flash"
+                                : "ElevenLabs · series cast"
+                          }
                         >
-                          {voicesForModel(model).map((v) => (
+                          {voiceList(model).map((v) => (
                             <option key={`${model}|${v.id}`} value={`${model}|${v.id}`}>
                               {v.gender === "Female" ? "♀" : "♂"} {v.label}
                               {v.recommended ? " ★" : ""}

@@ -227,3 +227,53 @@ def test_episode_prompt_asks_for_acting_and_blocking():
 
     txt = episode_system("te-IN", 3, 300)
     assert "[laughs]" in txt and "blocking" in txt
+
+
+def test_editor_accepts_elevenlabs_voice_and_keeps_id_case():
+    assert el.tts_model_ok(None) and el.tts_model_ok("") and el.tts_model_ok("bulbul:v3")
+    assert el.tts_model_ok("elevenlabs:eleven_v3") and el.tts_model_ok("elevenlabs:eleven_multilingual_v2")
+    assert not el.tts_model_ok("elevenlabs:") and not el.tts_model_ok("elevenlabs:x y") and not el.tts_model_ok("gpt")
+    assert el.clean_voice_id(" Shubh ", "bulbul:v3") == "shubh"
+    assert el.clean_voice_id("21m00Tcm4TlvDq8ikWAM", "elevenlabs:eleven_v3") == "21m00Tcm4TlvDq8ikWAM"
+    assert el.clean_voice_id("", "elevenlabs:eleven_v3") is None
+    with pytest.raises(ValueError):
+        el.clean_voice_id("bad/id", "elevenlabs:eleven_v3")
+
+    # Per-scene save (PATCH /scenes/{id}) keeps the ElevenLabs id exactly.
+    from types import SimpleNamespace
+
+    from app.routers.scenes import patch_scene
+
+    scene = SimpleNamespace(tts_model=None, voice_id=None)
+
+    class DB:
+        async def get(self, *_):
+            return scene
+
+        async def commit(self):
+            pass
+
+        async def refresh(self, _):
+            pass
+
+    out = asyncio.run(patch_scene(1, {"tts_model": "elevenlabs:eleven_v3", "voice_id": "AbC123xYz"}, DB()))
+    assert (out.tts_model, out.voice_id) == ("elevenlabs:eleven_v3", "AbC123xYz")
+    # Changing only the voice later still uses the scene's saved ElevenLabs model.
+    asyncio.run(patch_scene(1, {"voice_id": "ZZtop9"}, DB()))
+    assert scene.voice_id == "ZZtop9"
+
+
+def test_editor_preview_plays_elevenlabs(monkeypatch):
+    from app.routers import channels
+
+    seen = {}
+
+    async def fake(text, vid, language, model):
+        seen.update(text=text, vid=vid, language=language, model=model)
+        return b"WAV"
+
+    monkeypatch.setattr(el, "synthesize", fake)
+    out = asyncio.run(channels.voice_preview({"tts_model": "elevenlabs:eleven_v3", "voice_id": "AbC123",
+                                              "language": "te-IN", "text": "Hello there"}))
+    assert seen == {"text": "Hello there", "vid": "AbC123", "language": "te-IN", "model": "elevenlabs:eleven_v3"}
+    assert out["content_type"] == "audio/wav"

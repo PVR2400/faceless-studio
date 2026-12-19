@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_db
 from ..models import Scene
 from ..schemas import SceneOut
+from ..services.elevenlabs_tts import clean_voice_id, tts_model_ok
 from ..storage import R2Storage, get_storage
 from ..queue import enqueue_job
 
@@ -24,15 +25,19 @@ async def patch_scene(scene_id: int, payload: dict, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Scene not found")
     if "visual_kind" in payload and payload["visual_kind"] not in (None, "", "image", "video", "gif"):
         raise HTTPException(status_code=400, detail="visual_kind must be 'image', 'video' or 'gif'")
-    if "tts_model" in payload and payload["tts_model"] not in (None, "", "bulbul:v3", "bulbul:v4-flash"):
-        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3' or 'bulbul:v4-flash'")
+    if "tts_model" in payload and not tts_model_ok(payload["tts_model"]):
+        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3', 'bulbul:v4-flash' or 'elevenlabs:<model>'")
     if "tts_pace" in payload and payload["tts_pace"] is not None:
         try:
             payload["tts_pace"] = max(0.5, min(2.0, float(payload["tts_pace"])))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="tts_pace must be a number")
     if "voice_id" in payload and payload["voice_id"]:
-        payload["voice_id"] = str(payload["voice_id"]).strip().lower() or None
+        model = payload["tts_model"] if "tts_model" in payload else s.tts_model
+        try:
+            payload["voice_id"] = clean_voice_id(payload["voice_id"], model)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     if "visual_beats" in payload and payload["visual_beats"] is not None:
         if not isinstance(payload["visual_beats"], str) or len(payload["visual_beats"]) > 20000:
             raise HTTPException(status_code=400, detail="visual_beats must be a JSON string (max 20000 chars)")

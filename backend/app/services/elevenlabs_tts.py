@@ -59,6 +59,29 @@ def is_elevenlabs(model: str | None) -> bool:
     return bool(model) and str(model).startswith(PROVIDER_PREFIX)
 
 
+SARVAM_MODELS = ("bulbul:v3", "bulbul:v4-flash")
+_EL_MODEL_RE = re.compile(r"elevenlabs:[a-z0-9_]{1,40}")
+_EL_VOICE_RE = re.compile(r"[A-Za-z0-9]{1,60}")
+
+
+def tts_model_ok(model: str | None) -> bool:
+    """A per-scene voice model the editor may save: empty (inherit), Sarvam, or elevenlabs:<model>."""
+    return not model or model in SARVAM_MODELS or bool(_EL_MODEL_RE.fullmatch(str(model)))
+
+
+def clean_voice_id(voice_id, model: str | None) -> str | None:
+    """Sarvam speaker names are lowercase; ElevenLabs voice ids are case-sensitive
+    and must be kept exactly. Raises ValueError on a malformed ElevenLabs id."""
+    v = str(voice_id or "").strip()
+    if not v:
+        return None
+    if is_elevenlabs(model):
+        if not _EL_VOICE_RE.fullmatch(v):
+            raise ValueError("ElevenLabs voice id must be letters and digits only")
+        return v
+    return v.lower()
+
+
 def model_id(model: str | None) -> str:
     m = str(model or "")[len(PROVIDER_PREFIX):] if is_elevenlabs(model) else ""
     return m or settings.ELEVENLABS_MODEL or "eleven_v3"

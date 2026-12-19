@@ -345,12 +345,30 @@ async def clone_analyze(payload: dict):
 @router.post("/voice-preview")
 async def voice_preview(payload: dict):
     """Generate a short sample in the requested voice (returned as base64 WAV)."""
-    _validate_voice_fields(payload)
+    from ..services import elevenlabs_tts as el
+
+    model = payload.get("tts_model") or None
+    if not el.is_elevenlabs(model):
+        _validate_voice_fields(payload)
+    elif not el.tts_model_ok(model):
+        raise HTTPException(status_code=400, detail="Unknown ElevenLabs model")
     language = str(payload.get("language") or "en-IN")
     # Optional custom text (e.g. a scene's own narration) — capped so a
     # preview stays a cheap, short sample.
     custom = str(payload.get("text") or "").strip()
     text = custom[:300] if custom else SAMPLE_TEXTS.get(language, SAMPLE_TEXTS["en-IN"])
+    if el.is_elevenlabs(model):  # series episodes voiced by ElevenLabs (editor 🔊 Preview)
+        try:
+            vid = el.clean_voice_id(payload.get("voice_id"), model)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if not vid:
+            raise HTTPException(status_code=400, detail="Pick an ElevenLabs voice")
+        try:
+            wav = await el.synthesize(text, vid, language, model)
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=str(e)[:400])
+        return {"audio_base64": base64.b64encode(wav).decode(), "content_type": "audio/wav"}
     try:
         wav = await synthesize(
             text,

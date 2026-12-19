@@ -213,6 +213,29 @@ def _lesson_visuals(lesson: dict) -> dict:
     return out
 
 
+async def _series_el_voices(db: AsyncSession, v: Video) -> dict | None:
+    """For an episode of a series voiced by ElevenLabs: the model string and the
+    series' cast of account voices, so the editor can pick them per scene."""
+    if not getattr(v, "series_id", None):
+        return None
+    from ..config import settings
+    from ..models import Series
+    from ..services.elevenlabs_tts import PROVIDER_PREFIX
+    from ..services.series import load_bible
+
+    s = await db.get(Series, v.series_id)
+    if not s:
+        return None
+    b = load_bible(s.bible)
+    if b.get("voice_provider") != "elevenlabs" or not b.get("el_voices"):
+        return None
+    return {
+        "model": PROVIDER_PREFIX + (settings.ELEVENLABS_MODEL or "eleven_v3"),
+        "voices": [{"id": x["id"], "name": x.get("name") or x["id"], "gender": x.get("gender") or ""}
+                   for x in b["el_voices"] if x.get("id")],
+    }
+
+
 @router.get("/{video_id}", response_model=dict)
 async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
@@ -270,6 +293,7 @@ async def get_video(video_id: int, db: AsyncSession = Depends(get_db)):
         lesson_syllabus = _ld.get("syllabus") or DEFAULT_SYLLABUS
         lesson_visuals = _lesson_visuals(_ld)
     return {
+        "el_voices": await _series_el_voices(db, v),
         "lesson_visuals": lesson_visuals,
         "lesson_voice": lesson_voice,
         "lesson_thumb": lesson_thumb,
@@ -992,16 +1016,21 @@ async def set_all_scenes_voice(video_id: int, payload: dict, db: AsyncSession = 
     v = await db.get(Video, video_id)
     if not v:
         raise HTTPException(status_code=404, detail="Video not found")
+    from ..services.elevenlabs_tts import clean_voice_id, tts_model_ok
+
     model = payload.get("tts_model") or None
-    if model not in (None, "bulbul:v3", "bulbul:v4-flash"):
-        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3' or 'bulbul:v4-flash'")
+    if not tts_model_ok(model):
+        raise HTTPException(status_code=400, detail="tts_model must be 'bulbul:v3', 'bulbul:v4-flash' or 'elevenlabs:<model>'")
     pace = payload.get("tts_pace")
     if pace is not None:
         try:
             pace = max(0.5, min(2.0, float(pace)))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="tts_pace must be a number")
-    voice_id = (str(payload["voice_id"]).strip().lower() or None) if payload.get("voice_id") else None
+    try:
+        voice_id = clean_voice_id(payload.get("voice_id"), model)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     result = await db.execute(
         update(Scene)
         .where(Scene.video_id == video_id)
