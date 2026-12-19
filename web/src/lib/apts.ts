@@ -3,6 +3,9 @@
 // Typed from the SCERT textbooks' contents pages; review against the current
 // books (AP has been moving to NCERT-based books — CBSE lists may fit there).
 // A chapter written "English · తెలుగు" shows both names.
+// Language books differ between AP and TS, so their groups are prefixed
+// "AP ·" / "TS ·". Class 9 Telugu/Hindi + AP Class 10 Telugu were taken from
+// public guide-site lesson indexes (Dec 2026) — check against the books.
 
 import { cbseChapters, type ChapterGroup } from "./cbse";
 
@@ -113,7 +116,28 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
           "చిన్నప్పుడే",
         ],
       },
-      { book: "ఉపవాచకం (Supplementary)", chapters: ["రామాయణం"] },
+      { book: "TS · ఉపవాచకం (Supplementary)", chapters: ["రామాయణం"] },
+      {
+        book: "AP · తెలుగు (First Language)",
+        chapters: [
+          "ప్రత్యక్ష దైవాలు",
+          "బతుకు గంప",
+          "శతక మాధుర్యం",
+          "ఉపన్యాస కళ",
+          "జలియన్ వాలా బాగ్",
+          "ప్రకృతి సందేశం",
+          "చేజారిన బాల్యం",
+          "జీవని",
+          "రాజధర్మం",
+          "కన్యాశుల్కం",
+          "యుద్ధ విజేత",
+          "సూక్తి సుధ",
+        ],
+      },
+      {
+        book: "AP · ఉపవాచకం రామాయణం (Supplementary)",
+        chapters: ["బాలకాండ", "అయోధ్యాకాండ", "అరణ్యకాండ", "కిష్కింధాకాండ", "సుందరకాండ", "యుద్ధకాండ"],
+      },
     ],
     Hindi: [
       {
@@ -168,6 +192,86 @@ const A: Record<string, Record<string, ChapterGroup[]>> = {
           "Probability · సంభావ్యత",
           "Proofs in Mathematics · గణితంలో నిరూపణలు",
         ],
+      },
+    ],
+    Telugu: [
+      {
+        book: "AP · పద్యభాగం (Poetry)",
+        chapters: ["ధర్మబోధ", "చైతన్యం", "హరివిల్లు", "ఆత్మకథ", "స్నేహం", "తీర్పు", "మాట మహిమ"],
+      },
+      {
+        book: "AP · గద్యభాగం (Prose)",
+        chapters: ["ఇల్లలకగానే", "రంగస్థలం", "ప్రియమైన నాన్నకు", "ఆశావాది", "ఏ దేశమేగినా", "నా చదువు", "ఆకుపచ్చశోకం"],
+      },
+      {
+        book: "TS · తెలుగు వాచకం (Telugu Reader)",
+        chapters: [
+          "ధర్మార్జునులు",
+          "నేనెరిగిన బూర్గుల",
+          "వలసకూలీ",
+          "రంగాచార్యతో ముఖాముఖి",
+          "శతక మధురిమ",
+          "దీక్షకు సిద్ధంకండి",
+          "చెలిమి",
+          "ఉద్యమ స్ఫూర్తి",
+          "కోరస్",
+          "వాగ్భూషణం",
+          "వాయసం",
+          "తీయని పలకరింపు",
+        ],
+      },
+      {
+        book: "TS · ఉపవాచకం (Supplementary)",
+        chapters: [
+          "కుంరం భీం",
+          "సురవరం ప్రతాపరెడ్డి",
+          "కాళోజి",
+          "ఆచార్య కొత్తపల్లి జయశంకర్",
+          "స్వామి వివేకానంద",
+          "నేను… సావిత్రిబాయిని",
+        ],
+      },
+    ],
+    Hindi: [
+      {
+        book: "AP · स्पर्श भाग 1 (Sparsh)",
+        chapters: [
+          "दुःख का अधिकार",
+          "एवरेस्ट : मेरी शिखर यात्रा",
+          "तुम कब जाओगे, अतिथि",
+          "वैज्ञानिक चेतना के वाहक, चंद्रशेखर वेंकट रामन्",
+          "शुक्रतारे के समान",
+          "रैदास के पद",
+          "रहीम के दोहे",
+          "गीत-अगीत",
+          "अग्नि पथ",
+          "नए इलाके में, खुशबू रचते हैं हाथ",
+        ],
+      },
+      {
+        book: "AP · संचयन भाग 1 (Sanchayan)",
+        chapters: ["गिल्लू", "स्मृति", "कल्लू कुम्हार की उनाकोटी", "मेरा छोटा-सा निजी पुस्तकालय"],
+      },
+      {
+        book: "TS · हिंदी (Second Language)",
+        chapters: [
+          "जिस देश में गंगा बहती है",
+          "गाने वाली चिड़िया",
+          "बदलें अपनी सोच",
+          "प्रकृति की सीख",
+          "फुटबॉल",
+          "बेटी के नाम पत्र",
+          "मेरा जीवन",
+          "यक्ष प्रश्न",
+          "रमज़ान",
+          "अमर वाणी",
+          "सुनीता विलियम्स",
+          "जागो ग्राहक जागो!",
+        ],
+      },
+      {
+        book: "TS · उपवाचक (Supplementary)",
+        chapters: ["तारे ज़मीं पर", "सम्मक्का-सारक्का जातरा", "बुद्धिमान बालक", "अपना स्थान स्वयं बनायें"],
       },
     ],
   },
