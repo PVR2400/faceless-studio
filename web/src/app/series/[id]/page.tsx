@@ -102,6 +102,7 @@ export default function SeriesDetail() {
     () =>
       fetch(`${API}/series/${id}`, { cache: "no-store" })
         .then(async (r) => {
+          if (r.status === 429) return; // Railway edge throttling a poll — keep the last data
           if (!r.ok) throw new Error(await errText(r));
           setD(await r.json());
         })

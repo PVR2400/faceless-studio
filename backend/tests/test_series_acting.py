@@ -433,6 +433,35 @@ def test_series_episode_row_reports_clips_and_notes():
     assert row["talk_clips"] == 0 and row["visual_notes"] == ["[2] Visuals: picture drama cards (🗣 Real talking video is OFF)"]
 
 
+def test_story_ideas_endpoint_passes_genres_and_avoids_seen(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.routers import series as R
+    from app.services import claude_client as cc
+
+    sent = {}
+
+    class Msgs:
+        async def parse(self, **kw):
+            sent.update(kw)
+            return SimpleNamespace(parsed_output=cc.StoryIdeas(ideas=[
+                cc.StoryIdea(title="PG Love", idea="Roommates fake a relationship", why="relatable")]))
+
+    monkeypatch.setattr(cc, "_make_client", lambda: SimpleNamespace(messages=Msgs()))
+
+    class DB:
+        async def execute(self, *_):
+            return SimpleNamespace(scalars=lambda: [SimpleNamespace(title="బాస్ గారి బాగోతం", idea="office love")])
+
+    out = asyncio.run(R.story_ideas({"language": "te-IN", "genres": ["Comedy", "Romantic", "Nope"],
+                                     "episode_minutes": 2, "avoid": ["Old idea"]}, DB()))
+    assert out == {"ideas": [{"title": "PG Love", "idea": "Roommates fake a relationship", "why": "relatable"}]}
+    msg = sent["messages"][0]["content"]
+    assert "Comedy, Romantic" in msg and "Nope" not in msg
+    assert "Old idea" in msg and "బాస్ గారి బాగోతం — office love" in msg and "micro-drama" in msg
+    assert "Telugu" in sent["system"] and "never copy" in sent["system"]
+
+
 def _redo_db(scenes, busy=None):
     from types import SimpleNamespace
 

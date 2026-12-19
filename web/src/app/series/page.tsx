@@ -28,20 +28,25 @@ const chip = (on: boolean) =>
     on ? "border-rose-500 bg-rose-50 text-rose-700" : "border-gray-300 bg-white text-slate-600 hover:border-rose-300"
   }`;
 
+// Quick starters (young-audience formats). ✨ AI ideas gives fresh ones per genre.
 const GENRE_IDEAS: Record<string, string[]> = {
   te: [
-    "Hyderabad IT office lo boss tho comedy, love track",
-    "Godavari village lo paata bungalow — horror comedy",
-    "College lo mystery: library lo maayamaina student",
-    "Bava-maradalu love story with family drama",
+    "PG hostel roommates — oka fake relationship, real feelings, full comedy",
+    "Startup CEO ni interview lo reject chesina fresher — 6 months lo ade company ki boss",
+    "Dating app lo match ayyindi... kaani aame naa new manager",
+    "Instagram reel viral ayyaka village family motham famous — kaani oka secret bayatapadutundi",
+    "Engagement ki 7 rojulu — bava-maradalu fake breakup plan, family chaos",
   ],
   en: [
-    "A small-town US diner where every customer hides a secret",
-    "London flatmates who accidentally rent a haunted flat",
-    "A rookie detective in Chicago chasing a silent thief",
-    "Two rival wedding planners in New York fall in love",
+    "Fake-dating my brother's best friend for one wedding weekend — it stops being fake",
+    "An intern finds out the CEO is the anonymous app match she roasted",
+    "Two rival TikTok creators forced to share a London flat",
+    "A small-town girl's revenge glow-up at her ten-year school reunion",
+    "College roommates discover their new flat's smart speaker knows too much",
   ],
 };
+
+type StoryIdea = { title: string; idea: string; why: string };
 
 export default function SeriesPage() {
   const router = useRouter();
@@ -56,6 +61,31 @@ export default function SeriesPage() {
   const [minutes, setMinutes] = useState(18);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [aiIdeas, setAiIdeas] = useState<StoryIdea[]>([]);
+  const [seenIdeas, setSeenIdeas] = useState<string[]>([]);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const [ideasErr, setIdeasErr] = useState<string | null>(null);
+
+  const getIdeas = async () => {
+    setIdeasBusy(true);
+    setIdeasErr(null);
+    try {
+      const res = await fetch(`${API}/series/story-ideas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lang, genres: picked, episode_minutes: minutes, avoid: seenIdeas }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || `Failed (${res.status})`);
+      const got: StoryIdea[] = body.ideas || [];
+      setAiIdeas(got);
+      setSeenIdeas((s) => [...s, ...got.map((i) => i.title)].slice(-30));
+    } catch (e) {
+      setIdeasErr(e instanceof Error ? e.message : "Could not get ideas");
+    } finally {
+      setIdeasBusy(false);
+    }
+  };
 
   const load = () =>
     fetch(`${API}/series`, { cache: "no-store" })
@@ -144,7 +174,10 @@ export default function SeriesPage() {
                     key={v}
                     type="button"
                     title={title}
-                    onClick={() => setLang(v)}
+                    onClick={() => {
+                      if (v !== lang) setAiIdeas([]);
+                      setLang(v);
+                    }}
                     className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-bold ${
                       lang === v ? "bg-white text-rose-700 shadow-sm" : "text-slate-500"
                     }`}
@@ -222,6 +255,43 @@ export default function SeriesPage() {
                 </button>
               ))}
             </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={getIdeas}
+                disabled={ideasBusy || !picked.length}
+                className="rounded-xl border border-violet-300 bg-violet-50 px-3 py-1.5 text-sm font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
+                title="Claude suggests fresh, viral-style premises for the genres you picked — new ones every click"
+              >
+                {ideasBusy ? "Thinking…" : aiIdeas.length ? "✨ More AI ideas" : "✨ Viral story ideas (AI)"}
+              </button>
+              <span className="text-xs text-slate-500">
+                {picked.length ? `For ${picked.join(" + ")} · young audience · new ideas every click` : "Pick genres first"}
+              </span>
+              {ideasErr && <span className="text-xs font-semibold text-rose-600">{ideasErr}</span>}
+            </div>
+            {aiIdeas.length > 0 && (
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {aiIdeas.map((i) => {
+                  const text = `${i.title} — ${i.idea}`;
+                  const on = idea === text;
+                  return (
+                    <button
+                      key={i.title}
+                      type="button"
+                      onClick={() => setIdea(text)}
+                      className={`rounded-xl border p-2.5 text-left transition ${
+                        on ? "border-rose-500 bg-rose-50" : "border-gray-200 bg-white hover:border-violet-300"
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold text-slate-800">{i.title}</div>
+                      <div className="mt-0.5 text-xs text-slate-600">{i.idea}</div>
+                      <div className="mt-1 text-[11px] font-semibold text-violet-700">🔥 {i.why}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button

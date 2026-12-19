@@ -190,10 +190,14 @@ export default function VideoEditorPage() {
   // Script drafts sync from server until the user edits (dirty flag), so a
   // job completing via polling populates the form without clobbering typing.
   const scriptDirtyRef = useRef(false);
+  const chFetchedAtRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`${API}/videos/${videoId}`, { cache: "no-store" });
+      // Railway's edge rate-limits busy polling (429) — the job is fine; keep
+      // showing the last data and try again on the next tick.
+      if (res.status === 429) return;
       if (!res.ok) throw new Error(`API error ${res.status}`);
       const detail: Detail = await res.json();
       setData(detail);
@@ -201,7 +205,9 @@ export default function VideoEditorPage() {
       setMusicVolPct((prev) =>
         prev ?? Math.round((detail.video.music_volume ?? 0.22) * 100)
       );
-      // Best-effort: channel default music (for display/precedence label)
+      // Best-effort: channel defaults (music, voice, overlay) — once a minute is plenty.
+      if (Date.now() - chFetchedAtRef.current < 60_000) return;
+      chFetchedAtRef.current = Date.now();
       fetch(`${API}/channels`)
         .then((r) => (r.ok ? r.json() : []))
         .then((chs) => {

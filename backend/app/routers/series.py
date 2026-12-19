@@ -66,6 +66,28 @@ async def genres():
             "episodes_per_week": EPISODES_PER_WEEK}
 
 
+@router.post("/story-ideas")
+async def story_ideas(payload: dict, db: AsyncSession = Depends(get_db)):
+    """✨ Viral story ideas from Claude for the picked language + genres. New
+    ones every call: ideas already shown and existing series are avoided."""
+    from ..services.claude_client import suggest_story_ideas
+
+    language = "en-IN" if str(payload.get("language") or "").startswith("en") else "te-IN"
+    picked = [g for g in (payload.get("genres") or []) if g in GENRES][:3]
+    try:
+        minutes = max(MIN_MINUTES, min(MAX_MINUTES, int(payload.get("episode_minutes") or 18)))
+    except (TypeError, ValueError):
+        minutes = 18
+    avoid = [str(a) for a in (payload.get("avoid") or []) if a][:30]
+    for s in (await db.execute(select(Series).order_by(Series.id.desc()).limit(20))).scalars():
+        avoid.append(" — ".join(x for x in (s.title, s.idea) if x))
+    try:
+        ideas = await suggest_story_ideas(language, picked, minutes, avoid)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not get ideas: {str(e)[:200]}")
+    return {"ideas": [i.model_dump() for i in ideas]}
+
+
 @router.get("")
 async def list_series(db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Series).order_by(Series.created_at.desc()))).scalars().all()

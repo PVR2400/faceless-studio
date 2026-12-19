@@ -963,6 +963,59 @@ async def suggest_fact_topics(language: str, done_topics: list[str], n: int = 8)
     return list(_parsed(response, FactIdeas).ideas)[:n]
 
 
+class StoryIdea(BaseModel):
+    title: str  # catchy series title a young viewer would click
+    idea: str  # 1-2 line premise with the hook / twist, given to the series writer
+    why: str  # one short line: why it can go viral
+
+
+class StoryIdeas(BaseModel):
+    ideas: list[StoryIdea]
+
+
+async def suggest_story_ideas(language: str, genres: list[str], minutes: int, avoid: list[str],
+                              n: int = 6) -> list[StoryIdea]:
+    """Fresh, viral-leaning web-series premises for the picked genres (different on every call)."""
+    import random
+
+    client = _make_client()
+    english = (language or "").startswith("en")
+    if english:
+        who = ("viewers aged 16-30 in the USA and the UK. American/British characters, cities and culture. Think of "
+               "what young people binge on YouTube, Netflix, TikTok and vertical micro-drama apps right now: secret "
+               "identities, fake dating, enemies-to-lovers, revenge glow-ups, workplace rivalry, roommates, "
+               "influencer life, dating apps, AI and tech twists, true-crime-style mysteries, cosy horror")
+        lang_rule = "Write titles and premises in English."
+    else:
+        who = ("Telugu viewers aged 16-30 in Andhra Pradesh, Telangana and abroad. Telugu nativity: Hyderabad IT and "
+               "startups, hostels and PGs, engineering colleges, Ameerpet coaching, Godavari villages, Vizag beach, "
+               "NRI families, metro rides, Irani chai. Think of what young Telugu viewers binge right now: Telugu web "
+               "series and short dramas, mass punch dialogues, bava-maradalu and campus love, roommate comedy, "
+               "office politics, startup dreams, dating-app twists, Instagram-reel fame, family pressure about "
+               "marriage and job, revenge comebacks, village horror comedy")
+        lang_rule = ("Write titles in Telugu script or catchy Tenglish (Telugu words in English letters, like young "
+                     "people type); premises in simple Tenglish so the creator reads them quickly.")
+    angle = random.choice(["a shocking first-episode twist", "a strong hero/heroine everyone will root for",
+                           "a relatable everyday problem turned dramatic", "a funny situation that keeps escalating",
+                           "a secret that one character is hiding", "an unexpected pair forced to work together"])
+    seen = "\n- ".join(a[:120] for a in avoid[:40]) or "(none)"
+    length = "very short 2-5 minute episodes (micro-drama: every episode ends on a cliffhanger)" if minutes <= 5 \
+        else f"{minutes}-minute episodes, Mon-Sat, with a Sunday movie"
+    response = await client.messages.parse(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=3000,
+        system=(f"You are a hit web-series creator for YouTube. Audience: {who}. Suggest original premises (never "
+                "copy an existing show, film or its characters) that can go viral: a strong hook in the first 10 "
+                "seconds, clear emotions (love, anger, fear, comedy), cliffhangers and a title young people click. "
+                "Family-friendly: no explicit content, no gore, no politics or religion controversy. " + lang_rule),
+        messages=[{"role": "user", "content": (
+            f"Genres: {', '.join(genres) or 'any'}. Format: {length}. Lean towards {angle}. Give {n} different "
+            f"premises, each clearly different from the others and from these already-seen ideas:\n- {seen}")}],
+        output_format=StoryIdeas,
+    )
+    return list(_parsed(response, StoryIdeas).ideas)[:n]
+
+
 _LESSON_LANG = {
     "te": {
         "say_example": "ఎక్స్ స్క్వేర్ మైనస్ ఐదు ఎక్స్ ప్లస్ ఆరు సమానం సున్నా",
