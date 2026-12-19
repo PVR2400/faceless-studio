@@ -400,6 +400,87 @@ def test_series_episode_row_reports_clips_and_notes():
     assert row["talk_clips"] == 0 and row["visual_notes"] == ["[2] Visuals: picture drama cards (🗣 Real talking video is OFF)"]
 
 
+def _redo_db(scenes, busy=None):
+    from types import SimpleNamespace
+
+    lesson = {"format": "story", "theme": "pictures",
+              "slides": [{"title": "Office", "items": [{"text": "Hi", "char": "ravi"}], "shots": {"ravi": "/files/old.png"}}]}
+    v = SimpleNamespace(id=7, series_id=3, episode_no=2, status="rendered", scenes=scenes,
+                        lesson=json.dumps(lesson))
+
+    class R:
+        def __init__(self, x):
+            self.x = x
+
+        def scalar_one_or_none(self):
+            return self.x
+
+        def scalars(self):
+            return SimpleNamespace(first=lambda: self.x)
+
+    class DB:
+        def __init__(self):
+            self.results = [R(v), R(busy)]
+            self.committed = False
+
+        async def get(self, *_):
+            return SimpleNamespace(id=3, bible="{}")
+
+        async def execute(self, *_):
+            return self.results.pop(0)
+
+        async def commit(self):
+            self.committed = True
+
+    return v, DB()
+
+
+def test_redo_video_only_keeps_voices_and_queues_slides(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.routers import series as R
+
+    queued = []
+
+    async def fake_enqueue(vid, kind, **_):
+        queued.append((vid, kind))
+        return 99
+
+    monkeypatch.setattr(R, "enqueue_job", fake_enqueue)
+    sc = SimpleNamespace(slide=json.dumps({"slide": 0, "reveal": 1, "talk": True}), audio_url="/files/a.wav",
+                         audio_duration=3.2, voice_id="AbC", tts_model="elevenlabs:eleven_v3",
+                         visual_url="/files/card.png", sub_visuals="[]")
+    v, db = _redo_db([sc])
+    out = asyncio.run(R.redo_episode_video(3, 7, db))
+    assert out == {"job_id": 99} and queued == [(7, "slides")] and db.committed
+    # Voice untouched, visuals cleared, old extras dropped from the scene spec.
+    assert (sc.audio_url, sc.audio_duration, sc.voice_id) == ("/files/a.wav", 3.2, "AbC")
+    assert sc.visual_url is None and sc.sub_visuals is None
+    assert json.loads(sc.slide) == {"slide": 0, "reveal": 1}
+    lesson = json.loads(v.lesson)
+    assert lesson["auto_make"] is True and "shots" not in lesson["slides"][0]
+    assert v.status == "voiced"
+
+
+def test_redo_video_only_refuses_without_voice_or_when_busy(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.routers import series as R
+
+    sc = SimpleNamespace(slide=json.dumps({"slide": 0, "reveal": 1}), audio_url=None, visual_url="/files/c.png",
+                         sub_visuals=None)
+    _, db = _redo_db([sc])
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(R.redo_episode_video(3, 7, db))
+    assert e.value.status_code == 400 and "Remake" in e.value.detail and sc.visual_url == "/files/c.png"
+    _, db = _redo_db([sc], busy=SimpleNamespace(type="render"))
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(R.redo_episode_video(3, 7, db))
+    assert e.value.status_code == 409
+
+
 def _png():
     buf = io.BytesIO()
     Image.new("RGBA", (16, 9), (0, 0, 0, 0)).save(buf, "PNG")

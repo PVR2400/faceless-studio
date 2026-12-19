@@ -318,6 +318,44 @@ async def remake_episode(series_id: int, video_id: int, db: AsyncSession = Depen
     return {"job_id": job_id}
 
 
+@router.post("/{series_id}/episodes/{video_id}/redo-video", status_code=202)
+async def redo_episode_video(series_id: int, video_id: int, db: AsyncSession = Depends(get_db)):
+    """Keep every voice line exactly as it is; only redo the visuals (talking
+    video if on) and render again. Cheaper than Remake and keeps the takes."""
+    from sqlalchemy.orm import selectinload
+
+    from ..services.lesson_slides import normalize_lesson
+
+    s = await _get(db, series_id)
+    v = (await db.execute(select(Video).where(Video.id == video_id).options(selectinload(Video.scenes)))).scalar_one_or_none()
+    if not v or v.series_id != s.id or not v.episode_no:
+        raise HTTPException(status_code=404, detail="Episode not found in this series")
+    busy = (await db.execute(select(Job).where(Job.video_id == v.id, Job.status.in_(("queued", "running"))))).scalars().first()
+    if busy:
+        raise HTTPException(status_code=409, detail=f"This episode is busy ({busy.type}) — wait for it to finish")
+    scenes = [sc for sc in v.scenes if sc.slide]
+    if not scenes:
+        raise HTTPException(status_code=400, detail="This episode has no scenes yet — use ♻ Remake")
+    if any(not sc.audio_url for sc in scenes):
+        raise HTTPException(status_code=400, detail="Some lines have no voice yet — use ♻ Remake to voice them first")
+    for sc in scenes:
+        try:
+            spec = json.loads(sc.slide)
+            sc.slide = json.dumps({"slide": int(spec.get("slide", 0)), "reveal": int(spec.get("reveal", 0))})
+        except Exception:
+            pass
+        sc.visual_url, sc.sub_visuals = None, None
+    lesson = normalize_lesson(v.lesson)
+    for sl in lesson["slides"]:
+        sl.pop("shots", None)  # fresh character shots for the new clips
+    lesson["auto_make"] = True  # slides -> render by itself
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    v.status = "voiced"
+    await db.commit()
+    job_id = await enqueue_job(v.id, "slides")
+    return {"job_id": job_id}
+
+
 @router.post("/{series_id}/portraits", status_code=202)
 async def remake_portraits(series_id: int, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
     """(Re)make portraits: {char: id, fresh: true} = a new face for that character;

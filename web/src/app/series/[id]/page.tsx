@@ -529,6 +529,22 @@ export default function SeriesDetail() {
                           {busy === `remake-${e.id}` ? "…" : "♻ Remake"}
                         </button>
                       )}
+                      {!running && (e.status === "rendered" || e.status === "failed" || e.job?.status === "failed") && (
+                        <button
+                          onClick={() =>
+                            window.confirm(
+                              `Redo only the video of episode ${n}${d.talking ? " with real talking video" : ""}? ` +
+                                "The voices stay exactly as they are; visuals and the final video are made again" +
+                                (d.talking ? ` (talking video ≈ ₹${Math.round(d.episode_minutes * 60 * 0.025 * USD_INR)}).` : "."),
+                            ) && act(`redo-${e.id}`, `/series/${d.id}/episodes/${e.id}/redo-video`, {})
+                          }
+                          disabled={!!busy}
+                          className="rounded-lg border border-indigo-300 px-2 py-1 font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                          title="Keep the current voice takes; redo visuals (talking video if on) and render"
+                        >
+                          {busy === `redo-${e.id}` ? "…" : "🎬 Redo video only"}
+                        </button>
+                      )}
                       <Link
                         href={`/videos/${e.id}`}
                         className="rounded-lg border border-gray-300 px-2 py-1 font-semibold hover:bg-slate-50"
