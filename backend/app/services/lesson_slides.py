@@ -385,6 +385,8 @@ def normalize_lesson(raw) -> dict:
         extra["part"] = data["part"]
     if data.get("recent") is True:
         extra["recent"] = True
+    if isinstance(data.get("shorts"), list):
+        extra["shorts"] = [s for s in data["shorts"] if isinstance(s, dict)][:20]  # fact Shorts (fact_shorts.py)
     return {
         **extra,
         "language": language,

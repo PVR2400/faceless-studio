@@ -591,6 +591,87 @@ async def research_recent_facts(topic: str, n_facts: int) -> str:
     return text
 
 
+class ShortLineSpec(BaseModel):
+    say: str   # what the narrator speaks (1-2 sentences)
+    show: str  # on-screen key words (max ~8 words)
+    pic: int   # 1-based index into that fact's pictures
+
+
+class FactShortSpec(BaseModel):
+    fact: int
+    title: str
+    description: str
+    tags: list[str]
+    lines: list[ShortLineSpec]
+
+
+class FactShortsResult(BaseModel):
+    shorts: list[FactShortSpec]
+
+
+SHORTS_SYSTEM = """You turn the facts of a long YouTube facts video into YouTube SHORTS — one vertical Short per fact, {min_words}-{max_words} spoken words each (45-60 seconds). One narrator speaks to the viewer; each line shows a picture and its key words.
+
+Language ({language}): {lang_rules}
+{number_rule} No symbols or abbreviations the voice can't read.
+
+Every Short must work ALONE, for a viewer who never saw the long video:
+1. Line 1 = the HOOK, spoken in the first 2 seconds: a shocking claim or question that stops the scroll (no greeting, no channel name, no "in this video", no "fact number"). E.g. {hook_example}
+2. Then the fact as a complete mini-story: setup → reveal → the simple why/how with a vivid comparison → one twist most people don't know. Short punchy sentences; every line must earn its place.
+3. Last line: a quick payoff or a question to comment on, then point to the long video in {language}: the full video has {more} more facts like this, link in the description. No "like and subscribe".
+- 4 to 7 lines; say = 1-2 sentences; show = the line's key words, max 8 words, in {language}.
+- WORDS: total spoken words of each Short between {min_words} and {max_words} — count them.
+- Use ONLY the facts, numbers and claims in the given story (no new claims). Re-word it freshly for Shorts — do not copy the long video's sentences.
+- pic = the number of the fact's picture that fits the line best (1..k). Change the picture every 1-2 lines and use each picture at least once when the fact has several.
+- title: curiosity-driven, under 60 characters, no false clickbait, ends with " #Shorts". {title_style}
+- description: 1-2 lines (same language style) + 3-5 hashtags including #Shorts{tag_extra}. No links (the app adds the full-video link).
+- tags: 6-10 search phrases.
+Return one Short for every fact given, with its fact number."""
+
+
+def shorts_system(language: str, n_facts: int, pace: float = 1.0) -> str:
+    from app.services.fact_shorts import word_range
+
+    lo, hi = word_range(language, pace)
+    lk = "en" if (language or "").startswith("en") else "te"
+    L = FACTS_LANG[lk]
+    return SHORTS_SYSTEM.format(
+        min_words=lo, max_words=hi, language=L["language"], lang_rules=L["lang_rules"],
+        number_rule=L["number_rule"], hook_example=L["hook_example"], more=max(1, n_facts - 1),
+        title_style=("English." if lk == "en" else
+                     'Telugu-English mix like "మన Body లో ఈ Bone కి connection లేదు 😱 #Shorts".'),
+        tag_extra="" if lk == "en" else " and #TeluguFacts",
+    )
+
+
+def shorts_request(digest: list[dict], video_title: str) -> str:
+    parts = [f"Long video: {video_title}", "Facts to turn into Shorts:"]
+    for f in digest:
+        pics = "\n".join(f"   picture {i + 1}: {p}" for i, p in enumerate(f["pictures"]))
+        parts.append(f"FACT {f['fact']} — {f['headline']}\n Story: {f['story']}\n Pictures:\n{pics}")
+    parts.append("Write the Shorts now.")
+    return "\n\n".join(parts)
+
+
+async def write_fact_shorts(digest: list[dict], language: str, video_title: str, n_facts: int,
+                            pace: float = 1.0) -> FactShortsResult:
+    """Claude rewrites each fact of a facts video as a 45-60 s YouTube Short."""
+    client = _make_client()
+    async with client.messages.stream(
+        model=settings.CLAUDE_MODEL,
+        max_tokens=32000,
+        system=shorts_system(language, n_facts, pace),
+        messages=[{"role": "user", "content": shorts_request(digest, video_title)}],
+        output_format=FactShortsResult,
+    ) as stream:
+        response = await stream.get_final_message()
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude output was truncated — try fewer Shorts at once")
+    result = _parsed(response, FactShortsResult)
+    if not result.shorts:
+        raise ValueError("Claude returned no Shorts")
+    return result
+
+
 class FactIdea(BaseModel):
     label: str  # 1-3 word chip label
     topic: str  # the full topic line to give the facts writer

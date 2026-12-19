@@ -112,7 +112,35 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
 
         video = await session.get(Video, job.video_id) if job.video_id else None
         channel = await session.get(Channel, video.channel_id) if video else None
-        if not video or not video.final_url:
+        # Fact Short: upload that Short with its own title/description (the
+        # long video's notes/chapters/thumbnail/captions don't apply).
+        short = None
+        if video is not None and opts.get("short") is not None:
+            from app.services.fact_shorts import find_short, short_description
+            from app.services.lesson_slides import normalize_lesson as _nls
+
+            try:
+                short = find_short(_nls(video.lesson), int(opts["short"])) if video.lesson else None
+            except Exception:
+                short = None
+            if not short or not short.get("url"):
+                await _fail(session, job, None, "This Short no longer exists — make it again", retryable=False, arg=arg)
+                return
+            full = (await session.execute(
+                select(Publication).where(
+                    Publication.video_id == video.id, Publication.asset_kind == "video",
+                    Publication.status == "done", Publication.url.is_not(None),
+                ).order_by(Publication.created_at.desc())
+            )).scalars().first()
+            opts.update({
+                "title": short.get("title"),
+                "description": short_description(
+                    short, video_language(video, channel.language if channel else None), full.url if full else None),
+                "tags": short.get("tags") or [],
+                "notes_link": False, "qbank_link": False, "chapters": False,
+                "thumbnail_choice": "none", "captions": False,
+            })
+        if not video or (not video.final_url and short is None):
             await _fail(session, job, None, "Video not found or has no final.mp4", retryable=False, arg=arg)
             return
         conn = (
@@ -147,7 +175,7 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
         if pub is None:
             pub = Publication(
                 video_id=video.id, connection_id=conn.id, platform="youtube",
-                asset_kind="video", privacy=privacy, status="uploading",
+                asset_kind="short" if short is not None else "video", privacy=privacy, status="uploading",
             )
             session.add(pub)
             await session.commit()
@@ -180,8 +208,9 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             from app.workers.render_job import _localize
 
             local = tmpdir / "final.mp4"
-            _localize(storage, video.final_url, local)
-            await _log(session, job, f"Uploading final.mp4 ({local.stat().st_size / 1e6:.1f} MB) to YouTube…")
+            _localize(storage, short["url"] if short is not None else video.final_url, local)
+            _what = f"Short for fact #{short['fact']}" if short is not None else "final.mp4"
+            await _log(session, job, f"Uploading {_what} ({local.stat().st_size / 1e6:.1f} MB) to YouTube…")
 
             state = {"last_pct": -1}
 
@@ -364,6 +393,19 @@ async def _run_publish_job(job_id: int, arg: str | None = None) -> None:
             pub.external_id = ext_id
             pub.url = f"https://youtu.be/{ext_id}"
             pub.status = "done"
+            if short is not None:
+                try:
+                    from app.services.fact_shorts import find_short as _fs
+                    from app.services.lesson_slides import normalize_lesson as _nl3
+
+                    await session.refresh(video)
+                    _cur = _nl3(video.lesson)
+                    _e = _fs(_cur, short["fact"])
+                    if _e is not None:
+                        _e["yt_url"] = f"https://youtube.com/shorts/{ext_id}"
+                        video.lesson = json.dumps(_cur, ensure_ascii=False)
+                except Exception as _se:
+                    await _log(session, job, f"Short link not saved in the editor ({str(_se)[:120]})")
             job.status = "done"
             job.progress = 100
             job.finished_at = datetime.now(timezone.utc)

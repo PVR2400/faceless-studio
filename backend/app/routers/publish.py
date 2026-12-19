@@ -144,6 +144,7 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
             select(Publication).where(
                 Publication.video_id == video.id,
                 Publication.connection_id == conn.id,
+                Publication.asset_kind == "video",
                 Publication.status.in_(["queued", "uploading"]),
             )
         )
@@ -178,6 +179,72 @@ async def publish_video(video_id: int, payload: dict | None = None, db: AsyncSes
         "qbank_link": opts.get("qbank_link") is True,
         # Lessons: chapter timestamps (from slide starts) in the description.
         "chapters": opts.get("chapters") is True,
+    })
+    job_id = await enqueue_job(video.id, "publish", arg=arg)
+    pub.job_id = job_id
+    await db.commit()
+    return {"job_id": job_id, "status": "queued", "publication_id": pub.id}
+
+
+@router.post("/video/{video_id}/short/{fact}", status_code=202)
+async def publish_fact_short(video_id: int, fact: int, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
+    """Queue a YouTube upload of one fact Short (privacy, or publish_at to schedule).
+    Its description starts with the link to the full video when that is on YouTube."""
+    from ..services.fact_shorts import find_short
+    from ..services.lesson_slides import normalize_lesson
+
+    opts = payload or {}
+    privacy = str(opts.get("privacy") or "public")
+    if privacy not in ("private", "unlisted", "public"):
+        raise HTTPException(status_code=400, detail="privacy must be private, unlisted or public")
+    try:
+        publish_at = youtube_pub.parse_publish_at(opts.get("publish_at"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if publish_at is not None:
+        privacy = "private"
+    video = await db.get(Video, video_id)
+    if not video or video.kind != "lesson" or not video.lesson:
+        raise HTTPException(status_code=404, detail="Video not found")
+    lesson = normalize_lesson(video.lesson)
+    short = find_short(lesson, fact)
+    if not short or not short.get("url") or short.get("status") != "ready":
+        raise HTTPException(status_code=409, detail="This Short isn't made yet")
+    conn = (
+        await db.execute(
+            select(PlatformConnection).where(
+                PlatformConnection.channel_id == video.channel_id,
+                PlatformConnection.platform == "youtube",
+            )
+        )
+    ).scalar_one_or_none()
+    if not conn:
+        raise HTTPException(status_code=400, detail="YouTube is not connected for this channel — connect it on the Publish page")
+    if short.get("pub_id"):
+        prev = await db.get(Publication, short["pub_id"])
+        if prev is not None and prev.status in ("queued", "uploading"):
+            raise HTTPException(status_code=409, detail="This Short is already uploading")
+        if prev is not None and prev.status == "done" and opts.get("again") is not True:
+            raise HTTPException(status_code=409, detail="This Short is already on YouTube")
+    pub = Publication(
+        video_id=video.id, connection_id=conn.id, platform="youtube",
+        asset_kind="short", privacy=privacy, status="queued", publish_at=publish_at,
+    )
+    db.add(pub)
+    await db.commit()
+    await db.refresh(pub)
+    short["pub_id"] = pub.id
+    short["publish_at"] = publish_at.isoformat() if publish_at else None
+    short.pop("yt_url", None)
+    video.lesson = json.dumps(lesson, ensure_ascii=False)
+    await db.commit()
+    arg = json.dumps({
+        "short": fact,
+        "privacy": privacy,
+        "publish_at": publish_at.isoformat() if publish_at else None,
+        "publication_id": pub.id,
+        "contains_synthetic_media": opts.get("contains_synthetic_media") is not False,
+        "made_for_kids": opts.get("made_for_kids") is True,
     })
     job_id = await enqueue_job(video.id, "publish", arg=arg)
     pub.job_id = job_id
@@ -261,6 +328,7 @@ async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
         await db.execute(
             select(Publication).where(
                 Publication.video_id == video_id,
+                Publication.asset_kind == "video",
                 Publication.status.in_(["queued", "uploading"]),
                 Publication.external_id.is_(None),
             )
@@ -278,7 +346,7 @@ async def publish_status(video_id: int, db: AsyncSession = Depends(get_db)):
     rows = (
         await db.execute(
             select(Publication)
-            .where(Publication.video_id == video_id)
+            .where(Publication.video_id == video_id, Publication.asset_kind == "video")
             .order_by(Publication.created_at.desc())
             .limit(10)
         )

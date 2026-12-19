@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { Button, Input, SaveButton, StatusPill } from "../../../components/ui";
 import { MathCheckPanel, type LessonCheck } from "./MathCheck";
 import { QuestionBankRow, type LessonQBank } from "./QuestionBank";
+import { FactShortsCard } from "./FactShorts";
 import MusicPicker from "../../../components/MusicPicker";
 import { usePolling } from "../../../lib/usePolling";
 import OverlayPlaylistEditor, {
@@ -2701,6 +2702,17 @@ export default function VideoEditorPage() {
               </div>
             )}
           </div>
+          {data.lesson_format === "facts" && (
+            <FactShortsCard
+              api={API}
+              videoId={videoId}
+              jobs={data.jobs}
+              ytConnected={!!ytConn}
+              reload={load}
+              setError={(m) => setError(m)}
+              setMsg={(m) => setBulkMsg(m)}
+            />
+          )}
         </div>
       ) : (
         <div className="space-y-3">

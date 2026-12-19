@@ -166,6 +166,7 @@ async def _youtube_url_map(db: AsyncSession, video_ids: list[int]) -> dict[int, 
             .where(
                 Publication.video_id.in_(video_ids),
                 Publication.platform == "youtube",
+                Publication.asset_kind == "video",  # not the fact Shorts
                 Publication.status == "done",
                 Publication.url.is_not(None),
             )
@@ -386,6 +387,75 @@ async def generate_lesson_qbank(video_id: int, db: AsyncSession = Depends(get_db
     if not lesson["slides"] or not notes_supported(lesson):
         raise HTTPException(status_code=400, detail="Question banks are available for English lessons with slides")
     return {"job_id": await enqueue_job(v.id, "qbank")}
+
+
+@router.get("/{video_id}/fact-shorts")
+async def list_fact_shorts(video_id: int, db: AsyncSession = Depends(get_db)):
+    """The fact Shorts of a facts video + their YouTube upload state."""
+    from ..models import Publication
+    from ..services.fact_shorts import fact_slides, shorts_payload
+
+    v, lesson = await _load_lesson(db, video_id)
+    items = shorts_payload(lesson)
+    ids = [s["pub_id"] for s in items if s.get("pub_id")]
+    pubs = {}
+    if ids:
+        rows = (await db.execute(select(Publication).where(Publication.id.in_(ids)))).scalars().all()
+        pubs = {p.id: p for p in rows}
+    for s in items:
+        p = pubs.get(s.get("pub_id"))
+        s["pub_status"] = p.status if p else None
+        s["pub_error"] = p.error if p else None
+        if p and p.url:
+            s["yt_url"] = p.url
+    return {
+        "facts": [n for n, _, _ in fact_slides(lesson)],
+        "shorts": items,
+        "full_video_url": (await _youtube_url_map(db, [v.id])).get(v.id),
+    }
+
+
+@router.post("/{video_id}/fact-shorts", status_code=202)
+async def make_fact_shorts(video_id: int, payload: dict | None = None, db: AsyncSession = Depends(get_db)):
+    """Queue: write (Claude) + voice + render 45-60 s vertical Shorts, one per fact.
+    payload: {facts: [numbers] (default all), rewrite: bool (new scripts)}"""
+    from ..models import Job
+    from ..services.fact_shorts import fact_slides
+
+    v, lesson = await _load_lesson(db, video_id)
+    if lesson.get("format") != "facts" or not fact_slides(lesson):
+        raise HTTPException(status_code=400, detail="Fact Shorts are for Facts videos with written facts")
+    running = (await db.execute(select(Job).where(
+        Job.video_id == v.id, Job.type == "fshorts", Job.status.in_(["queued", "running"])))).scalars().first()
+    if running:
+        raise HTTPException(status_code=409, detail="Shorts are already being made for this video")
+    opts = payload or {}
+    facts = opts.get("facts")
+    if facts is not None and (not isinstance(facts, list) or not all(isinstance(n, int) for n in facts)):
+        raise HTTPException(status_code=400, detail="facts must be a list of fact numbers")
+    arg = json.dumps({"facts": facts, "rewrite": opts.get("rewrite") is True})
+    return {"job_id": await enqueue_job(v.id, "fshorts", arg=arg)}
+
+
+@router.patch("/{video_id}/fact-shorts/{fact}")
+async def edit_fact_short(video_id: int, fact: int, payload: dict, db: AsyncSession = Depends(get_db)):
+    """Edit a Short's YouTube title / description before publishing."""
+    from ..services.fact_shorts import find_short
+
+    v, lesson = await _load_lesson(db, video_id)
+    short = find_short(lesson, fact)
+    if not short:
+        raise HTTPException(status_code=404, detail="No Short for this fact yet")
+    if "title" in payload:
+        title = " ".join(str(payload["title"] or "").split())[:100]
+        if not title:
+            raise HTTPException(status_code=400, detail="Title can't be empty")
+        short["title"] = title
+    if "description" in payload:
+        short["description"] = str(payload["description"] or "").strip()[:1500]
+    v.lesson = json.dumps(lesson, ensure_ascii=False)
+    await db.commit()
+    return {"fact": fact, "title": short["title"], "description": short.get("description") or ""}
 
 
 @router.get("/{video_id}/lesson/qbank.pdf")
